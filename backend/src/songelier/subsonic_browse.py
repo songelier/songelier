@@ -27,7 +27,14 @@ from songelier.inbox import get_storage
 from songelier.models import Track
 from songelier.storage import CONVERSIONS, read_artwork
 from songelier.stream import AUDIO_TYPES, audio_response, collection_track
-from songelier.subsonic import GENERIC, NOT_FOUND, Call, SubsonicError, method
+from songelier.subsonic import (
+    GENERIC,
+    NOT_FOUND,
+    Call,
+    SubsonicError,
+    method,
+    whole_number,
+)
 from songelier.track_lists import (
     AlbumOrder,
     AlbumRow,
@@ -90,7 +97,7 @@ def _keyed_id(value: str, kind: str) -> tuple[int, str] | None:
 
 def track_number(value: str) -> int | None:
     kind, _, number = value.partition("-")
-    return int(number) if kind == "tr" and number.isdigit() else None
+    return whole_number(number) if kind == "tr" else None
 
 
 def list_scope(folder: int, **narrowed: Any) -> Scope:
@@ -102,9 +109,10 @@ def number_param(call: Call, name: str, default: int, most: int = MOST) -> int:
     value = call.params.get(name, "")
     if not value:
         return default
-    if not value.isdigit():
+    number = whole_number(value)
+    if number is None:
         raise SubsonicError(GENERIC, f"{name} must be a whole number.")
-    return min(int(value), most)
+    return min(number, most)
 
 
 def _year(call: Call, name: str) -> int | None:
@@ -408,8 +416,8 @@ def get_cover_art(call: Call) -> dict[str, Any] | Response:
     if found is None:
         raise SubsonicError(NOT_FOUND, "There's no cover art for this.")
     data, media_type = found
-    if size.isdigit() and int(size) > 0:
-        data, media_type = _resized(data, media_type, int(size))
+    if pixels := whole_number(size):
+        data, media_type = _resized(data, media_type, pixels)
     return Response(data, media_type=media_type, headers=headers)
 
 
@@ -439,8 +447,7 @@ def _smaller(call: Call, track: Track, path: Path) -> tuple[str, int] | None:
         return None
     asked = "aac" if asked == "m4a" else asked
     format = asked if asked in CONVERSIONS else ""
-    most = call.params.get("maxBitRate", "")
-    most = int(most) if most.isdigit() else 0
+    most = whole_number(call.params.get("maxBitRate", "")) or 0
     original = path.stat().st_size * 8 / 1000 / max(track.seconds, 1)
     smaller = 0 < most < original
     other = format not in ("", track.codec)

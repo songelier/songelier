@@ -8,7 +8,7 @@ import hashlib
 import xml.etree.ElementTree as ET
 
 import pytest
-from conftest import BASE_URL, PASSWORD, other_device
+from conftest import BASE_URL, PASSWORD, AddMember, log_in, other_device
 from fastapi.testclient import TestClient
 from opensubsonic_client import Client
 from opensubsonic_client.api.system import token_info
@@ -227,3 +227,17 @@ def test_a_client_generated_from_the_schema_can_use_the_server(
     answer = response.parsed.to_dict()["subsonic-response"]
     assert answer["status"] == "ok"
     assert answer["tokenInfo"]["username"] == "michael"
+
+
+def test_a_username_with_a_capital_letter_is_its_owners(
+    client: TestClient, add_member: AddMember
+) -> None:
+    add_member("michael")
+    add_member("Mette")
+    log_in(client, "mette")
+    key = make_key(client)
+
+    for username in ("Mette", "mette"):
+        user = call(client, "getUser", apiKey=key, username=username)["user"]
+        assert user["username"] == "Mette"
+        call(client, "getPlaylists", apiKey=key, username=username)

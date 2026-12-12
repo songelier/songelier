@@ -29,7 +29,7 @@ from sqlalchemy.orm import Session
 
 from songelier.api_keys import member_for_key, member_for_login
 from songelier.auth import Db
-from songelier.members import find_member
+from songelier.members import find_member, is_called
 from songelier.models import Member
 
 API_VERSION = "1.16.1"
@@ -131,6 +131,14 @@ async def _params(request: Request) -> dict[str, list[str]]:
             if isinstance(value, str):
                 values.setdefault(name, []).append(value)
     return values
+
+
+def whole_number(value: str) -> int | None:
+    """A whole number a phone app sent, or None. One too large for the
+    database becomes the largest that isn't: too large for anything here."""
+    if not value.isdecimal():
+        return None
+    return int(value) if len(value) <= 18 else 10**18
 
 
 def settings_url(request: Request) -> str:
@@ -304,8 +312,8 @@ def token_info(call: Call) -> dict[str, Any]:
 def get_user(call: Call) -> dict[str, Any]:
     """A Member and what they may do from a phone app. Members may ask about
     themselves, Admins about anyone."""
-    username = call.require("username").strip().lower()
-    if username != call.me.username and not call.me.admin:
+    username = call.require("username")
+    if not is_called(call.me, username) and not call.me.admin:
         raise SubsonicError(NOT_AUTHORIZED, "Only Admins can look up other Members.")
     member = find_member(call.db, username)
     if member is None:

@@ -171,3 +171,31 @@ def test_albums_and_artists_cant_be_loved_or_rated(
     assert "albums" in failure(michael, "star", apiKey=key, albumId=album)["message"]
     assert failure(michael, "star", apiKey=key, id="tr-999")["code"] == 70
     assert failure(michael, "star", apiKey=key)["code"] == 10
+
+
+@pytest.mark.parametrize("time", ["1765500000000000000", "9" * 40, "²"])
+def test_a_play_at_an_impossible_time_counts_as_now(
+    michael: TestClient, songs: dict[str, str], time: str
+) -> None:
+    """Some apps send nanoseconds."""
+    key = make_key(michael)
+
+    ok(michael, "scrobble", apiKey=key, id=songs["Walk of Life"], time=time)
+
+    assert as_seen(michael, "Walk of Life")["plays"] == 1
+
+
+@pytest.mark.parametrize("number", ["²", "9" * 20, "9" * 5000])
+def test_odd_numbers_are_answered_politely(michael: TestClient, number: str) -> None:
+    key = make_key(michael)
+
+    assert failure(michael, "getSong", apiKey=key, id=f"tr-{number}")["code"] == 70
+    assert failure(michael, "getPlaylist", apiKey=key, id=f"pl-{number}")["code"] == 70
+    for method, parameter in (
+        ("getRandomSongs", {"size": number}),
+        ("search3", {"query": "", "songOffset": number}),
+    ):
+        response = michael.get(
+            f"/rest/{method}", params={"f": "json", "apiKey": key, **parameter}
+        )
+        assert_conforms(method, response)

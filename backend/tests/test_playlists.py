@@ -242,3 +242,16 @@ def test_removing_a_member_removes_their_playlists(
 
     assert tuple(count) == (0, 0)
     assert library(michael)["total"] == 1
+
+
+def test_moving_songs_above_an_entry_that_cannot_exist_is_refused(
+    michael: TestClient, make_audio: AudioFactory
+) -> None:
+    playlist = create(michael, "Mix", songs(michael, make_audio, "A", "B"))
+
+    response = michael.post(
+        f"/api/playlists/{playlist['id']}/move",
+        json={"entry_ids": [playlist["entries"][0]["entry_id"]], "before": 0},
+    )
+
+    assert response.status_code == 400

@@ -266,7 +266,9 @@ def move_entries(
     """Move entries, keeping their order, above another entry or to the end."""
     playlist = own_playlist(db, member, playlist_id)
     entries = playlist_entries(db, playlist)
-    _check_in(entries, [*body.entry_ids, *([body.before] if body.before else [])])
+    _check_in(
+        entries, [*body.entry_ids, *([] if body.before is None else [body.before])]
+    )
     moving = set(body.entry_ids)
     _place(entries, [e for e in entries if e.id in moving], body.before)
     playlist.changed_at = utcnow()

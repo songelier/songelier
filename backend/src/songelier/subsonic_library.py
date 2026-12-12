@@ -13,7 +13,14 @@ from typing import Any
 
 from songelier.library import own_entry, record_play
 from songelier.models import LibraryEntry, utcnow
-from songelier.subsonic import GENERIC, NOT_FOUND, Call, SubsonicError, method
+from songelier.subsonic import (
+    GENERIC,
+    NOT_FOUND,
+    Call,
+    SubsonicError,
+    method,
+    whole_number,
+)
 from songelier.subsonic_browse import (
     EVERYTHING,
     list_scope,
@@ -100,9 +107,9 @@ def scrobble(call: Call) -> dict[str, Any]:
     now = utcnow()
     for place, value in enumerate(songs):
         at = now
-        if place < len(times) and times[place].isdigit():
-            sent = datetime.fromtimestamp(int(times[place]) / 1000, UTC)
-            at = min(sent.replace(tzinfo=None), now)
+        sent = whole_number(times[place]) if place < len(times) else None
+        if sent is not None and sent < now.replace(tzinfo=UTC).timestamp() * 1000:
+            at = datetime.fromtimestamp(sent / 1000, UTC).replace(tzinfo=None)
         record_play(call.db, call.me, _song_number(value), at)
     call.db.commit()
     return {}

@@ -60,6 +60,11 @@ def find_member(db: Session, username: str) -> Member | None:
     return db.scalar(select(Member).where(Member.username == username.strip()))
 
 
+def is_called(member: Member, username: str) -> bool:
+    """Whether this is the Member's username, by find_member's rules."""
+    return member.username.lower() == username.strip().lower()
+
+
 def create_member(
     db: Session,
     username: str,

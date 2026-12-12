@@ -12,6 +12,7 @@ from typing import Any
 
 from sqlalchemy import func, select
 
+from songelier.members import is_called
 from songelier.models import Playlist, PlaylistEntry, Track
 from songelier.playlists import (
     add_songs_to,
@@ -28,6 +29,7 @@ from songelier.subsonic import (
     Call,
     SubsonicError,
     method,
+    whole_number,
 )
 from songelier.subsonic_browse import (
     MY_LIBRARY,
@@ -41,7 +43,7 @@ from songelier.track_lists import tracks_by_id
 
 def playlist_number(value: str) -> int | None:
     kind, _, number = value.partition("-")
-    return int(number) if kind == "pl" and number.isdigit() else None
+    return whole_number(number) if kind == "pl" else None
 
 
 def _playlist(call: Call, value: str) -> Playlist:
@@ -94,8 +96,8 @@ def _with_songs(call: Call, playlist: Playlist) -> dict[str, Any]:
 @method("getPlaylists")
 def get_playlists(call: Call) -> dict[str, Any]:
     """The Member's own Playlists by name; nobody else's, Admins included."""
-    username = call.params.get("username", "").strip().lower()
-    if username and username != call.me.username:
+    username = call.params.get("username")
+    if username and not is_called(call.me, username):
         raise SubsonicError(NOT_AUTHORIZED, "Playlists are only seen by their owner.")
     rows = call.db.execute(
         select(
@@ -151,9 +153,10 @@ def update_playlist(call: Call) -> dict[str, Any]:
     removed = call.every("songIndexToRemove")
     if removed:
         entries = playlist_entries(call.db, playlist)
-        if not all(i.isdigit() and int(i) < len(entries) for i in removed):
+        ids = {str(place): entry.id for place, entry in enumerate(entries)}
+        if not ids.keys() >= set(removed):
             raise SubsonicError(GENERIC, "There's no song at that position.")
-        remove_entries_from(call.db, playlist, [entries[int(i)].id for i in removed])
+        remove_entries_from(call.db, playlist, [ids[place] for place in removed])
     if added := _songs(call.every("songIdToAdd")):
         add_songs_to(call.db, call.me, playlist, added)
     call.db.commit()

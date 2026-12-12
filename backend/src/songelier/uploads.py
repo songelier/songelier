@@ -42,7 +42,7 @@ def _check(request: Request) -> None:
     with Session(request.app.state.engine) as db:
         valid_session(request, db)
     length = request.headers.get("content-length", "")
-    size = int(length) if length.isdigit() else 0
+    size = int(length) if length.isdecimal() else 0
     # It is stored twice for a moment: as it comes in, then with the Inbox.
     folders = (Path(tempfile.gettempdir()), request.app.state.storage.inbox_dir)
     needed: Counter[int] = Counter()
