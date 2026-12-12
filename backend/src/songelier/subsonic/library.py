@@ -13,20 +13,20 @@ from typing import Any
 
 from songelier.library import own_entry, record_play
 from songelier.models import LibraryEntry, utcnow
-from songelier.subsonic import (
+from songelier.subsonic.entries import (
+    EVERYTHING,
+    list_scope,
+    music_folder,
+    song_entries,
+    track_number,
+)
+from songelier.subsonic.protocol import (
     GENERIC,
     NOT_FOUND,
     Call,
     SubsonicError,
     method,
     whole_number,
-)
-from songelier.subsonic_browse import (
-    EVERYTHING,
-    list_scope,
-    music_folder,
-    song_entries,
-    track_number,
 )
 from songelier.track_lists import Mark, track_page
 

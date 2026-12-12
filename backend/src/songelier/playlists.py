@@ -6,7 +6,7 @@ it from the Library removes it from the Playlists: each entry points at the
 Library entry, and the database cascades (see PlaylistEntry).
 
 The changes are made here for the web app and phone apps alike
-(`subsonic_playlists`), and each notes when the Playlist changed.
+(`subsonic.playlists`), and each notes when the Playlist changed.
 """
 
 from typing import Annotated

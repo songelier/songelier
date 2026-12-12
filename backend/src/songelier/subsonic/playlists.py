@@ -22,7 +22,14 @@ from songelier.playlists import (
     remove_entries_from,
     rename,
 )
-from songelier.subsonic import (
+from songelier.subsonic.entries import (
+    MY_LIBRARY,
+    song_entries,
+    track_id,
+    track_number,
+    when,
+)
+from songelier.subsonic.protocol import (
     GENERIC,
     NOT_AUTHORIZED,
     NOT_FOUND,
@@ -30,13 +37,6 @@ from songelier.subsonic import (
     SubsonicError,
     method,
     whole_number,
-)
-from songelier.subsonic_browse import (
-    MY_LIBRARY,
-    song_entries,
-    track_id,
-    track_number,
-    when,
 )
 from songelier.track_lists import tracks_by_id
 

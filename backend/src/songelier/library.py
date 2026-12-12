@@ -3,7 +3,7 @@ removing Tracks, rating them and counting plays.
 
 Adding and removing only ever touch this Member's Library entries; the
 Collection and other Members' Libraries are never affected. Ratings, marks and
-plays are set here for the web app and phone apps alike (`subsonic_browse`).
+plays are set here for the web app and phone apps alike (`subsonic.library`).
 """
 
 from collections.abc import Iterable

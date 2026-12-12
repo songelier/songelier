@@ -9,10 +9,9 @@ it is or as a token. The Member's own password is never accepted (ADR-0007).
 Every method acts as the key's Member, with what that Member may do in the web
 app.
 
-The methods themselves call the app's other modules; this module is the
-protocol (parameters, logging in, the answer envelope and errors) and the
-system methods. Browsing and playing are in `subsonic_browse`; ratings, loves
-and plays in `subsonic_library`; Playlists in `subsonic_playlists`.
+This module is the protocol: parameters, logging in, the answer envelope and
+errors. The methods are in the package's other modules, which register them
+here and call the app's other modules.
 """
 
 import hashlib
@@ -29,17 +28,12 @@ from sqlalchemy.orm import Session
 
 from songelier.api_keys import member_for_key, member_for_login
 from songelier.deps import Db
-from songelier.members import find_member, is_called
 from songelier.models import Member
 
 API_VERSION = "1.16.1"
 SERVER_NAME = "songelier"
 SERVER_VERSION = version("songelier")
 XML_NAMESPACE = "http://subsonic.org/restapi"
-EXTENSIONS = [
-    {"name": "apiKeyAuthentication", "versions": [1]},
-    {"name": "formPost", "versions": [1]},
-]
 
 # Error codes the protocol defines, as far as this app uses them.
 GENERIC = 0
@@ -283,65 +277,3 @@ def _element(tag: str, value: dict[str, Any]) -> ET.Element:
         else:
             element.set(key, _text(item))
     return element
-
-
-# System methods.
-
-
-@method("ping")
-def ping(call: Call) -> dict[str, Any]:
-    return {}
-
-
-@method("getLicense")
-def get_license(call: Call) -> dict[str, Any]:
-    return {"license": {"valid": True}}
-
-
-@method("getOpenSubsonicExtensions", public=True)
-def get_extensions(call: Call) -> dict[str, Any]:
-    return {"openSubsonicExtensions": EXTENSIONS}
-
-
-@method("tokenInfo")
-def token_info(call: Call) -> dict[str, Any]:
-    return {"tokenInfo": {"username": call.me.username}}
-
-
-@method("getUser")
-def get_user(call: Call) -> dict[str, Any]:
-    """A Member and what they may do from a phone app. Members may ask about
-    themselves, Admins about anyone."""
-    username = call.require("username")
-    if not is_called(call.me, username) and not call.me.admin:
-        raise SubsonicError(NOT_AUTHORIZED, "Only Admins can look up other Members.")
-    member = find_member(call.db, username)
-    if member is None:
-        raise SubsonicError(NOT_FOUND, f"There's no Member called {username}.")
-    # Settings, uploads and the rest stay in the web app (ADR-0007).
-    return {
-        "user": {
-            "username": member.username,
-            "scrobblingEnabled": True,
-            "adminRole": member.admin,
-            "settingsRole": False,
-            "downloadRole": True,
-            "uploadRole": False,
-            "playlistRole": True,
-            "coverArtRole": True,
-            "commentRole": False,
-            "podcastRole": False,
-            "streamRole": True,
-            "jukeboxRole": False,
-            "shareRole": False,
-            "videoConversionRole": False,
-        }
-    }
-
-
-# The other methods register themselves when their modules are imported.
-from songelier import (  # noqa: E402, F401
-    subsonic_browse,
-    subsonic_library,
-    subsonic_playlists,
-)
