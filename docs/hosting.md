@@ -2,6 +2,22 @@
 
 What to know when you run an instance, beyond starting the image.
 
+**The app isn't ready for a public address yet.** Until [the login is hardened](https://github.com/songelier/songelier/issues/6), keep it on a private network such as a tailnet.
+
+## One household, one instance
+
+An instance is for one household (ADR-0008). To host for another, run another: a container, network, volumes and address of its own, sharing nothing but the image.
+
+## The container
+
+`compose.yaml` shows how to lock the container down: a read-only image, no capabilities, no way to gain privileges, and limits on memory, CPU and processes. Keep all of that in your own setup. `.github/check-image.sh` starts the image that way and checks that the app works; CI runs it on every push.
+
+- **User:** the app runs as user and group 10001. New Docker volumes get the right owner by themselves. A folder or network share that you mount must be writable for that user. Instances on the same server are better off with a different user each, set with `user:`, and folders that belong to it.
+- **Storage:** the app writes to `/music`, `/data`, `/inbox`, `/transcode-cache`, `/backups` and `/tmp`, and nothing else. `/data` holds the database and must be a local disk, not a network share (ADR-0004). `/tmp` must be on disk too, not in memory: uploads arrive there first, and an Import may be 10 GB (`SONGELIER_MAX_IMPORT_GB`).
+- **Size:** uploads stop when a disk has less than 1 GB free, but Docker doesn't limit how large a volume grows. When instances share a disk, give each a file system or dataset with a quota, or one can fill it for all.
+- **Network:** the app needs to be reached by the reverse proxy and by nothing else, so publish no port on a server. Give each instance a network of its own with the proxy, so that instances can't reach each other.
+- **Outgoing:** only the cover search goes out, to `musicbrainz.org`, `coverartarchive.org` and `archive.org` (ADR-0006). Block the rest if you can, and at least your home network and the server itself: a container can reach those by default.
+
 ## Logs
 
 Phone apps send their login in the address of every request under `/rest`: the API key itself, or a token that works just as well. Songelier leaves these out of its own log. A reverse proxy in front of it sees the same addresses, so **turn its access log off for `/rest`, or make it leave out the query** (everything after the `?`). The same goes for anything else that records addresses, such as a monitoring service.
@@ -9,5 +25,7 @@ Phone apps send their login in the address of every request under `/rest`: the A
 ## HTTPS
 
 Serve the app over HTTPS, at an address of its own (not under a path). The login cookie only works over HTTPS, except on `localhost`. The reverse proxy must pass on the `Host` header unchanged: the app compares it with where a request says it comes from, to keep other sites from acting for a Member.
+
+Tell the app which address the proxy has, with `FORWARDED_ALLOW_IPS`. It then sees each visitor's own address. Without it all visitors look like one, and a few wrong passwords from one of them can keep everybody from logging in.
 
 The app sends its own security headers, a Content-Security-Policy among them. Don't let the proxy replace them.

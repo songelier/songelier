@@ -24,7 +24,7 @@ Songelier: Music without Noise. A self-hosted music app for a family.
 | Playback | Originals streamed with HTTP Range support; ALAC to FLAC on first play, cached |
 | Background work | A jobs table in SQLite with an in-process worker; no Redis or Celery |
 | Auth | The app's own login: server-side sessions in SQLite, HttpOnly + Secure + SameSite=Lax cookie, argon2 password hashing, login rate-limiting. No JWTs |
-| Deployment | One multi-stage Docker image (Node builds the SPA, Python serves `/api` and the SPA), meant for a home server behind a reverse proxy and reachable only on a private network such as a tailnet. Any particular household's deployment is kept outside this repo |
+| Deployment | One multi-stage Docker image (Node builds the SPA, Python serves `/api` and the SPA), meant for a home server behind a reverse proxy and reachable only on a private network such as a tailnet. One instance is one household (ADR-0008); what hosting needs is in `docs/hosting.md`. Any particular household's deployment is kept outside this repo |
 
 ### Design
 
@@ -34,14 +34,14 @@ The UI follows the Household Classic style. Read `docs/design.md` before buildin
 
 - `backend/`: uv project, Python package `songelier` (API, CLI, domain)
 - `frontend/`: Vue app
-- Root: multi-stage `Dockerfile`, `compose.yaml`, docs; `.github/workflows/ci.yml` runs the checks below and builds the image on every push
+- Root: multi-stage `Dockerfile`, `compose.yaml`, docs; `.github/workflows/ci.yml` runs the checks below on every push, builds the image and runs it locked down (`.github/check-image.sh`)
 
 ### Commands
 
 - Backend (from `backend/`): `uv run songelier serve --reload` (port 8000) (with `SONGELIER_API_DOCS=true`, the API's documentation is at `/docs`), `uv run pytest`, `uv run ruff format .`, `uv run ruff check .`, `uv run pyright`
 - Frontend (from `frontend/`): `npm run dev` (proxies `/api` to port 8000), `npm test`, `npm run lint`, `npm run type-check`, `npm run build`
 - New schema migration (from `backend/`): `uv run alembic revision --autogenerate --rev-id NNNN -m "..."`
-- Production image (from the root): `docker compose up --build`, then http://localhost:8000
+- Production image (from the root): `docker compose up --build`, then http://localhost:8000. `docker compose build && .github/check-image.sh` checks that it works locked down
 
 ### Dev loop
 

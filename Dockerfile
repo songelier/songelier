@@ -26,6 +26,11 @@ FROM python:3.15-slim
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ffmpeg tzdata \
     && rm -rf /var/lib/apt/lists/*
+# An ordinary user, with a fixed id that volumes can be set up for. New Docker
+# volumes take over the owner of these folders.
+RUN groupadd --gid 10001 songelier \
+    && useradd --uid 10001 --gid songelier --no-create-home --shell /usr/sbin/nologin songelier \
+    && install -d -o songelier -g songelier /music /data /inbox /transcode-cache /backups
 COPY --from=backend /app/.venv /app/.venv
 COPY --from=frontend /frontend/dist /app/static
 ENV PATH="/app/.venv/bin:$PATH" \
@@ -35,5 +40,8 @@ ENV PATH="/app/.venv/bin:$PATH" \
     SONGELIER_TRANSCODE_CACHE=/transcode-cache \
     SONGELIER_BACKUP_DIR=/backups \
     SONGELIER_STATIC_DIR=/app/static
+USER 10001:10001
 EXPOSE 8000
+HEALTHCHECK --interval=1m --timeout=5s --start-period=30s --start-interval=1s \
+    CMD ["python", "-c", "import urllib.request as r; r.urlopen('http://127.0.0.1:8000/api/health', timeout=4)"]
 CMD ["songelier", "serve", "--host", "0.0.0.0", "--port", "8000"]
