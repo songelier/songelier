@@ -13,12 +13,19 @@ export interface Member {
   admin: boolean
   /** Only they and Admins see it. */
   email: string | null
-  /** They have confirmed it, so a reset link can be mailed there. */
+  /** Mail sent there has reached them, so a reset link can be mailed there. */
   email_confirmed: boolean
   color: MemberColor
   theme: Theme
   /** Their choices in the app (see stores/preferences.ts). */
   preferences: Record<string, unknown>
+}
+
+/** A code was mailed to an address, and is needed to go on. */
+export interface CodeSent {
+  token: string
+  mailed_to: string
+  expires_at: string
 }
 
 /** Tint the app in the Member's colour and apply their theme. */

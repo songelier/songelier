@@ -18,13 +18,22 @@ from sqlalchemy.orm import Session
 from songelier.app import create_app
 from songelier.db import SCHEMA_MIGRATIONS_DIR
 from songelier.members import create_member
-from songelier.settings import ENV_PREFIX, Settings
+from songelier.settings import ENV_PREFIX, MailSettings, Settings
 
 # The newest schema migration, which startup and schema-upgrade must reach.
 SCHEMA_HEAD = ScriptDirectory(str(SCHEMA_MIGRATIONS_DIR)).get_current_head()
 # Login cookies are Secure, so the test client talks HTTPS.
 BASE_URL = "https://testserver"
 PASSWORD = "correct horse battery"
+
+# A mail server, for instances that send mail.
+MAIL_ADDRESS = "https://music.example.com"
+MAIL = MailSettings(
+    host="mail.example.com",
+    sender="Songelier <music@example.com>",
+    username="music",
+    password="smtp-secret",
+)
 
 # ffmpeg codec and container for each format tests can ask for.
 AUDIO_FORMATS = {

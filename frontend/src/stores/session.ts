@@ -2,7 +2,7 @@ import { ref } from 'vue'
 import { defineStore } from 'pinia'
 
 import { api, ApiError } from '@/api'
-import { MIN_PASSWORD_LENGTH, type Member } from '@/member'
+import { type CodeSent, hasPassed, MIN_PASSWORD_LENGTH, type Member } from '@/member'
 
 const UNREACHABLE = "Can't reach the server. Check that it's running, then try again."
 
@@ -14,6 +14,15 @@ export interface OpenedLink {
   invited: boolean
 }
 
+// Kept for this tab, as a phone may reload the page when someone comes back
+// from their mail. Without the code it opens nothing.
+const CODE_KEY = 'login-code'
+
+function rememberedCode(): CodeSent | null {
+  const sent: CodeSent | null = JSON.parse(sessionStorage.getItem(CODE_KEY) ?? 'null')
+  return sent && !hasPassed(sent.expires_at) ? sent : null
+}
+
 /**
  * Who is logged in. Actions that can fail in a way the Member should see
  * return an error message, or null when they succeed.
@@ -22,6 +31,14 @@ export const useSessionStore = defineStore('session', () => {
   const member = ref<Member | null>(null)
   /** Whether the server has been asked who is logged in yet. */
   const checked = ref(false)
+  /** Logging in waits for the code just mailed. */
+  const loginCode = ref(rememberedCode())
+
+  function waitForCode(sent: CodeSent | null): void {
+    loginCode.value = sent
+    if (sent) sessionStorage.setItem(CODE_KEY, JSON.stringify(sent))
+    else sessionStorage.removeItem(CODE_KEY)
+  }
 
   async function load(): Promise<void> {
     try {
@@ -33,20 +50,36 @@ export const useSessionStore = defineStore('session', () => {
     }
   }
 
+  /** Log in, or wait for the code that was mailed: `loginCode` tells. */
   async function login(username: string, password: string): Promise<string | null> {
     try {
-      member.value = await api<Member>('/session', {
+      const answer = await api<Member | CodeSent>('/session', {
         method: 'POST',
         body: { username, password },
       })
+      if ('token' in answer) waitForCode(answer)
+      else member.value = answer
+      return null
+    } catch (error) {
+      return error instanceof ApiError ? error.message : UNREACHABLE
+    }
+  }
+
+  /** Finish logging in with the code. Once it can't work any more, the Member
+   * has to start again. */
+  async function enterLoginCode(code: string): Promise<string | null> {
+    try {
+      member.value = await api<Member>('/session/code', {
+        method: 'POST',
+        body: { token: loginCode.value?.token ?? '', code },
+      })
+      waitForCode(null)
       return null
     } catch (error) {
       if (!(error instanceof ApiError)) return UNREACHABLE
-      if (error.status === 429) {
-        const minutes = Math.max(1, Math.ceil((error.retryAfter ?? 60) / 60))
-        return `Too many failed logins. Try again in ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}.`
-      }
-      return error.status === 401 ? 'Wrong username or password.' : error.message
+      if (error.status !== 404) return error.message
+      waitForCode(null)
+      return 'That code no longer works. Log in again to get a new one.'
     }
   }
 
@@ -132,43 +165,51 @@ export const useSessionStore = defineStore('session', () => {
     }
   }
 
-  /** Change the Member's email address, or remove it when empty. */
-  async function changeEmail(current: string, email: string): Promise<string | null> {
+  /** Save the Member's email address. With a mail server it waits for the
+   * code mailed there, and null means that nothing more is needed. */
+  async function changeEmail(
+    current: string,
+    email: string,
+  ): Promise<CodeSent | { error: string } | null> {
     try {
-      member.value = await api<Member>('/me/email', {
+      const answer = await api<Member | CodeSent>('/me/email', {
         method: 'PUT',
         body: { current_password: current, email },
       })
+      if ('token' in answer) return answer
+      member.value = answer
       return null
     } catch (error) {
-      return error instanceof ApiError ? error.message : UNREACHABLE
+      return { error: error instanceof ApiError ? error.message : UNREACHABLE }
     }
   }
 
-  /** Mail a link to confirm the Member's address with. */
-  async function sendConfirmation(): Promise<string | null> {
+  /** Confirm the address with the code mailed to it, or say why not, and
+   * whether the code can't work any more. */
+  async function confirmEmail(
+    token: string,
+    code: string,
+  ): Promise<{ error: string; codeGone: boolean } | null> {
     try {
-      await api('/me/email/send-confirmation', { method: 'POST' })
+      member.value = await api<Member>('/me/email/confirm', {
+        method: 'POST',
+        body: { token, code },
+      })
       return null
     } catch (error) {
-      return error instanceof ApiError ? error.message : UNREACHABLE
-    }
-  }
-
-  async function confirmEmail(token: string): Promise<string | null> {
-    try {
-      member.value = await api<Member>('/me/email/confirm', { method: 'POST', body: { token } })
-      return null
-    } catch (error) {
-      return error instanceof ApiError ? error.message : UNREACHABLE
+      if (!(error instanceof ApiError)) return { error: UNREACHABLE, codeGone: false }
+      return { error: error.message, codeGone: error.status === 404 }
     }
   }
 
   return {
     member,
     checked,
+    loginCode,
     load,
     login,
+    enterLoginCode,
+    forgetLoginCode: () => waitForCode(null),
     requestLink,
     openLink,
     useLink,
@@ -176,7 +217,6 @@ export const useSessionStore = defineStore('session', () => {
     updateSettings,
     changePassword,
     changeEmail,
-    sendConfirmation,
     confirmEmail,
   }
 })

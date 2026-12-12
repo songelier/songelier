@@ -43,7 +43,8 @@ def health() -> dict[str, str]:
 
 
 class Features(BaseModel):
-    mail: bool  # it can mail links into an account
+    # It can mail links into an account, and logging in takes a mailed code.
+    mail: bool
 
 
 @auth.public.get("/features")

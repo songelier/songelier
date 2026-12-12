@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from songelier import transcode_cache
 from songelier.backup import take_backup
 from songelier.db import create_db_engine, upgrade_schema
+from songelier.email_addresses import check_email
 from songelier.members import MemberColor, MemberError, create_member, find_member
 from songelier.password_links import NewLink, make_link
 from songelier.settings import Settings
@@ -101,7 +102,10 @@ def create_member_command(
         str | None,
         typer.Option(help="Set their password, for scripts, and print no link."),
     ] = None,
-    email: Annotated[str | None, typer.Option(help="Their email address.")] = None,
+    email: Annotated[
+        str | None,
+        typer.Option(help="Their email address. Needed if the app sends mail."),
+    ] = None,
     admin: Annotated[
         bool, typer.Option(help="Make the Member an Admin. The first one always is.")
     ] = False,
@@ -114,6 +118,7 @@ def create_member_command(
     create the first Admin."""
     settings = Settings.from_env()
     with _database(settings) as db:
+        email = check_email(email, needed=settings.mail is not None)
         member = create_member(
             db, username, password, admin=admin, color=color, email=email
         )

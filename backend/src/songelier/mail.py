@@ -1,7 +1,8 @@
 """Sending email, through the SMTP server in the settings (ADR-0009).
 
-Only for links into an account. Without a mail server nothing is sent, and
-Admins pass links on themselves. Nothing here logs a mail or its address.
+Only for getting into an account: links and codes. Without a mail server
+nothing is sent, and Admins pass links on themselves. Nothing here logs a mail
+or its address.
 """
 
 import logging

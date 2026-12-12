@@ -16,13 +16,15 @@ There is no signup page. Once the container runs, make the first Member, who is 
 docker compose exec app songelier create-member <name>
 ```
 
-It prints an invite link, with which that person chooses their own password. It works once, for 7 days. Set `SONGELIER_PUBLIC_ADDRESS` to the address people use (such as `https://music.example.com`) to get whole links; otherwise put it in front yourself. Everyone else is added on the Members page, which gives a link to send them.
+With a mail server (see Email), add `--email <address>`. It prints an invite link, with which that person chooses their own password. It works once, for 7 days. Set `SONGELIER_PUBLIC_ADDRESS` to the address people use (such as `https://music.example.com`) to get whole links; otherwise put it in front yourself. Everyone else is added on the Members page, which gives a link to send them.
 
-An Admin who is locked out gets a new link with `songelier reset-password <name>`, also when an invite link has expired.
+An Admin who is locked out gets a new link with `songelier reset-password <name>`, also when an invite link has expired or mail doesn't work.
 
 ## Email
 
-With a mail server, Members who forget their password get a link by mail, and Admins can have invite links mailed. It is optional: without one, Admins pass links on themselves. Songelier mails nothing else (ADR-0009). Set these:
+With a mail server, logging in takes a code sent by email as well as the password, Members who forget their password get a link by mail, and Admins can have invite links mailed. Songelier mails nothing else (ADR-0009).
+
+On a private network it is optional: without one, a password is enough, and Admins pass links on themselves. **An instance with a public address needs it.** Set these:
 
 | Setting | Value |
 |---|---|
@@ -35,7 +37,15 @@ With a mail server, Members who forget their password get a link by mail, and Ad
 
 Give each instance a mail account of its own, or at least a password of its own that you can withdraw: whoever gets into the container can read it. Most mail services only take mail from a sender address that belongs to the account.
 
-A Member's address must be confirmed before reset links are mailed there: they get a link when they save it in Settings. To check that mail works, save your own.
+Every Member then needs an email address. When you add mail to an instance in use:
+
+1. Have everyone save their address in Settings first, or add it for them on the Members page. Whoever is logged in stays so, and the app asks them to confirm the address.
+2. Restart with the settings above, and confirm your own address in Settings. That also shows whether mail works, while you are still logged in.
+3. A Member who was logged out and has no address can't log in until an Admin adds one.
+
+While mail doesn't work, nobody can log in with a password. An Admin who is logged in can make a link for someone on the Members page, which lets them in without a code, and `songelier reset-password <name>` does the same on the server.
+
+The mailbox is the key to an account: reset links and codes both go there. So it needs a good password of its own.
 
 ## The container
 

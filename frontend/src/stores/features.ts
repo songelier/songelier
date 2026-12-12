@@ -5,7 +5,8 @@ import { api } from '@/api'
 
 /** What this instance is set up for. */
 export const useFeaturesStore = defineStore('features', () => {
-  /** It can mail links into an account. Off until the server has answered. */
+  /** It can mail links into an account, and logging in takes a mailed code.
+   * Off until the server has answered. */
   const mail = ref(false)
 
   async function load(): Promise<void> {

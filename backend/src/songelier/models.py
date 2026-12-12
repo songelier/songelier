@@ -75,16 +75,21 @@ class PasswordLink(Base):
     mailed_to: Mapped[str | None] = mapped_column(String(254))
 
 
-class EmailConfirmation(Base):
-    """The link mailed to a Member to confirm their address. One each, gone
-    when the address changes, and only a hash of its token is stored."""
+class MailedCode(Base):
+    """A code mailed to a Member, to log in or to confirm an address
+    (mailed_codes.py). It works with the token of the browser it is for."""
 
-    __tablename__ = "email_confirmations"
+    __tablename__ = "mailed_codes"
 
+    token_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    code_hash: Mapped[str] = mapped_column(String(64))  # with the token
     member_id: Mapped[int] = mapped_column(
-        ForeignKey("members.id", ondelete="CASCADE"), primary_key=True
+        ForeignKey("members.id", ondelete="CASCADE"), index=True
     )
-    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    kind: Mapped[str] = mapped_column(String(10))  # mailed_codes.CodeKind
+    # Where it was mailed, and for confirming, the address that will be theirs.
+    email: Mapped[str] = mapped_column(String(254))
+    tries: Mapped[int] = mapped_column(default=0)
     expires_at: Mapped[datetime]
 
 
@@ -120,7 +125,8 @@ class FailedLogin(Base):
 
 
 class MailRequest(Base):
-    """Someone asking for a mail with a link, kept for a day for rate-limiting."""
+    """Someone asking for a mail with a link or a code, kept for a day for
+    rate-limiting."""
 
     __tablename__ = "mail_requests"
 

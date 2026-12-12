@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 
 import AppDialog from '@/components/AppDialog.vue'
 import BaseButton from '@/components/BaseButton.vue'
@@ -7,7 +8,7 @@ import ColorPicker from '@/components/ColorPicker.vue'
 import SegmentedControl from '@/components/SegmentedControl.vue'
 import PhoneApps from '@/components/PhoneApps.vue'
 import TextField from '@/components/TextField.vue'
-import type { MemberColor, Theme } from '@/member'
+import type { CodeSent, MemberColor, Theme } from '@/member'
 import { useFeaturesStore } from '@/stores/features'
 import { usePreferencesStore } from '@/stores/preferences'
 import { useSessionStore } from '@/stores/session'
@@ -41,45 +42,52 @@ const color = computed({
     (settingsError.value = await session.updateSettings({ color: value })),
 })
 
-// Reset links are mailed there, so it takes the password to change it, and
-// the Member confirms it with a link mailed to it.
+// Ways into the account are mailed there, so it takes the password to change
+// it. With a mail server the Member then types in the code mailed to it.
 const email = ref(session.member?.email ?? '')
 const emailPassword = ref('')
+const emailCode = ref('')
+const codeSent = ref<CodeSent | null>(null)
 const emailMessage = ref<{ text: string; ok: boolean } | null>(null)
 const savingEmail = ref(false)
 
 async function changeEmail() {
   savingEmail.value = true
-  const error = await session.changeEmail(emailPassword.value, email.value)
+  emailMessage.value = codeSent.value ? await confirmEmail(codeSent.value) : await saveEmail()
   savingEmail.value = false
-  if (error) {
-    emailMessage.value = { text: error, ok: false }
-    return
-  }
+}
+
+async function saveEmail() {
+  const answer = await session.changeEmail(emailPassword.value, email.value)
+  if (answer && 'error' in answer) return { text: answer.error, ok: false }
+  emailPassword.value = emailCode.value = ''
+  codeSent.value = answer
+  if (answer) return null
   email.value = session.member?.email ?? ''
-  emailPassword.value = ''
-  if (toConfirm.value) return sendConfirmation()
-  emailMessage.value = {
-    text: email.value ? 'Email address saved.' : 'Email address removed.',
-    ok: true,
-  }
+  return { text: email.value ? 'Email address saved.' : 'Email address removed.', ok: true }
 }
 
-const toConfirm = computed(
-  () => features.mail && !!session.member?.email && !session.member.email_confirmed,
+async function confirmEmail(sent: CodeSent) {
+  const problem = await session.confirmEmail(sent.token, emailCode.value)
+  emailCode.value = ''
+  if (!problem || problem.codeGone) codeSent.value = null
+  if (problem) return { text: problem.error, ok: false }
+  email.value = session.member?.email ?? ''
+  return { text: `${email.value} is confirmed.`, ok: true }
+}
+
+function cancelEmail() {
+  codeSent.value = emailMessage.value = null
+  email.value = session.member?.email ?? ''
+}
+
+// The app's notice about a missing address leads here.
+const route = useRoute()
+watch(
+  () => route.hash,
+  (hash) => hash === '#email' && document.getElementById('email')?.scrollIntoView(),
+  { immediate: true, flush: 'post' },
 )
-
-async function sendConfirmation() {
-  savingEmail.value = true
-  const error = await session.sendConfirmation()
-  savingEmail.value = false
-  emailMessage.value = error
-    ? { text: `Couldn't mail you a link to confirm your address. ${error}`, ok: false }
-    : {
-        text: `We've mailed a link to ${session.member?.email}. Open it to confirm the address.`,
-        ok: true,
-      }
-}
 
 const current = ref('')
 const next = ref('')
@@ -168,43 +176,48 @@ async function changePassword() {
       @submit.prevent="changeEmail"
     >
       <h2 id="email" class="font-display text-[22px] font-[650]">Email address</h2>
-      <p class="text-[15px] text-muted">
-        Optional. Only you and Admins see it.
-        {{
-          features.mail
-            ? 'If you forget your password, you can get a link there to choose a new one.'
-            : "This Songelier doesn't send any mail: if you forget your password, ask an Admin for a link."
-        }}
+      <p v-if="features.mail" class="text-[15px] text-muted">
+        The codes for logging in are mailed here, and a link if you forget your password. Only you
+        and Admins see it.
       </p>
-      <p v-if="toConfirm" class="text-[15px]">
-        <strong>{{ session.member?.email }} isn't confirmed yet.</strong>{{ ' ' }}
-        <button
-          type="button"
-          class="cursor-pointer font-bold text-member underline"
-          :disabled="savingEmail"
-          @click="sendConfirmation"
-        >
-          Mail me a link
-        </button>
-        to confirm it.
+      <p v-else class="text-[15px] text-muted">
+        Optional. Only you and Admins see it. This Songelier doesn't send any mail: if you forget
+        your password, ask an Admin for a link.
       </p>
-      <p v-else-if="features.mail && session.member?.email" class="text-[15px]">
-        {{ session.member.email }} is confirmed.
-      </p>
-      <TextField
-        v-model="email"
-        label="Email address"
-        type="email"
-        autocomplete="email"
-        maxlength="254"
-      />
-      <TextField
-        v-model="emailPassword"
-        label="Your password"
-        type="password"
-        autocomplete="current-password"
-        required
-      />
+      <template v-if="codeSent">
+        <p class="text-[15px] break-words" role="status">
+          We've sent a code to {{ codeSent.mailed_to }}. Type it in to confirm the address. It works
+          for 10 minutes.
+        </p>
+        <TextField
+          v-model="emailCode"
+          label="Code"
+          autocomplete="one-time-code"
+          inputmode="numeric"
+          maxlength="20"
+          required
+        />
+      </template>
+      <template v-else>
+        <p v-if="features.mail && session.member?.email" class="text-[15px] break-words">
+          {{ session.member.email }} is {{ session.member.email_confirmed ? '' : 'not ' }}confirmed.
+        </p>
+        <TextField
+          v-model="email"
+          label="Email address"
+          type="email"
+          autocomplete="email"
+          maxlength="254"
+          :required="features.mail"
+        />
+        <TextField
+          v-model="emailPassword"
+          label="Your password"
+          type="password"
+          autocomplete="current-password"
+          required
+        />
+      </template>
       <p
         v-if="emailMessage"
         class="text-[15px]"
@@ -213,9 +226,12 @@ async function changePassword() {
       >
         {{ emailMessage.text }}
       </p>
-      <BaseButton variant="primary" type="submit" class="self-start" :disabled="savingEmail">
-        Save email address
-      </BaseButton>
+      <div class="flex gap-2">
+        <BaseButton variant="primary" type="submit" :disabled="savingEmail">
+          {{ codeSent ? 'Confirm' : 'Save email address' }}
+        </BaseButton>
+        <BaseButton v-if="codeSent" type="button" @click="cancelEmail">Cancel</BaseButton>
+      </div>
     </form>
 
     <form

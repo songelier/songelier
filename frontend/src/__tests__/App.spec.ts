@@ -4,6 +4,8 @@ import { createPinia, setActivePinia } from 'pinia'
 
 import App from '../App.vue'
 import router from '../router'
+import { useFeaturesStore } from '../stores/features'
+import { useSessionStore } from '../stores/session'
 import { stubServer } from '../stores/__tests__/fakeServer'
 
 const song = {
@@ -97,6 +99,29 @@ it('jumps to the search box with / or Cmd/Ctrl+F', async () => {
 
   // "/" typed into a field is just a character.
   expect(press('/', {}, box).defaultPrevented).toBe(false)
+
+  app.unmount()
+})
+
+it('asks for an email address that works, on an instance that sends mail', async () => {
+  await router.push('/')
+  const app = mount(App, { global: { plugins: [router] }, attachTo: document.body })
+  await flushPromises()
+  const notice = () => app.findAll('a').find((a) => a.attributes('href') === '/settings#email')
+  expect(notice()).toBeUndefined()
+
+  useFeaturesStore().mail = true
+  await flushPromises()
+  expect(notice()!.text()).toBe('Add your email address')
+
+  const session = useSessionStore()
+  session.member = { ...session.member!, email: 'm@example.com' }
+  await flushPromises()
+  expect(notice()!.text()).toBe('Confirm that m@example.com is your address')
+
+  session.member = { ...session.member!, email_confirmed: true }
+  await flushPromises()
+  expect(notice()).toBeUndefined()
 
   app.unmount()
 })

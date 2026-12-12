@@ -25,7 +25,6 @@ from sqlalchemy.orm import Session
 
 from songelier.auth import (
     MemberOut,
-    hash_token,
     limit_mail_requests,
     log_out_everywhere,
     start_session,
@@ -34,6 +33,7 @@ from songelier.deps import Db
 from songelier.mail import Mailer, MailerDep
 from songelier.members import MemberError, find_member, has_joined, hash_password
 from songelier.models import FailedLogin, Member, PasswordLink, utcnow
+from songelier.tokens import hash_token
 
 PAGE = "/set-password"
 INVITE_LASTS = timedelta(days=7)

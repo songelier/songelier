@@ -56,6 +56,7 @@ def test_every_api_route_except_login_and_health_needs_a_session(
     public = {
         ("POST", "/api/session"),
         ("DELETE", "/api/session"),
+        ("POST", "/api/session/code"),
         ("GET", "/api/health"),
         # The link is what lets someone in.
         ("POST", "/api/password-links/open"),
@@ -240,6 +241,9 @@ def test_repeated_failed_logins_for_a_username_are_rate_limited(
 
     assert blocked.status_code == 429
     assert 0 < int(blocked.headers["Retry-After"]) <= 15 * 60
+    assert blocked.json()["detail"] == (
+        "Too many failed logins. Try again in 15 minutes."
+    )
     log_in(client, "Mette")  # other Members are not affected
 
 

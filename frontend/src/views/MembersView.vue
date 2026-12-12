@@ -42,15 +42,20 @@ function about(m: MemberRow): string {
   return `${what} · ${m.email}${unconfirmed ? ' (not confirmed)' : ''}`
 }
 
+/** Where an instance sends mail, logging in takes a code that is mailed. */
+function needsEmail(m: MemberRow): string | null {
+  return features.mail && m.can_log_in && !m.email ? "Can't log in without an email address" : null
+}
+
 /** How their invite or reset link is doing. Nothing about one that expired
  * while they can log in with their password anyway. */
 function linkStatus(m: MemberRow): string | null {
-  if (!m.link_expires_at) return null
+  if (!m.link_expires_at) return needsEmail(m)
   if (!hasPassed(m.link_expires_at)) {
     const kind = m.invited ? 'Invite link' : 'Password reset link'
     return `${kind} works until ${linkTime(m.link_expires_at)}`
   }
-  if (m.can_log_in) return null
+  if (m.can_log_in) return needsEmail(m)
   return `Can't log in: the ${m.invited ? 'invite' : 'reset'} link has expired`
 }
 
@@ -297,7 +302,7 @@ function capitalised(text: string): string {
       <TextField v-model="name" label="Name" autocomplete="off" required />
       <TextField
         v-model="email"
-        label="Email address (optional)"
+        :label="features.mail ? 'Email address' : 'Email address (optional)'"
         type="email"
         autocomplete="off"
         maxlength="254"
@@ -320,7 +325,11 @@ function capitalised(text: string): string {
       <p v-if="problem" class="text-[15px] text-danger" role="alert">{{ problem }}</p>
       <div class="flex justify-end gap-2">
         <BaseButton type="button" @click="close">Cancel</BaseButton>
-        <BaseButton variant="primary" type="submit" :disabled="busy || !name.trim()">
+        <BaseButton
+          variant="primary"
+          type="submit"
+          :disabled="busy || !name.trim() || (features.mail && !email.trim())"
+        >
           Add Member
         </BaseButton>
       </div>
@@ -392,7 +401,13 @@ function capitalised(text: string): string {
         autocomplete="off"
         maxlength="254"
       />
-      <p class="-mt-2 text-sm text-muted">Leave it empty to remove it.</p>
+      <p class="-mt-2 text-sm text-muted">
+        {{
+          features.mail
+            ? 'The codes for logging in are mailed there.'
+            : 'Leave it empty to remove it.'
+        }}
+      </p>
       <p v-if="problem" class="text-[15px] text-danger" role="alert">{{ problem }}</p>
       <div class="flex justify-end gap-2">
         <BaseButton type="button" @click="close">Cancel</BaseButton>

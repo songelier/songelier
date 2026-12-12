@@ -114,7 +114,8 @@ class Settings:
     # The address people open the app at, such as https://music.example.com.
     # For links in mails, and whole links on the command line. No "/" at the end.
     public_address: str | None = None
-    # Where mails are sent through. Without it, Admins pass links on themselves.
+    # Where mails are sent through. With it, logging in takes a mailed code, and
+    # Members need an email address. Without it, Admins pass links on themselves.
     mail: MailSettings | None = None
     # Serve the API's documentation at /docs, for development.
     api_docs: bool = False

@@ -2,7 +2,7 @@
 // The app shell: sidebar, the routed view, and the player bar outside the
 // router so navigation never interrupts playback. Bare routes (login, the dev
 // style page) render without the shell.
-import { onMounted, ref, watch, watchEffect } from 'vue'
+import { computed, onMounted, ref, watch, watchEffect } from 'vue'
 import { RouterView, useRoute, useRouter } from 'vue-router'
 
 import AppSidebar from '@/components/AppSidebar.vue'
@@ -33,9 +33,16 @@ const playlists = usePlaylistsStore()
 const audio = ref<HTMLAudioElement>()
 const upNextOpen = ref(false)
 
+// Logging in takes a code that is mailed, so they'd better have an address
+// that works before they need one.
+const features = useFeaturesStore()
+const needsEmail = computed(
+  () => features.mail && !!session.member && !session.member.email_confirmed,
+)
+
 onMounted(() => {
   health.check()
-  useFeaturesStore().load()
+  features.load()
   player.attach(audio.value!)
 })
 watchEffect(() => applyAppearance(session.member))
@@ -99,13 +106,21 @@ async function logOut() {
   <audio ref="audio" preload="auto"></audio>
   <RouterView v-if="route.meta.bare" />
   <div v-else class="grid h-dvh grid-cols-[272px_1fr] grid-rows-[auto_1fr_auto]">
-    <p
-      v-if="health.status === 'unreachable'"
-      class="col-span-2 bg-ink px-4 py-2 text-center text-sm text-panel"
-      role="alert"
-    >
-      Can't reach the server. Check that it's running, then reload the page.
-    </p>
+    <div class="col-span-2 row-start-1 text-center text-sm">
+      <p v-if="health.status === 'unreachable'" class="bg-ink px-4 py-2 text-panel" role="alert">
+        Can't reach the server. Check that it's running, then reload the page.
+      </p>
+      <p v-if="needsEmail" class="bg-member-soft px-4 py-2 break-words" role="status">
+        Next time you log in, we'll mail you a code.
+        <RouterLink :to="{ name: 'settings', hash: '#email' }" class="font-bold text-member">
+          {{
+            session.member?.email
+              ? `Confirm that ${session.member.email} is your address`
+              : 'Add your email address'
+          }}
+        </RouterLink>
+      </p>
+    </div>
     <AppSidebar
       class="row-start-2"
       :playlists="playlists.playlists"

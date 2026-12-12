@@ -27,8 +27,8 @@ function stubServer(handler: Handler) {
   return fetchMock
 }
 
-function error(status: number, detail: string, headers: HeadersInit = {}) {
-  return Response.json({ detail }, { status, headers })
+function error(status: number, detail: string) {
+  return Response.json({ detail }, { status })
 }
 
 function networkDown(): never {
@@ -94,8 +94,8 @@ describe('session store', () => {
       expect(session.member).toBeNull()
     })
 
-    it('says how long to wait when rate-limited', async () => {
-      stubServer(() => error(429, 'Too many failed logins.', { 'Retry-After': '540' }))
+    it('passes on that there were too many', async () => {
+      stubServer(() => error(429, 'Too many failed logins. Try again in 9 minutes.'))
 
       expect(await useSessionStore().login('michael', 'nope')).toBe(
         'Too many failed logins. Try again in 9 minutes.',

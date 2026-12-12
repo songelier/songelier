@@ -90,6 +90,22 @@ def test_reset_password_needs_a_member(settings_env: Settings) -> None:
     assert "There is no Member called nobody." in result.output
 
 
+def test_create_member_needs_an_address_when_the_app_sends_mail(
+    settings_env: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Without one they couldn't log in: the codes are mailed there."""
+    monkeypatch.setenv("SONGELIER_SMTP_HOST", "mail.example.com")
+    monkeypatch.setenv("SONGELIER_MAIL_FROM", "music@example.com")
+    monkeypatch.setenv("SONGELIER_PUBLIC_ADDRESS", "https://music.example.com")
+
+    refused = runner.invoke(app, ["create-member", "Anna"])
+    made = runner.invoke(app, ["create-member", "Anna", "--email", "a@example.com"])
+
+    assert refused.exit_code == 1
+    assert "An email address is needed" in refused.output
+    assert made.exit_code == 0, made.output
+
+
 def test_create_member_makes_the_first_member_an_admin(
     settings_env: Settings, client: TestClient
 ) -> None:

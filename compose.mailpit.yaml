@@ -1,0 +1,17 @@
+# Development only: Mailpit, a mail server that delivers nothing and shows every
+# mail at http://localhost:8025. Started and stopped on its own:
+#
+#   docker compose -f compose.mailpit.yaml up -d
+#   docker compose -f compose.mailpit.yaml down
+#
+# The backend sends mail there when started with backend/mailpit.env, and then
+# asks for a code when logging in. Without that file it sends no mail and asks
+# for none.
+name: songelier-mailpit
+services:
+  mailpit:
+    image: axllent/mailpit:v1.35.0
+    # Only this computer can reach it.
+    ports:
+      - "127.0.0.1:1025:1025" # SMTP
+      - "127.0.0.1:8025:8025" # the mails

@@ -242,6 +242,7 @@ describe('MembersView', () => {
         .trigger('click')
       await wrapper.findAll('dialog input')[0]!.setValue('anna')
       expect(wrapper.get('dialog').text()).not.toContain('Mail them')
+      expect(wrapper.get('dialog [type="submit"]').attributes('disabled')).toBeDefined()
       await wrapper.findAll('dialog input')[1]!.setValue('anna@example.com')
       expect(wrapper.get('dialog').text()).toContain('Mail them the invite link')
       await wrapper.get('dialog form').trigger('submit')
@@ -269,6 +270,21 @@ describe('MembersView', () => {
       await flushPromises()
 
       expect(requests.at(-1)!.body).toEqual({ log_out: false, send: true })
+      wrapper.unmount()
+    })
+
+    it("shows who can't log in for lack of an address", async () => {
+      const { wrapper } = await setUp([
+        confirmed,
+        row(3, 'oscar', 0),
+        { ...row(4, 'anna', 0), invited: true, can_log_in: false, link_expires_at: NEXT_WEEK },
+      ])
+
+      const without = "Can't log in without an email address"
+      expect(line(wrapper, 'oscar').text()).toContain(without)
+      for (const name of ['mette', 'anna']) {
+        expect(line(wrapper, name).text()).not.toContain(without)
+      }
       wrapper.unmount()
     })
 

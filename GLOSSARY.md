@@ -59,3 +59,7 @@ _Avoid_: Signup link, activation, registration
 **Reset link**:
 A one-time link an Admin makes for a Member who has joined before, with which they choose a new password. It works for 1 day, and changes nothing until it is used. With a mail server, a Member who forgot their password can also have one mailed to them.
 _Avoid_: Recovery link, password reset token
+
+**Login code**:
+The six digits mailed to a Member who gave the right password, to finish logging in. Only instances with a mail server use them. It works for 10 minutes, once, and only in the browser that asked for it. Invite links and Reset links log in without one.
+_Avoid_: Second factor, 2FA, one-time password, verification code

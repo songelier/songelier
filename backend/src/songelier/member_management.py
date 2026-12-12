@@ -22,7 +22,7 @@ from sqlalchemy.orm import Session
 
 from songelier.auth import log_out_everywhere, require_admin, reset_views
 from songelier.deps import Db, StorageDep
-from songelier.email_addresses import change_email, unconfirm
+from songelier.email_addresses import change_email, check_email, unconfirm
 from songelier.mail import Mailer, MailerDep, MailError
 from songelier.members import (
     MemberColor,
@@ -185,7 +185,8 @@ def list_members(db: Db) -> MemberList:
 def add_member(body: NewMember, db: Db, mailer: MailerDep) -> MemberWithLink:
     """A new Member, and the invite link to send them, or mailed to them."""
     try:
-        member = create_member(db, body.username, admin=body.admin, email=body.email)
+        email = check_email(body.email, needed=mailer.on)
+        member = create_member(db, body.username, admin=body.admin, email=email)
     except MemberError as error:
         raise _refuse(str(error)) from None
     return _with_link(db, member, make_link(db, member), mailer if body.send else None)
@@ -216,10 +217,14 @@ def _with_link(
 
 @router.patch("/{member_id}")
 def change_member(
-    member_id: int, body: MemberChange, admin: CurrentAdmin, db: Db
+    member_id: int,
+    body: MemberChange,
+    admin: CurrentAdmin,
+    db: Db,
+    mailer: MailerDep,
 ) -> MemberRow:
     """Grant or revoke the admin property, never from the last Admin, or change
-    a Member's email address."""
+    a Member's email address. It can't be removed on an instance that mails."""
     member = _member(db, member_id)
     if body.admin is not None:
         if not body.admin and _is_last_admin(db, member):
@@ -229,7 +234,7 @@ def change_member(
         if member.id == admin.id:
             raise _refuse("You change your own email address in Settings.")
         try:
-            change_email(db, member, body.email)
+            change_email(db, member, check_email(body.email, needed=mailer.on))
         except MemberError as error:
             raise _refuse(str(error)) from None
     db.commit()
