@@ -41,6 +41,8 @@ class Settings:
     # The most one Import may send, 10 GB unless set, and the most its zips
     # may unpack to. Every other request is limited to far less (app.py).
     max_import_bytes: int = 10_000_000_000
+    # Serve the API's documentation at /docs, for development.
+    api_docs: bool = False
     # Run background jobs at once, inside the request that queues them. For
     # tests, so they see a job's result without waiting.
     run_jobs_inline: bool = False
@@ -75,6 +77,7 @@ class Settings:
             ),
             secure_cookies=os.environ.get(ENV_PREFIX + "SECURE_COOKIES", "true")
             != "false",
+            api_docs=os.environ.get(ENV_PREFIX + "API_DOCS") == "true",
             lookup_contact=os.environ.get(ENV_PREFIX + "LOOKUP_CONTACT") or None,
         )
 

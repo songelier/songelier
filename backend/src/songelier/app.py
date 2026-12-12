@@ -6,6 +6,7 @@ from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
+from starlette.types import ASGIApp
 
 from songelier import (
     api_keys,
@@ -21,6 +22,7 @@ from songelier import (
     stream,
     subsonic,
 )
+from songelier.browser import BrowserProtections
 from songelier.db import create_db_engine, upgrade_schema
 from songelier.logs import keep_logins_out
 from songelier.settings import Settings
@@ -34,6 +36,14 @@ MAX_REQUEST_BYTES = 1_000_000
 @auth.public.get("/health")
 def health() -> dict[str, str]:
     return {"status": "ok"}
+
+
+class App(FastAPI):
+    """FastAPI with the browser protections around all of it: ordinary
+    middleware misses its own answers, such as 413 and 500."""
+
+    def build_middleware_stack(self) -> ASGIApp:
+        return BrowserProtections(super().build_middleware_stack(), self.state.settings)
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -63,7 +73,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.worker.stop()
         engine.dispose()
 
-    app = FastAPI(title="Songelier", lifespan=lifespan, max_body_size=MAX_REQUEST_BYTES)
+    app = App(
+        title="Songelier",
+        lifespan=lifespan,
+        max_body_size=MAX_REQUEST_BYTES,
+        openapi_url="/openapi.json" if settings.api_docs else None,
+    )
     app.state.settings = settings
     app.state.covers = covers.CoverFinder(
         covers.web_fetch(covers.user_agent(settings.lookup_contact))

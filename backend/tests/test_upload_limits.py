@@ -106,7 +106,7 @@ def test_an_upload_without_a_login_is_refused_unread(
     path: str, client: TestClient
 ) -> None:
     assert send_chunks(client, path, 5) == (401, 0)
-    assert send_chunks(client, path, 5, cookie="session=made-up") == (401, 0)
+    assert send_chunks(client, path, 5, cookie="__Host-session=made-up") == (401, 0)
 
 
 @pytest.mark.parametrize("path", ["/rest/ping", "/rest/getAlbumList2.view"])
@@ -138,7 +138,7 @@ def test_an_import_over_the_limit_is_refused(
     small: TestClient, settings: Settings
 ) -> None:
     stated = small.post("/api/inbox", files={"files": ("a.mp3", b"\0" * 4 * MB)})
-    cookie = f"session={small.cookies['session']}"
+    cookie = f"__Host-session={small.cookies['__Host-session']}"
     unstated, read = send_chunks(small, "/api/inbox", 1000, cookie=cookie)
 
     assert stated.status_code == unstated == 413
@@ -234,7 +234,7 @@ def test_an_encrypted_zip_is_reported(michael: TestClient, settings: Settings) -
 def test_an_upload_is_refused_when_the_disk_is_nearly_full(
     michael: TestClient, monkeypatch: pytest.MonkeyPatch, settings: Settings
 ) -> None:
-    cookie = f"session={michael.cookies['session']}"
+    cookie = f"__Host-session={michael.cookies['__Host-session']}"
     # Room for itself, but not for what must stay free.
     free_space(monkeypatch, storage.KEEP_FREE + 100)
 

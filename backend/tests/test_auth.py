@@ -12,7 +12,7 @@ from songelier.settings import Settings
 
 
 def session_cookie(response_or_client) -> str:  # noqa: ANN001
-    return response_or_client.cookies["session"]
+    return response_or_client.cookies["__Host-session"]
 
 
 def test_logging_in_returns_the_member_and_sets_a_safe_cookie(
@@ -82,7 +82,7 @@ def test_wrong_password_and_unknown_username_look_the_same(
 
     assert wrong_password.status_code == unknown.status_code == 401
     assert wrong_password.json() == unknown.json()
-    assert "session" not in client.cookies
+    assert "__Host-session" not in client.cookies
 
 
 def test_passwords_are_stored_as_argon2_hashes(
@@ -106,8 +106,8 @@ def test_logging_out_ends_the_session_on_the_server(
 
     assert client.delete("/api/session").status_code == 204
 
-    assert "session" not in client.cookies
-    stolen = client.get("/api/me", headers={"Cookie": f"session={token}"})
+    assert "__Host-session" not in client.cookies
+    stolen = client.get("/api/me", headers={"Cookie": f"__Host-session={token}"})
     assert stolen.status_code == 401
 
 

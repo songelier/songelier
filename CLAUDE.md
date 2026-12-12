@@ -38,7 +38,7 @@ The UI follows the Household Classic style. Read `docs/design.md` before buildin
 
 ### Commands
 
-- Backend (from `backend/`): `uv run songelier serve --reload` (port 8000), `uv run pytest`, `uv run ruff format .`, `uv run ruff check .`, `uv run pyright`
+- Backend (from `backend/`): `uv run songelier serve --reload` (port 8000) (with `SONGELIER_API_DOCS=true`, the API's documentation is at `/docs`), `uv run pytest`, `uv run ruff format .`, `uv run ruff check .`, `uv run pyright`
 - Frontend (from `frontend/`): `npm run dev` (proxies `/api` to port 8000), `npm test`, `npm run lint`, `npm run type-check`, `npm run build`
 - New schema migration (from `backend/`): `uv run alembic revision --autogenerate --rev-id NNNN -m "..."`
 - Production image (from the root): `docker compose up --build`, then http://localhost:8000

@@ -24,7 +24,13 @@ from songelier.members import (
 from songelier.models import FailedLogin, LoginSession, Member, utcnow
 from songelier.settings import Settings
 
-SESSION_COOKIE = "session"
+
+def session_cookie(settings: Settings) -> str:
+    """The session cookie's name. Browsers only take a `__Host-` cookie from
+    this very address over HTTPS, so a neighbouring one (b.example.com for
+    a.example.com) can't slip in a cookie of its own."""
+    return "__Host-session" if settings.secure_cookies else "session"
+
 
 # Rate-limiting: within the window, at most this many failed logins per
 # username, and per client (a client may try several usernames).
@@ -52,7 +58,7 @@ def _hash_token(token: str) -> str:
 
 def _set_cookie(response: Response, token: str, settings: Settings) -> None:
     response.set_cookie(
-        SESSION_COOKIE,
+        session_cookie(settings),
         token,
         max_age=int(settings.session_lifetime.total_seconds()),
         httponly=True,
@@ -63,7 +69,7 @@ def _set_cookie(response: Response, token: str, settings: Settings) -> None:
 
 def valid_session(request: Request, db: Session) -> tuple[str, LoginSession]:
     """The request's session and its token, or 401."""
-    token = request.cookies.get(SESSION_COOKIE)
+    token = request.cookies.get(session_cookie(_settings(request)))
     session = db.get(LoginSession, _hash_token(token)) if token else None
     if token is None or session is None or session.expires_at <= utcnow():
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Not logged in.")
@@ -198,16 +204,17 @@ def log_in(
 @public.delete("/session", status_code=status.HTTP_204_NO_CONTENT)
 def log_out(request: Request, response: Response, db: Db) -> None:
     """End this browser's session on the server."""
-    token = request.cookies.get(SESSION_COOKIE)
+    settings = _settings(request)
+    token = request.cookies.get(session_cookie(settings))
     if token:
         db.execute(
             delete(LoginSession).where(LoginSession.token_hash == _hash_token(token))
         )
         db.commit()
     response.delete_cookie(
-        SESSION_COOKIE,
+        session_cookie(settings),
         httponly=True,
-        secure=_settings(request).secure_cookies,
+        secure=settings.secure_cookies,
         samesite="lax",
     )
 
@@ -295,7 +302,7 @@ def change_my_password(
         member.password_hash = hash_password(body.new_password)
     except MemberError as error:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, str(error)) from error
-    this_session = _hash_token(request.cookies[SESSION_COOKIE])
+    this_session = _hash_token(request.cookies[session_cookie(_settings(request))])
     db.execute(
         delete(LoginSession).where(
             LoginSession.member_id == member.id,
