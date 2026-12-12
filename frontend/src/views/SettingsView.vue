@@ -8,7 +8,7 @@ import ColorPicker from '@/components/ColorPicker.vue'
 import SegmentedControl from '@/components/SegmentedControl.vue'
 import PhoneApps from '@/components/PhoneApps.vue'
 import TextField from '@/components/TextField.vue'
-import type { CodeSent, MemberColor, Theme } from '@/member'
+import { type CodeSent, type MemberColor, PASSWORD_HINT, type Theme } from '@/member'
 import { useFeaturesStore } from '@/stores/features'
 import { usePreferencesStore } from '@/stores/preferences'
 import { useSessionStore } from '@/stores/session'
@@ -254,6 +254,7 @@ async function changePassword() {
         autocomplete="new-password"
         required
       />
+      <p class="-mt-2 text-sm text-muted">{{ PASSWORD_HINT }}</p>
       <TextField
         v-model="repeat"
         label="New password again"

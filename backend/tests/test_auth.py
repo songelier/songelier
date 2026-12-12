@@ -193,7 +193,7 @@ def test_changing_password_needs_the_current_one(
     )
 
     assert wrong.status_code == 400
-    assert too_short.status_code == 422
+    assert too_short.status_code == 400
     log_in(client, "Michael")  # the old password still works
 
 

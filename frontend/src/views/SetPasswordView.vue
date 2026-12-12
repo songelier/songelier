@@ -7,7 +7,7 @@ import { useRoute, useRouter } from 'vue-router'
 
 import BaseButton from '@/components/BaseButton.vue'
 import TextField from '@/components/TextField.vue'
-import { MIN_PASSWORD_LENGTH } from '@/member'
+import { MIN_PASSWORD_LENGTH, PASSWORD_HINT } from '@/member'
 import { type OpenedLink, useSessionStore } from '@/stores/session'
 
 const session = useSessionStore()
@@ -99,10 +99,10 @@ async function submit() {
           type="password"
           autocomplete="new-password"
           :minlength="MIN_PASSWORD_LENGTH"
-          :placeholder="`At least ${MIN_PASSWORD_LENGTH} characters`"
           required
           autofocus
         />
+        <p class="-mt-3 text-sm text-muted">{{ PASSWORD_HINT }}</p>
         <TextField
           v-model="repeat"
           label="Password again"

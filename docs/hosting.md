@@ -72,6 +72,8 @@ Login refused after too many failed ones: anna, from 203.0.113.9
 
 After 5 wrong passwords in 15 minutes, a browser has to wait. One where a Member has logged in before is only held up by its own mistakes, so nobody elsewhere can keep them out of it. All other browsers are also limited per address, and together to 100 wrong passwords a day for one username. While someone is guessing, a Member on a new device may have to wait, or get in with a reset link, which has no such limit.
 
+New passwords need 10 characters, and can't be ones that many people use. The app checks that against a list of its own, and sends no password anywhere.
+
 ## HTTPS
 
 Serve the app over HTTPS, at an address of its own (not under a path). The login cookie only works over HTTPS, except on `localhost`. The reverse proxy must pass on the `Host` header unchanged: the app compares it with where a request says it comes from, to keep other sites from acting for a Member.

@@ -14,6 +14,7 @@ from songelier.db import create_db_engine, upgrade_schema
 from songelier.email_addresses import check_email
 from songelier.members import MemberColor, MemberError, create_member, find_member
 from songelier.password_links import NewLink, make_link
+from songelier.passwords import PasswordError
 from songelier.settings import Settings
 
 app = typer.Typer(no_args_is_help=True)
@@ -78,7 +79,7 @@ def _database(settings: Settings) -> Iterator[Session]:
     try:
         with Session(engine) as db:
             yield db
-    except MemberError as error:
+    except (MemberError, PasswordError) as error:
         typer.echo(str(error), err=True)
         raise typer.Exit(1) from error
     finally:

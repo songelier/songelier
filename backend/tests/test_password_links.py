@@ -140,7 +140,7 @@ def test_a_refused_password_leaves_the_link_working(michael: TestClient) -> None
     refused = use_link(browser(michael), link, "short")
 
     assert refused.status_code == 400
-    assert refused.json()["detail"] == "Passwords need at least 8 characters."
+    assert "at least 10 characters" in refused.json()["detail"]
     assert use_link(browser(michael), link).status_code == 200
 
 
@@ -151,9 +151,9 @@ def test_of_two_uses_at_once_one_works(
     together = Barrier(2, timeout=10)
     hash_password = password_links.hash_password
 
-    def both_past_the_check(password: str) -> str:
+    def both_past_the_check(password: str, username: str) -> str:
         together.wait()
-        return hash_password(password)
+        return hash_password(password, username)
 
     monkeypatch.setattr(password_links, "hash_password", both_past_the_check)
 

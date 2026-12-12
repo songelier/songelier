@@ -187,7 +187,7 @@ describe('session store', () => {
       const fetchMock = stubServer(() => new Response(null, { status: 204 }))
 
       expect(await useSessionStore().changePassword('old secret', 'short')).toMatch(
-        /at least 8 characters/,
+        /at least 10 characters/,
       )
       expect(fetchMock).not.toHaveBeenCalled()
     })

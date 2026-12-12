@@ -141,6 +141,6 @@ def test_create_member_refuses_duplicates_and_bad_input(
     assert duplicate.exit_code == 1
     assert "already exists" in duplicate.output
     assert short_password.exit_code == 1
-    assert "at least 8 characters" in short_password.output
+    assert "at least 10 characters" in short_password.output
     assert bad_name.exit_code == 1
     assert "Usernames are" in bad_name.output

@@ -3,24 +3,17 @@
 import re
 from enum import StrEnum
 
-from argon2 import PasswordHasher
-from argon2.exceptions import VerificationError
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from songelier.models import Member
+from songelier.passwords import hash_password, verify
 
-MIN_PASSWORD_LENGTH = 8
 MAX_EMAIL_LENGTH = 254
 # Only a mail to it can tell whether an address is right.
 # Without characters that could make it more than one address in a mail.
 EMAIL_PATTERN = re.compile(r"[^@\s,;:<>()\[\]\\\"]+@[^@\s,;:<>()\[\]\\\"]+")
 USERNAME_PATTERN = re.compile(r"[A-Za-z0-9._-]{1,40}")
-
-_hasher = PasswordHasher()
-# Verified against when the username doesn't exist, so a wrong username takes
-# as long as a wrong password and doesn't reveal which usernames exist.
-_DUMMY_HASH = _hasher.hash("not a real password")
 
 
 class MemberColor(StrEnum):
@@ -44,21 +37,10 @@ class MemberError(ValueError):
     """A request about Members that can't be carried out; the message says why."""
 
 
-def hash_password(password: str) -> str:
-    if len(password) < MIN_PASSWORD_LENGTH:
-        raise MemberError(f"Passwords need at least {MIN_PASSWORD_LENGTH} characters.")
-    return _hasher.hash(password)
-
-
 def password_matches(member: Member | None, password: str) -> bool:
     """Check a password, taking the same time whether or not the Member exists
     and has chosen one."""
-    password_hash = member.password_hash if member else None
-    try:
-        _hasher.verify(password_hash or _DUMMY_HASH, password)
-    except VerificationError:
-        return False
-    return password_hash is not None
+    return verify(member.password_hash if member else None, password)
 
 
 def has_joined(member: Member) -> bool:
@@ -115,7 +97,7 @@ def create_member(
     is_first = db.scalar(select(func.count()).select_from(Member)) == 0
     member = Member(
         username=username,
-        password_hash=None if password is None else hash_password(password),
+        password_hash=None if password is None else hash_password(password, username),
         email=clean_email(email),
         admin=admin or is_first,
         color=color or _least_used_color(db),

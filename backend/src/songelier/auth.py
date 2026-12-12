@@ -35,12 +35,9 @@ from songelier.mailed_codes import (
     use_code,
 )
 from songelier.members import (
-    MIN_PASSWORD_LENGTH,
     MemberColor,
-    MemberError,
     Theme,
     find_member,
-    hash_password,
     password_matches,
 )
 from songelier.models import (
@@ -50,6 +47,7 @@ from songelier.models import (
     PasswordLink,
     utcnow,
 )
+from songelier.passwords import PasswordError, hash_password
 from songelier.settings import Settings
 from songelier.tokens import hash_token
 
@@ -334,7 +332,7 @@ def reset_my_views(member: CurrentMember, db: Db) -> dict[str, Any]:
 
 class PasswordChange(BaseModel):
     current_password: str
-    new_password: str = Field(min_length=MIN_PASSWORD_LENGTH)
+    new_password: str
 
 
 @protected.put("/me/password", status_code=status.HTTP_204_NO_CONTENT)
@@ -346,8 +344,8 @@ def change_my_password(
     if not password_matches(member, body.current_password):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Current password is wrong.")
     try:
-        member.password_hash = hash_password(body.new_password)
-    except MemberError as error:
+        member.password_hash = hash_password(body.new_password, member.username)
+    except PasswordError as error:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, str(error)) from error
     this_session = hash_token(request.cookies[session_cookie(_settings(request))])
     db.execute(

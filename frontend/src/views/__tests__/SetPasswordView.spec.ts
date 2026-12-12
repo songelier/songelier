@@ -75,7 +75,7 @@ describe('SetPasswordView', () => {
     await choose('my own secret', 'my own secrets')
     expect(wrapper.get('[role="alert"]').text()).toBe("The passwords don't match.")
     await choose('short')
-    expect(wrapper.get('[role="alert"]').text()).toBe('Passwords need at least 8 characters.')
+    expect(wrapper.get('[role="alert"]').text()).toBe('Passwords need at least 10 characters.')
 
     expect(server).toHaveBeenCalledTimes(1) // opening it
   })

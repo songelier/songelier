@@ -31,8 +31,9 @@ from songelier.auth import (
 from songelier.deps import Db
 from songelier.limits import limit_mail_requests
 from songelier.mail import Mailer, MailerDep
-from songelier.members import MemberError, find_member, has_joined, hash_password
+from songelier.members import find_member, has_joined
 from songelier.models import FailedLogin, Member, PasswordLink, utcnow
+from songelier.passwords import PasswordError, hash_password
 from songelier.tokens import hash_token
 
 PAGE = "/set-password"
@@ -190,8 +191,8 @@ def use_link(body: UsedLink, request: Request, response: Response, db: Db) -> Me
     Member's other devices and their phone apps are logged out."""
     member = _member(db, body.token)
     try:
-        password_hash = hash_password(body.password)
-    except MemberError as error:
+        password_hash = hash_password(body.password, member.username)
+    except PasswordError as error:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, str(error)) from None
     # Of two uses at the same moment, only one finds the link to delete.
     used = db.execute(
