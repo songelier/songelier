@@ -224,3 +224,20 @@ def test_a_damaged_zip_is_reported(
     assert job["result"]["skipped"] == [
         {"name": "broken.zip", "reason": "Couldn't open this zip file."}
     ]
+
+
+def test_a_job_that_breaks_the_database_session_is_shown_as_failed(
+    michael: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def broken(context: jobs.JobContext) -> None:
+        context.db.add(Job(kind=None))
+        context.db.commit()
+
+    monkeypatch.setitem(jobs.HANDLERS, "broken", broken)
+    app = michael.app
+    with Session(app.state.engine) as db:  # type: ignore[attr-defined]
+        job = app.state.worker.submit(db, "broken", {}, member_id=1)  # type: ignore[attr-defined]
+
+    shown = michael.get(f"/api/jobs/{job.id}").json()
+    assert shown["status"] == "failed"
+    assert "NOT NULL" in shown["error"]

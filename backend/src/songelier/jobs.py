@@ -129,8 +129,8 @@ class Worker:
                 HANDLERS[job.kind](JobContext(job=job, db=db, storage=self.storage))
                 job.status = "done"
             except Exception as error:
+                db.rollback()  # first: until then the job itself can't be read
                 log.exception("Job %s (%s) failed", job_id, job.kind)
-                db.rollback()
                 job = db.get_one(Job, job_id)
                 job.status = "failed"
                 job.error = str(error) or type(error).__name__
