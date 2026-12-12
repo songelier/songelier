@@ -44,6 +44,7 @@ export interface NowPlaying {
   album: string
   seconds: number
   elapsed: number
+  /** The small cover, for the player bars. */
   artworkUrl?: string
 }
 
@@ -87,7 +88,6 @@ export function formatDate(iso: string): string {
   return dateFormat.format(new Date(iso))
 }
 
-/** The embedded artwork of a song, for <img> and the lock screen. */
 /**
  * Bumped when covers are replaced. The server already tells browsers to
  * check back, but a page reuses a picture it shows without asking: a new
@@ -95,14 +95,32 @@ export function formatDate(iso: string): string {
  */
 export const coverVersion = ref(0)
 
+/**
+ * The most pixels a cover is fetched at, so a page of Albums doesn't load
+ * megabytes. Screens have up to 3 pixels per CSS pixel.
+ */
+const COVER_PIXELS = {
+  /** In the player bars. */
+  small: 160,
+  /** An Album among others, and the lock screen. */
+  medium: 512,
+  /** The full player on a phone. */
+  large: 1200,
+}
+export type CoverSize = keyof typeof COVER_PIXELS
+
 /** The address of a song's cover. */
-export function coverUrl(id: number | string): string {
-  const version = coverVersion.value ? `?v=${coverVersion.value}` : ''
-  return `/api/tracks/${id}/artwork${version}`
+export function coverUrl(id: number | string, size: CoverSize): string {
+  const version = coverVersion.value ? `&v=${coverVersion.value}` : ''
+  return `/api/tracks/${id}/artwork?size=${COVER_PIXELS[size]}${version}`
 }
 
-export function artworkUrl(song: Pick<SongRow, 'id' | 'hasArtwork'>): string | undefined {
-  return song.hasArtwork ? coverUrl(song.id) : undefined
+/** The embedded artwork of a song, if it has any. */
+export function artworkUrl(
+  song: Pick<SongRow, 'id' | 'hasArtwork'>,
+  size: CoverSize,
+): string | undefined {
+  return song.hasArtwork ? coverUrl(song.id, size) : undefined
 }
 
 /** "1 song", "12 songs". */

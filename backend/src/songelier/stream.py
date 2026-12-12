@@ -2,6 +2,7 @@
 
 import io
 import logging
+import threading
 from pathlib import Path
 from typing import Annotated
 
@@ -18,6 +19,10 @@ from songelier.track_lists import Tracks, tracks_by_id
 from songelier.tracks import collection_tracks
 
 logger = logging.getLogger(__name__)
+
+# A page of Albums asks for many covers at once, and a large one takes tens of
+# megabytes of memory while it is shrunk.
+_shrinking = threading.Semaphore(4)
 
 router = APIRouter(prefix="/api/tracks", dependencies=[Depends(current_member)])
 
@@ -100,36 +105,47 @@ def artwork_response(
 
 
 def _resized(data: bytes, media_type: str, size: int) -> tuple[bytes, str]:
-    """The picture fitted within size x size, never made larger. JPEG stays
-    JPEG and PNG stays PNG; a picture Pillow can't read is left as it is."""
+    """The picture fitted within size x size, never made larger. It becomes a
+    JPEG, many times smaller than a PNG of a photo, unless parts of it are
+    see-through. A picture Pillow can't read is left as it is."""
     try:
-        with Image.open(io.BytesIO(data)) as image:
+        with _shrinking, Image.open(io.BytesIO(data)) as image:
             if max(image.size) <= size:
                 return data, media_type
-            png = image.format == "PNG"
+            png = image.has_transparency_data
+            # The colours stay right only with the profile they were made for.
+            profile = image.info.get("icc_profile") if image.mode != "CMYK" else None
+            if image.mode == "P":  # few colours shrink badly
+                image = image.convert("RGBA" if png else "RGB")
             image.thumbnail((size, size))
             if not png and image.mode not in ("RGB", "L"):
                 image = image.convert("RGB")
             out = io.BytesIO()
-            image.save(out, "PNG" if png else "JPEG", quality=85)
-    except OSError, Image.DecompressionBombError:
+            kind = "PNG" if png else "JPEG"
+            image.save(out, kind, quality=85, icc_profile=profile)
+    except OSError, SyntaxError, ValueError, Image.DecompressionBombError:
         return data, media_type
     return out.getvalue(), "image/png" if png else "image/jpeg"
 
 
 @router.get("/{track_id}/artwork")
 def artwork(
-    track_id: int, request: Request, member: CurrentMember, db: Db, storage: StorageDep
+    track_id: int,
+    request: Request,
+    member: CurrentMember,
+    db: Db,
+    storage: StorageDep,
+    size: Annotated[int | None, Query(ge=1)] = None,
 ) -> Response:
     """The picture embedded in the Track's file: one in the Collection, or in
-    the Member's own Inbox."""
+    the Member's own Inbox. With a size, fitted within that many pixels."""
     track = db.get(Track, track_id)
     if track is not None and track.in_inbox and track.imported_by_id == member.id:
         path = storage.inbox_file(track.path)
     else:
         (track,) = collection_tracks(db, [track_id])
         path = storage.music_file(track.path)
-    answer = artwork_response(request, path)
+    answer = artwork_response(request, path, size)
     if answer is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "No artwork.")
     return answer

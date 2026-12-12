@@ -87,6 +87,8 @@ The layout above relies on double-clicks, hovering, dragging and wide tables, so
 - Everything to tap is at least 44px high. Fields have 16px text, or an iPhone zooms in on them.
 - Left out: selecting several songs (except in the Inbox, where a tap selects), dragging, moving songs within Up Next, choosing columns and the volume.
 
+Covers are fetched at the size they show at (`coverUrl` in `music.ts`), not whole.
+
 Going back to a list returns to the place it was left at, on every screen (`keepPlace.ts`).
 
 ## Components

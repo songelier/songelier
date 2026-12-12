@@ -191,7 +191,7 @@ function select(id: string, event: MouseEvent) {
         <AlbumTile
           :title="album.title"
           :artist="album.artist"
-          :artwork-url="album.cover && artworkUrl(album.cover)"
+          :artwork-url="album.cover && artworkUrl(album.cover, 'medium')"
         />
       </RouterLink>
     </li>
@@ -213,7 +213,7 @@ function select(id: string, event: MouseEvent) {
         >
           <img
             v-if="album.cover"
-            :src="artworkUrl(album.cover)"
+            :src="artworkUrl(album.cover, 'medium')"
             alt=""
             loading="lazy"
             class="aspect-square w-full bg-mist object-cover"

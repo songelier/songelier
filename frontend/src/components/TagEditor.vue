@@ -83,7 +83,7 @@ const preview = ref<string | null>(null)
 const picker = ref<HTMLInputElement>()
 const current = computed(() => {
   const song = props.songs.find((s) => s.has_artwork)
-  return song ? coverUrl(song.id) : null
+  return song ? coverUrl(song.id, 'medium') : null
 })
 
 function pick(file: File | undefined) {

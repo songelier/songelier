@@ -1,5 +1,8 @@
 """The HTTP API seam: a Track's embedded artwork, for the player and lock screen."""
 
+import io
+from typing import Any
+
 import pytest
 from conftest import (
     PNG,
@@ -12,6 +15,7 @@ from conftest import (
     upload,
 )
 from fastapi.testclient import TestClient
+from PIL import Image, ImageCms
 from sqlalchemy import update
 from sqlalchemy.orm import Session
 from subsonic_schema import failure, make_key
@@ -109,3 +113,100 @@ def test_a_cover_next_to_the_song_replaces_artwork_that_is_not_a_picture(
     cover = michael.get(f"/api/tracks/{album['tracks'][0]['id']}/artwork")
     assert "No artwork" not in album["warnings"]
     assert (cover.headers["content-type"], cover.content) == ("image/png", PNG)
+
+
+def picture(format: str, mode: str = "RGB", **options: Any) -> bytes:
+    """A cover of 900 x 600 pixels."""
+    out = io.BytesIO()
+    Image.new(mode, (900, 600)).save(out, format, **options)
+    return out.getvalue()
+
+
+def shrunk(
+    client: TestClient, make_audio: AudioFactory, cover: bytes, size: int
+) -> tuple[bytes, Image.Image]:
+    """A song with the cover, asked for at a size: the bytes and the picture."""
+    upload(client, embed_artwork(make_audio("mp3", **WALK_OF_LIFE), cover))
+    add_all(client)
+    (track,) = library(client)["tracks"]
+    response = client.get(f"/api/tracks/{track['id']}/artwork", params={"size": size})
+    assert response.status_code == 200, response.text
+    image = Image.open(io.BytesIO(response.content))
+    assert response.headers["content-type"] == Image.MIME[image.format or ""]
+    return response.content, image
+
+
+@pytest.mark.parametrize(
+    ("cover", "format"),
+    [
+        (picture("JPEG"), "JPEG"),
+        (picture("JPEG", "CMYK"), "JPEG"),
+        (picture("PNG"), "JPEG"),  # many times smaller
+        (picture("PNG", "P"), "JPEG"),
+        (picture("PNG", "RGBA"), "PNG"),  # JPEG can't be see-through
+        (picture("PNG", "P", transparency=0), "PNG"),
+    ],
+)
+def test_artwork_is_shrunk_to_the_size_asked_for(
+    cover: bytes, format: str, michael: TestClient, make_audio: AudioFactory
+) -> None:
+    _, image = shrunk(michael, make_audio, cover, 150)
+
+    assert (image.size, image.format) == ((150, 100), format)
+
+
+def test_artwork_is_never_enlarged(
+    michael: TestClient, make_audio: AudioFactory
+) -> None:
+    cover = picture("PNG")
+
+    assert shrunk(michael, make_audio, cover, 900)[0] == cover
+
+
+def test_shrunk_artwork_keeps_its_colour_profile(
+    michael: TestClient, make_audio: AudioFactory
+) -> None:
+    profile = ImageCms.ImageCmsProfile(ImageCms.createProfile("sRGB")).tobytes()
+
+    _, image = shrunk(michael, make_audio, picture("JPEG", icc_profile=profile), 150)
+
+    assert image.info["icc_profile"] == profile
+
+
+def damaged(cover: bytes) -> bytes:
+    return cover[: len(cover) // 2] + bytes(40)
+
+
+@pytest.mark.parametrize(
+    "cover",
+    [
+        damaged(picture("JPEG")),
+        damaged(picture("PNG")),
+        picture("PNG", "I;16"),  # 16-bit greys, which Pillow doesn't resize
+    ],
+)
+def test_artwork_that_cant_be_shrunk_is_served_as_it_is(
+    cover: bytes, michael: TestClient, make_audio: AudioFactory
+) -> None:
+    assert shrunk(michael, make_audio, cover, 150)[0] == cover
+
+
+def test_each_size_is_kept_apart_and_checked_back_for(
+    michael: TestClient, make_audio: AudioFactory
+) -> None:
+    upload(michael, embed_artwork(make_audio("mp3", **WALK_OF_LIFE), picture("JPEG")))
+    add_all(michael)
+    (track,) = library(michael)["tracks"]
+
+    def status(size: int, etag: str = "") -> tuple[int, str]:
+        response = michael.get(
+            f"/api/tracks/{track['id']}/artwork",
+            params={"size": size},
+            headers={"If-None-Match": etag},
+        )
+        return response.status_code, response.headers.get("etag", "")
+
+    _, small = status(150)
+    assert status(150, small)[0] == 304
+    assert status(300, small)[0] == 200
+    assert status(0)[0] == 422

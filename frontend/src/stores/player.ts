@@ -93,7 +93,7 @@ export const usePlayerStore = defineStore('player', () => {
       album: song?.album ?? '',
       seconds: duration.value || song?.seconds || 0,
       elapsed: elapsed.value,
-      artworkUrl: song && artworkUrl(song),
+      artworkUrl: song && artworkUrl(song, 'small'),
     }
   })
 
@@ -446,7 +446,7 @@ export const usePlayerStore = defineStore('player', () => {
       if (details.seekTime !== undefined) seek(details.seekTime)
     })
     watch(current, (song) => {
-      const artwork = song && artworkUrl(song)
+      const artwork = song && artworkUrl(song, 'medium')
       session.metadata = song
         ? new MediaMetadata({
             title: song.title,

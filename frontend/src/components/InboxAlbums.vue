@@ -90,7 +90,7 @@ function select(id: number, event: MouseEvent) {
         </h2>
         <img
           v-if="block.cover"
-          :src="coverUrl(block.cover.id)"
+          :src="coverUrl(block.cover.id, 'medium')"
           alt=""
           loading="lazy"
           class="aspect-square w-full rounded-md bg-mist object-cover shadow-sm phone:w-40"

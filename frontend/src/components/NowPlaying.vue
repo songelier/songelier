@@ -23,7 +23,7 @@ import MarkButton from './MarkButton.vue'
 import type { MenuItem } from './MenuButton.vue'
 import StarRating from './StarRating.vue'
 import UpNextPanel from './UpNextPanel.vue'
-import { artistKeyOf, formatDuration, type Mark } from '@/music'
+import { artistKeyOf, artworkUrl, formatDuration, type Mark } from '@/music'
 import { useAddToPlaylist } from '@/songActions'
 import { usePlayerStore } from '@/stores/player'
 import { usePlaylistsStore } from '@/stores/playlists'
@@ -32,6 +32,11 @@ import { useLibraryStore } from '@/stores/trackList'
 const emit = defineEmits<{ close: [] }>()
 const player = usePlayerStore()
 const song = computed(() => player.current)
+// Until the large cover is here, the small one from the player bar shows.
+const cover = computed(() => song.value && artworkUrl(song.value, 'large'))
+const smallCover = computed(() => ({
+  backgroundImage: `url("${player.nowPlaying?.artworkUrl}")`,
+}))
 
 const dialog = ref<HTMLDialogElement>()
 onMounted(() => dialog.value?.showModal())
@@ -134,10 +139,12 @@ function closeMenu() {
         <!-- As large as fits, and always square. -->
         <div v-else class="grid min-h-0 flex-1 place-items-center [container-type:size]">
           <img
-            v-if="player.nowPlaying?.artworkUrl"
-            :src="player.nowPlaying.artworkUrl"
+            v-if="cover"
+            :key="cover"
+            :src="cover"
+            :style="smallCover"
             :alt="`Cover of ${song?.album}`"
-            class="size-[min(100cqw,100cqh)] rounded-xl object-cover shadow-lg"
+            class="size-[min(100cqw,100cqh)] rounded-xl bg-cover bg-center object-cover shadow-lg"
           />
           <div
             v-else

@@ -41,7 +41,7 @@ const emit = defineEmits<{
     <div class="flex items-center gap-4 p-4">
       <img
         v-if="album.cover"
-        :src="artworkUrl(album.cover)"
+        :src="artworkUrl(album.cover, 'medium')"
         alt=""
         class="size-32 shrink-0 rounded-md bg-mist object-cover shadow-sm"
       />

@@ -145,7 +145,7 @@ describe('player store: playing', () => {
   it('shows artwork when the song has some', () => {
     const { player } = setUp()
     player.playList([{ ...song(1), hasArtwork: true }], '1', 'My Library')
-    expect(player.nowPlaying?.artworkUrl).toBe('/api/tracks/1/artwork')
+    expect(player.nowPlaying?.artworkUrl).toBe('/api/tracks/1/artwork?size=160')
   })
 
   it('says when a song cannot be played', () => {
