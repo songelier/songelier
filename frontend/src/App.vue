@@ -1,0 +1,155 @@
+<script setup lang="ts">
+// The app shell: sidebar, the routed view, and the player bar outside the
+// router so navigation never interrupts playback. Bare routes (login, the dev
+// style page) render without the shell.
+import { onMounted, ref, watch, watchEffect } from 'vue'
+import { RouterView, useRoute, useRouter } from 'vue-router'
+
+import AppSidebar from '@/components/AppSidebar.vue'
+import DuplicatesDialog from '@/components/DuplicatesDialog.vue'
+import PlayerBar from '@/components/PlayerBar.vue'
+import UpNextPanel from '@/components/UpNextPanel.vue'
+import { applyAppearance } from '@/member'
+import { coverVersion } from '@/music'
+import { useHealthStore } from '@/stores/health'
+import { useInboxStore } from '@/stores/inbox'
+import { useJobsStore } from '@/stores/jobs'
+import { usePlayerStore } from '@/stores/player'
+import { useBrowseStores } from '@/stores/browse'
+import { useMembersStore } from '@/stores/members'
+import { NEW_PLAYLIST, usePlaylistsStore } from '@/stores/playlists'
+import { everyTrackList } from '@/stores/trackList'
+import { useSessionStore } from '@/stores/session'
+
+const route = useRoute()
+const router = useRouter()
+const health = useHealthStore()
+const session = useSessionStore()
+const inbox = useInboxStore()
+const jobs = useJobsStore()
+const player = usePlayerStore()
+const playlists = usePlaylistsStore()
+const audio = ref<HTMLAudioElement>()
+const upNextOpen = ref(false)
+
+onMounted(() => {
+  health.check()
+  player.attach(audio.value!)
+})
+watchEffect(() => applyAppearance(session.member))
+// Whose Inbox count the sidebar shows follows who is logged in.
+watch(
+  () => session.member?.username,
+  (username) => {
+    player.stop()
+    for (const list of [...everyTrackList(), ...useBrowseStores()]) list.reset()
+    inbox.reset()
+    jobs.reset()
+    playlists.reset()
+    useMembersStore().reset()
+    if (username) {
+      inbox.load()
+      playlists.load()
+      jobs.resume() // such as an Import still running when the page reloaded
+    }
+  },
+  { immediate: true },
+)
+
+// A saved Collection edit or new cover changes songs every list may show:
+// reload those that are loaded, keeping their search and order. New covers
+// get a new address, so pictures already on the page are fetched again.
+const changesSongs = ['edit_collection', 'set_artwork']
+watch(
+  () =>
+    jobs.jobs
+      .filter((job) => changesSongs.includes(job.kind) && job.status === 'done')
+      .map((job) => `${job.kind}:${job.id}`),
+  (now, before = []) => {
+    const finished = now.filter((job) => !before.includes(job))
+    if (!finished.length) return
+    if (finished.some((job) => job.startsWith('set_artwork'))) coverVersion.value++
+    for (const list of [...everyTrackList(), ...useBrowseStores()]) {
+      if (list.loaded) list.load()
+    }
+  },
+)
+
+// A new Playlist, empty or of songs dropped on "New playlist", opens to be named.
+async function newPlaylist(trackIds: number[] = []) {
+  const made = await playlists.create(NEW_PLAYLIST, trackIds)
+  if (made)
+    await router.push({ name: 'playlist', params: { id: made.id }, query: { rename: null } })
+}
+
+function dropSongs(playlistId: number | null, trackIds: number[]) {
+  if (playlistId === null) newPlaylist(trackIds)
+  else playlists.addSongs(playlistId, trackIds)
+}
+
+async function logOut() {
+  if (await session.logout()) await router.push({ name: 'login' })
+}
+</script>
+
+<template>
+  <!-- Outside the v-if, so the audio survives every route. -->
+  <audio ref="audio" preload="auto"></audio>
+  <RouterView v-if="route.meta.bare" />
+  <div v-else class="grid h-dvh grid-cols-[272px_1fr] grid-rows-[auto_1fr_auto]">
+    <p
+      v-if="health.status === 'unreachable'"
+      class="col-span-2 bg-ink px-4 py-2 text-center text-sm text-panel"
+      role="alert"
+    >
+      Can't reach the server. Check that it's running, then reload the page.
+    </p>
+    <AppSidebar
+      class="row-start-2"
+      :playlists="playlists.playlists"
+      :member-name="session.member?.username"
+      :inbox-count="inbox.count"
+      :admin="session.member?.admin"
+      @log-out="logOut"
+      @new-playlist="newPlaylist()"
+      @drop-songs="dropSongs"
+      @rename="playlists.rename"
+    />
+    <main class="row-start-2 min-h-0 overflow-auto px-5 pt-[18px]">
+      <!-- A page per route: Songs, Albums and the Collection's songs share a
+           component, which picks its list once. Going from one Album to
+           another keeps the page, which reloads for the new Album. -->
+      <RouterView :key="String(route.name)" />
+    </main>
+    <div class="relative col-span-2 row-start-3">
+      <UpNextPanel
+        v-if="upNextOpen"
+        class="absolute right-5 bottom-full z-20 mb-2"
+        @close="upNextOpen = false"
+      />
+      <PlayerBar
+        :now-playing="player.nowPlaying"
+        :playing="player.playing"
+        :volume="player.volume"
+        :error="player.error ?? undefined"
+        :can-go-next="player.canGoNext"
+        :shuffle="player.shuffle"
+        :repeat="player.repeat"
+        :up-next-open="upNextOpen"
+        @toggle="player.toggle"
+        @previous="player.previous"
+        @next="player.next"
+        @seek="player.seek"
+        @volume="player.setVolume"
+        @shuffle="player.setShuffle(!player.shuffle)"
+        @repeat="player.cycleRepeat"
+        @up-next="upNextOpen = !upNextOpen"
+      />
+    </div>
+    <DuplicatesDialog
+      v-if="playlists.duplicates"
+      :question="playlists.duplicates"
+      @answer="playlists.answerDuplicates"
+    />
+  </div>
+</template>

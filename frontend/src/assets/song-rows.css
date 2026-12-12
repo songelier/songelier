@@ -1,0 +1,140 @@
+/*
+ * Rows of songs, in the song table and in Album blocks: dense, zebra rows,
+ * the playing song in bold, selected rows in the Member's colour, unrated
+ * stars and unmarked hearts appearing while a row is hovered.
+ *
+ * Not in a layer: these must win over the star and heart components' own
+ * colours, which are not layered either.
+ */
+.song-rows td {
+  height: 30px;
+  max-width: 260px;
+  padding: 0 10px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.song-rows .numeric {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.song-rows tbody tr:nth-child(even) {
+  background: var(--stripe);
+}
+.song-rows tr.playing .title {
+  font-weight: 700;
+}
+.song-rows tbody tr.selected {
+  background: var(--member);
+  color: var(--on-member);
+}
+.song-rows .status {
+  color: var(--member);
+}
+.song-rows tr.selected .status,
+.song-rows tr.selected .muted-cell {
+  color: var(--on-member);
+}
+.song-rows .muted-cell {
+  color: var(--muted);
+}
+.song-rows tbody tr:hover {
+  --star-idle: color-mix(in oklab, var(--muted) 45%, transparent);
+}
+.song-rows tbody tr.selected:hover {
+  --star-idle: color-mix(in oklab, var(--on-member) 45%, transparent);
+}
+.song-rows tr.selected .star-empty {
+  color: color-mix(in oklab, var(--on-member) 45%, transparent);
+}
+.song-rows tr.selected .star-on,
+.song-rows tr.selected .mark.loved,
+.song-rows tr.selected .mark.disliked,
+.song-rows tr.selected button.mark:hover,
+.song-rows tr.selected button.mark:focus-visible {
+  color: var(--on-member);
+}
+.song-rows td.rating {
+  overflow: visible;
+}
+.song-rows .in-library {
+  color: var(--muted);
+}
+.song-rows tr.selected .in-library {
+  color: var(--on-member);
+}
+.song-rows .add-button {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+}
+
+/* Where dragged songs will land in a Playlist: a line in the Member's colour
+   above a row, or below the last one. */
+.song-rows tbody tr.drop-above {
+  box-shadow: inset 0 2px 0 var(--member);
+}
+.song-rows tbody tr.drop-below {
+  box-shadow: inset 0 -2px 0 var(--member);
+}
+
+/* The label dragged along with songs (see dragSongs.ts). Placed off screen:
+   the browser takes a picture of it as the drag image. */
+.drag-label {
+  position: fixed;
+  top: -100px;
+  left: 0;
+  padding: 4px 10px;
+  border-radius: 8px;
+  background: var(--member);
+  color: var(--on-member);
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+/* A row's "⋯" (ticket 23): shown on the row pointed at or selected, while
+   it has the focus or its menu is open, and always on touch screens. */
+/* Pinned to the right edge, so a wide table needn't scroll to reach it. */
+.song-rows tbody tr {
+  background: var(--panel);
+}
+.song-rows .row-actions {
+  position: sticky;
+  right: 0;
+  background: inherit;
+}
+.song-rows th.row-actions {
+  z-index: 2;
+  background: var(--panel);
+}
+.song-rows .row-menu {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  opacity: 0;
+}
+.song-rows tbody tr:hover .row-menu,
+.song-rows tbody tr.selected .row-menu,
+.song-rows .row-menu:focus-visible,
+.song-rows .row-menu[aria-expanded='true'] {
+  opacity: 1;
+}
+.song-rows .row-menu:hover {
+  background: var(--member-soft);
+  color: var(--member);
+}
+.song-rows tr.selected .row-menu:hover {
+  background: color-mix(in oklab, var(--on-member) 20%, transparent);
+  color: var(--on-member);
+}
+@media (pointer: coarse) {
+  .song-rows .row-menu {
+    opacity: 1;
+  }
+}

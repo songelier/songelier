@@ -1,0 +1,30 @@
+# Real music for hands-on user testing: never commit
+dev-music/
+
+# Safety net: no audio files in the repo (tests generate their own)
+*.mp3
+*.m4a
+*.m4p
+*.aac
+*.flac
+*.alac
+*.wav
+*.aif
+*.aiff
+*.ogg
+*.opus
+
+# Local app data from the dev loop (database, caches, backups)
+backend/.data/
+
+# Python tooling
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+
+# Local history: tickets and specs from before the move to GitHub Issues
+.scratch/
+
+# Browser screenshots from design reviews
+.playwright-mcp/

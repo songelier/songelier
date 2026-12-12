@@ -1,0 +1,104 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
+
+import { stubServer } from '@/stores/__tests__/fakeServer'
+import { useSessionStore } from '@/stores/session'
+import PhoneApps from '../PhoneApps.vue'
+
+// jsdom has no modal dialogs.
+HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
+  this.open = true
+}
+
+const iPad = { id: 1, name: "Mette's iPad", created_at: '2026-12-01T10:00:00', last_used_at: null }
+
+function button(wrapper: ReturnType<typeof mount>, text: string) {
+  const found = wrapper.findAll('button').find((b) => b.text() === text)
+  if (!found) throw new Error(`No button "${text}"`)
+  return found
+}
+
+describe('PhoneApps', () => {
+  let requests: { method: string; url: string }[]
+
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    requests = []
+    stubServer((method, url, body) => {
+      requests.push({ method, url })
+      if (method === 'POST') {
+        const name = (body as { name: string }).name
+        return Response.json(
+          { id: 2, name, created_at: '2026-12-12T10:00:00', last_used_at: null, key: 'SECRET' },
+          { status: 201 },
+        )
+      }
+      if (method === 'DELETE') return new Response(null, { status: 204 })
+      return Response.json([iPad])
+    })
+  })
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('shows what to log in with, and the keys with when they were last used', async () => {
+    useSessionStore().member = {
+      username: 'mette',
+      admin: false,
+      color: 'cobalt',
+      theme: 'system',
+      preferences: {},
+    }
+    const wrapper = mount(PhoneApps, { attachTo: document.body })
+    await flushPromises()
+
+    expect(wrapper.get('[data-testid=address]').text()).toBe(window.location.origin)
+    expect(wrapper.get('[data-testid=username]').text()).toBe('mette')
+    expect(wrapper.text()).toContain('an API key as the password')
+    expect(wrapper.get('li').text()).toContain("Mette's iPad")
+    expect(wrapper.get('li').text()).toContain('Last used: Never')
+    wrapper.unmount()
+  })
+
+  it('shows a new key once, until the Member is done with it', async () => {
+    const writeText = vi.fn<(text: string) => Promise<void>>(async () => {})
+    Object.assign(navigator, { clipboard: { writeText } })
+    const wrapper = mount(PhoneApps, { attachTo: document.body })
+    await flushPromises()
+
+    await wrapper.get('input').setValue("Michael's iPhone")
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+
+    expect(wrapper.get('[data-testid=new-key]').text()).toBe('SECRET')
+    expect(wrapper.text()).toContain('the only time the key is shown')
+    expect(wrapper.findAll('li').map((li) => li.find('.font-bold').text())).toEqual([
+      "Michael's iPhone",
+      "Mette's iPad",
+    ])
+    await button(wrapper, 'Copy key').trigger('click')
+    await flushPromises()
+    expect(writeText).toHaveBeenCalledWith('SECRET')
+    expect(button(wrapper, 'Copied').exists()).toBe(true)
+    await button(wrapper, 'Done').trigger('click')
+    expect(wrapper.find('[data-testid=new-key]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('revokes a key only once confirmed', async () => {
+    const wrapper = mount(PhoneApps, { attachTo: document.body })
+    await flushPromises()
+
+    await button(wrapper, 'Revoke…').trigger('click')
+    expect(document.body.textContent).toContain("Revoke Mette's iPad?")
+    expect(requests.some((r) => r.method === 'DELETE')).toBe(false)
+    const confirm = [...document.body.querySelectorAll('button')].find(
+      (b) => b.textContent?.trim() === 'Revoke key',
+    )!
+    confirm.click()
+    await flushPromises()
+
+    expect(requests).toContainEqual({ method: 'DELETE', url: '/api/me/api-keys/1' })
+    expect(wrapper.find('li').exists()).toBe(false)
+    wrapper.unmount()
+  })
+})

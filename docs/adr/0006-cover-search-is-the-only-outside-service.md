@@ -1,0 +1,7 @@
+# Cover search is the only outside service, used only on request
+
+When a Member clicks "Find cover…", the server looks the Album up on MusicBrainz and fetches candidate covers from the Cover Art Archive. This is the only time the app talks to anything outside the tailnet, and it only happens when a Member asks. Nothing is looked up in the background, and no cover is applied without a Member choosing it. A search sends album and artist names to MusicBrainz, and nothing else about the family or its library.
+
+The browser never talks to the outside service. The server runs the search, fetches the covers (at most 1200 pixels) and keeps them for a while, and the browser sees them only through the server. A chosen cover is uploaded back like any picture, so it gets the same checks and job as an upload. The server only ever fetches addresses it builds itself, from MusicBrainz and the Cover Art Archive, and another source would need no frontend work. The server identifies itself with the app's name, version and a contact taken from its environment, which keeps any personal address out of the repo.
+
+We picked MusicBrainz with the Cover Art Archive over Apple's search API and Deezer. It is open, needs no key, and its terms clearly allow this use. Apple's terms allow album art only to promote Apple's own store, and Deezer's say nothing clear about it. The lookup sits behind one small interface, so a second source can be added later.

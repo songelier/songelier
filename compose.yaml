@@ -1,0 +1,21 @@
+# Local verification of the production image. A real deployment (music on a
+# network share, behind a reverse proxy, no published port) is set up outside
+# this repo.
+name: songelier
+services:
+  app:
+    build: .
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./dev-music:/music
+      - data:/data
+      - inbox:/inbox
+      - transcode-cache:/transcode-cache
+      - backups:/backups
+
+volumes:
+  data:
+  inbox:
+  transcode-cache:
+  backups:

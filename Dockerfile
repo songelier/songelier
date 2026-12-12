@@ -1,0 +1,39 @@
+# syntax=docker/dockerfile:1
+
+# 1. Build the Vue SPA.
+FROM node:26-slim AS frontend
+WORKDIR /frontend
+COPY frontend/package.json frontend/package-lock.json ./
+RUN --mount=type=cache,target=/root/.npm npm ci
+COPY frontend/ ./
+RUN npm run build
+
+# 2. Install the Python app and its dependencies into a virtualenv.
+FROM python:3.15-slim AS backend
+COPY --from=ghcr.io/astral-sh/uv:0.13.12 /uv /bin/
+ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=0
+WORKDIR /app
+RUN --mount=type=cache,target=/root/.cache/uv \
+    --mount=type=bind,source=backend/uv.lock,target=uv.lock \
+    --mount=type=bind,source=backend/pyproject.toml,target=pyproject.toml \
+    uv sync --locked --no-dev --no-install-project --no-editable
+COPY backend/ ./
+RUN --mount=type=cache,target=/root/.cache/uv \
+    uv sync --locked --no-dev --no-editable
+
+# 3. Runtime: Python, ffmpeg, the virtualenv and the built SPA.
+FROM python:3.15-slim
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ffmpeg tzdata \
+    && rm -rf /var/lib/apt/lists/*
+COPY --from=backend /app/.venv /app/.venv
+COPY --from=frontend /frontend/dist /app/static
+ENV PATH="/app/.venv/bin:$PATH" \
+    SONGELIER_MUSIC_ROOT=/music \
+    SONGELIER_DATABASE_PATH=/data/songelier.db \
+    SONGELIER_INBOX_DIR=/inbox \
+    SONGELIER_TRANSCODE_CACHE=/transcode-cache \
+    SONGELIER_BACKUP_DIR=/backups \
+    SONGELIER_STATIC_DIR=/app/static
+EXPOSE 8000
+CMD ["songelier", "serve", "--host", "0.0.0.0", "--port", "8000"]

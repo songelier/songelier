@@ -1,0 +1,130 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/bricolage-grotesque';
+@import '@fontsource-variable/atkinson-hyperlegible-next';
+@import './song-rows.css';
+
+/*
+ * Design tokens for the Household Classic style. See docs/design.md.
+ *
+ * Colours are CSS variables so light and dark mode (and the logged-in Member's
+ * colour) switch without dark: variants in components. Tailwind utilities map
+ * onto them, e.g. bg-panel, text-muted, border-line, bg-member, text-on-member.
+ */
+
+:root {
+  /* Member colours: each has a light-mode and a dark-mode value. */
+  --cobalt: #2f5bea;
+  --cobalt-dark: #7c9bff;
+  --teal: #0b8a7a;
+  --teal-dark: #4fd1bf;
+  --plum: #9442b5;
+  --plum-dark: #d29bea;
+  --amber: #b45309;
+  --amber-dark: #f6b35c;
+  --rose: #c0365a;
+  --rose-dark: #f28aa6;
+  --forest: #2f7d32;
+  --forest-dark: #7fcf82;
+
+  --member-light: var(--cobalt);
+  --member-dark: var(--cobalt-dark);
+}
+
+:root[data-member-color='teal'] {
+  --member-light: var(--teal);
+  --member-dark: var(--teal-dark);
+}
+:root[data-member-color='plum'] {
+  --member-light: var(--plum);
+  --member-dark: var(--plum-dark);
+}
+:root[data-member-color='amber'] {
+  --member-light: var(--amber);
+  --member-dark: var(--amber-dark);
+}
+:root[data-member-color='rose'] {
+  --member-light: var(--rose);
+  --member-dark: var(--rose-dark);
+}
+:root[data-member-color='forest'] {
+  --member-light: var(--forest);
+  --member-dark: var(--forest-dark);
+}
+
+/* Light (default) */
+:root {
+  color-scheme: light;
+  --mist: #eef1f4;
+  --panel: #ffffff;
+  --stripe: #f5f7f9;
+  --line: #dde2e8;
+  --ink: #1a2230;
+  --muted: #5b6575;
+  --danger: #b42318;
+  --warning: #8a5a00;
+  --member: var(--member-light);
+  --on-member: #ffffff;
+}
+
+/* Dark: follows the system unless a theme is forced with data-theme. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    color-scheme: dark;
+    --mist: #0f1a2b;
+    --panel: #17243a;
+    --stripe: #1b2a42;
+    --line: #26354d;
+    --ink: #e6ecf5;
+    --muted: #9aa8bc;
+    --danger: #ff8a7a;
+    --warning: #f6c56b;
+    --member: var(--member-dark);
+    --on-member: #0f1a2b;
+  }
+}
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --mist: #0f1a2b;
+  --panel: #17243a;
+  --stripe: #1b2a42;
+  --line: #26354d;
+  --ink: #e6ecf5;
+  --muted: #9aa8bc;
+  --danger: #ff8a7a;
+  --warning: #f6c56b;
+  --member: var(--member-dark);
+  --on-member: #0f1a2b;
+}
+
+@theme inline {
+  --color-mist: var(--mist);
+  --color-panel: var(--panel);
+  --color-stripe: var(--stripe);
+  --color-line: var(--line);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-danger: var(--danger);
+  --color-danger-soft: color-mix(in oklab, var(--danger) 12%, var(--panel));
+  --color-warning: var(--warning);
+  --color-member: var(--member);
+  --color-on-member: var(--on-member);
+  --color-member-soft: color-mix(in oklab, var(--member) 12%, var(--panel));
+  --color-lcd: color-mix(in oklab, var(--panel) 92%, var(--member));
+
+  --font-sans: 'Atkinson Hyperlegible Next Variable', system-ui, sans-serif;
+  --font-display: 'Bricolage Grotesque Variable', system-ui, sans-serif;
+}
+
+@layer base {
+  html,
+  body {
+    background: var(--mist);
+    color: var(--ink);
+    font-family: var(--font-sans);
+  }
+
+  :focus-visible {
+    outline: 3px solid color-mix(in oklab, var(--member) 60%, transparent);
+    outline-offset: 2px;
+  }
+}

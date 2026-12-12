@@ -1,0 +1,53 @@
+[project]
+name = "songelier"
+version = "0.1.0"
+description = "Songelier: Music without Noise. A self-hosted music app for a family"
+authors = [
+    { name = "Michael Wulff Nielsen", email = "2090892+mwulffn@users.noreply.github.com" }
+]
+requires-python = ">=3.15"
+dependencies = [
+    "alembic>=1.20.1",
+    "argon2-cffi>=25.1.0",
+    "fastapi>=0.167.0",
+    "mutagen>=1.48.1",
+    "pillow>=13.0.0",
+    "python-multipart>=0.0.34",
+    "sqlalchemy>=2.1.10",
+    "typer>=0.29.3",
+    "uvicorn[standard]>=0.56.0",
+]
+
+[project.scripts]
+songelier = "songelier.cli:app"
+
+[build-system]
+requires = ["uv_build>=0.13.12,<0.14.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "attrs>=26.1.0",
+    "httpx2>=2.18.1",
+    "jsonschema>=4.26.0",
+    "pyright>=1.1.414",
+    "pytest>=9.2.0",
+    "python-dateutil>=4.0.0",
+    "ruff>=0.17.7",
+]
+
+[tool.ruff]
+line-length = 88
+# Generated from the pinned OpenSubsonic schema.
+extend-exclude = ["tests/opensubsonic_client"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+
+[tool.pyright]
+include = ["src", "tests"]
+exclude = ["tests/opensubsonic_client"]
+typeCheckingMode = "standard"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

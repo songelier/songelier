@@ -1,0 +1,62 @@
+# Songelier
+
+Songelier: Music without Noise. A self-hosted music app for a family.
+
+## Naming
+
+"Migration" is a domain term (moving an iTunes library in; see `GLOSSARY.md`). Database schema changes (Alembic) are always called "schema migrations", in code, file names and conversation.
+
+## v1 scope
+
+- Playback is streaming in the browser only: no offline downloads, native app or casting.
+- Original audio files are stored as they are (apart from tag rewrites, ADR-0003). Formats browsers play natively are streamed as-is; ALAC is transcoded to FLAC on first play and cached.
+- Migration runs from the CLI. The first Admin is created through the CLI (`songelier create-member <name> --admin`); there is no signup page.
+- Deferred to later: Smart Playlists, shared family Playlists, lower-bitrate streaming for mobile.
+
+## Tech stack
+
+| Area | Decision |
+|---|---|
+| Backend | Python 3.15, uv, ruff, pyright, pytest; FastAPI, SQLAlchemy 2.0 + Alembic, Typer CLI; mutagen for tags, ffmpeg for transcoding |
+| Frontend | Vue 3 + TypeScript, Vite, Pinia, Vue Router, Tailwind CSS 4, no component kit; npm, Node 26 at build time; Vitest, ESLint, Prettier, vue-tsc |
+| Data | SQLite (WAL) on a local Docker volume, FTS5 for search, nightly backup to the NAS (ADR-0004) |
+| Storage | Music on the NAS through an NFS-backed Docker volume (a local folder in dev); the FLAC transcode cache on the NAS, outside the organized music folder |
+| Playback | Originals streamed with HTTP Range support; ALAC to FLAC on first play, cached |
+| Background work | A jobs table in SQLite with an in-process worker; no Redis or Celery |
+| Auth | The app's own login: server-side sessions in SQLite, HttpOnly + Secure + SameSite=Lax cookie, argon2 password hashing, login rate-limiting. No JWTs |
+| Deployment | One multi-stage Docker image (Node builds the SPA, Python serves `/api` and the SPA), meant for a home server behind a reverse proxy and reachable only on a private network such as a tailnet. Any particular household's deployment is kept outside this repo |
+
+### Design
+
+The UI follows the Household Classic style. Read `docs/design.md` before building UI: use its tokens (`bg-panel`, `text-muted`, `bg-member` ...), its components in `frontend/src/components/`, and Lucide icons. The dev-only style page at `/style` shows every piece.
+
+### Repo layout
+
+- `backend/`: uv project, Python package `songelier` (API, CLI, domain)
+- `frontend/`: Vue app
+- Root: multi-stage `Dockerfile`, `compose.yaml`, docs; `.github/workflows/ci.yml` runs the checks below and builds the image on every push
+
+### Commands
+
+- Backend (from `backend/`): `uv run songelier serve --reload` (port 8000), `uv run pytest`, `uv run ruff format .`, `uv run ruff check .`, `uv run pyright`
+- Frontend (from `frontend/`): `npm run dev` (proxies `/api` to port 8000), `npm test`, `npm run lint`, `npm run type-check`, `npm run build`
+- New schema migration (from `backend/`): `uv run alembic revision --autogenerate --rev-id NNNN -m "..."`
+- Production image (from the root): `docker compose up --build`, then http://localhost:8000
+
+### Dev loop
+
+Run the backend with uv (auto-reload) and the Vite dev server, with Vite proxying `/api` to the backend (same origin, so cookies work). The music volume points at `dev-music/`, a git-ignored folder. For hands-on user testing it holds real music from the developer's own collection. Never commit real music; automated tests generate their own audio. Use Docker Compose to verify the production image, not for every edit.
+
+## Agent skills
+
+### Issue tracker
+
+Issues are local markdown files under `.scratch/<feature>/`. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+The five default triage roles, each recorded as a `Status:` line in the issue file (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`). See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: one `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/agents/domain.md`.

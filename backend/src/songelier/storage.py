@@ -1,0 +1,504 @@
+"""Storage: the only module that touches the music folder and the Inbox folder.
+
+The music folder is laid out by album artist and Album, a clean, correctly tagged
+library at all times (ADR-0002, ADR-0003). Files wait in the Inbox folder,
+outside it, until they are added to the Collection (ADR-0005).
+"""
+
+import base64
+import os
+import re
+import shutil
+import subprocess
+import time
+import uuid
+import zipfile
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, BinaryIO
+
+import mutagen
+from mutagen.flac import FLAC, Picture
+from mutagen.id3 import APIC
+from mutagen.mp3 import MP3
+from mutagen.mp4 import MP4, MP4Cover
+from mutagen.oggopus import OggOpus
+from mutagen.oggvorbis import OggVorbis
+
+from songelier.settings import Settings
+
+SUPPORTED_FORMATS = (MP3, MP4, FLAC, OggVorbis, OggOpus)
+UNKNOWN_ARTIST = "Unknown Artist"
+UNKNOWN_ALBUM = "Unknown Album"
+COMPILATIONS = "Compilations"
+_UNSAFE = re.compile(r'[/\\:*?"<>|\x00-\x1f]')
+MAX_NAME_LENGTH = 120
+# File types an Import recognises. Audio it can't read is reported; anything
+# that is neither audio nor a cover image (PDFs, cue sheets) is ignored.
+READABLE_AUDIO = {".mp3", ".m4a", ".mp4", ".aac", ".flac", ".ogg", ".oga", ".opus"}
+OTHER_AUDIO = {".wav", ".aif", ".aiff", ".wma", ".ape", ".alac", ".m4p", ".mka"}
+IMAGES = {".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png"}
+COVER_NAMES = {"cover", "folder", "front", "album", "artwork"}
+# Files that operating systems leave behind; dropped without a mention.
+JUNK = {".DS_Store", "Thumbs.db", "desktop.ini"}
+
+
+@dataclass(frozen=True)
+class TrackMetadata:
+    """What an audio file's tags and stream say about it."""
+
+    title: str = ""
+    artist: str = ""
+    album: str = ""
+    album_artist: str = ""
+    genre: str = ""
+    year: int | None = None
+    track_number: int | None = None
+    track_count: int | None = None
+    disc_number: int | None = None
+    disc_count: int | None = None
+    compilation: bool = False
+    has_artwork: bool = False
+    seconds: float = 0.0
+    codec: str = ""
+
+    @property
+    def grouping_artist(self) -> str:
+        """Whose Album this is: the album artist, else the artist."""
+        if self.album_artist:
+            return self.album_artist
+        return COMPILATIONS if self.compilation else self.artist
+
+    @property
+    def album_key(self) -> str:
+        """Album title and album artist, ignoring case and surrounding space."""
+        album = self.album.strip().lower()
+        return f"{album}\x1f{self.grouping_artist.strip().lower()}"
+
+
+def _number_pair(value: str) -> tuple[int | None, int | None]:
+    """'3/12' -> (3, 12); '3' -> (3, None); '0/2' -> (None, 2)."""
+    parts = [p.strip() for p in value.split("/", 1)]
+    numbers = [int(p) if p.isdigit() and int(p) else None for p in parts]
+    return numbers[0], numbers[1] if len(numbers) > 1 else None
+
+
+def read_metadata(path: Path) -> TrackMetadata | None:
+    """Read tags and duration; None when it isn't supported audio."""
+    try:
+        audio = mutagen.File(path)
+        easy = mutagen.File(path, easy=True)
+    except mutagen.MutagenError:
+        return None
+    if not isinstance(audio, SUPPORTED_FORMATS) or easy is None:
+        return None
+
+    tags = easy.tags or {}
+
+    def text(key: str) -> str:
+        values = tags.get(key) or [""]
+        return str(values[0]).strip()
+
+    track_number, track_count = _number_pair(text("tracknumber"))
+    disc_number, disc_count = _number_pair(text("discnumber"))
+    # Vorbis comments (FLAC, Ogg) keep the totals in tags of their own.
+    track_count = track_count or _number_pair(text("tracktotal"))[0]
+    track_count = track_count or _number_pair(text("totaltracks"))[0]
+    disc_count = disc_count or _number_pair(text("disctotal"))[0]
+    disc_count = disc_count or _number_pair(text("totaldiscs"))[0]
+    year = re.match(r"\d{4}", text("date"))
+    # Format-specific tags: MP4 atoms, ID3 frames or Vorbis comments.
+    raw: Any = audio.tags
+    if isinstance(audio, MP4):
+        compilation = bool(raw and raw.get("cpil"))
+        has_artwork = bool(raw and raw.get("covr"))
+        codec = "alac" if audio.info.codec == "alac" else "aac"
+    else:
+        compilation = text("compilation").lower() in ("1", "true", "yes")
+        if isinstance(audio, MP3):
+            has_artwork = bool(raw and raw.getall("APIC"))
+            codec = "mp3"
+        elif isinstance(audio, FLAC):
+            has_artwork = bool(audio.pictures)
+            codec = "flac"
+        else:
+            has_artwork = bool(raw and raw.get("metadata_block_picture"))
+            codec = "opus" if isinstance(audio, OggOpus) else "vorbis"
+
+    return TrackMetadata(
+        title=text("title"),
+        artist=text("artist"),
+        album=text("album"),
+        album_artist=text("albumartist"),
+        genre=text("genre"),
+        year=int(year.group()) if year else None,
+        track_number=track_number,
+        track_count=track_count,
+        disc_number=disc_number,
+        disc_count=disc_count,
+        compilation=compilation,
+        has_artwork=has_artwork,
+        seconds=float(audio.info.length) if audio.info else 0.0,
+        codec=codec,
+    )
+
+
+def read_artwork(path: Path) -> tuple[bytes, str] | None:
+    """The first embedded picture and its media type, or None."""
+    try:
+        audio = mutagen.File(path)
+    except mutagen.MutagenError:
+        return None
+    raw: Any = audio.tags if audio else None
+    if isinstance(audio, MP4):
+        covers = (raw and raw.get("covr")) or []
+        if covers:
+            png = covers[0].imageformat == MP4Cover.FORMAT_PNG
+            return bytes(covers[0]), "image/png" if png else "image/jpeg"
+    elif isinstance(audio, MP3):
+        frames = raw.getall("APIC") if raw else []
+        if frames:
+            return frames[0].data, frames[0].mime or "image/jpeg"
+    elif isinstance(audio, FLAC):
+        if audio.pictures:
+            return audio.pictures[0].data, audio.pictures[0].mime or "image/jpeg"
+    elif audio is not None:
+        blocks = (raw and raw.get("metadata_block_picture")) or []
+        if blocks:
+            picture = Picture(base64.b64decode(blocks[0]))
+            return picture.data, picture.mime or "image/jpeg"
+    return None
+
+
+# The metadata a Member can edit, and the "easy" tag names of the text ones.
+EDITABLE = frozenset(
+    {
+        "title",
+        "artist",
+        "album",
+        "album_artist",
+        "genre",
+        "year",
+        "track_number",
+        "track_count",
+        "disc_number",
+        "disc_count",
+        "compilation",
+    }
+)
+_TEXT_TAGS = {
+    "title": "title",
+    "artist": "artist",
+    "album": "album",
+    "album_artist": "albumartist",
+    "genre": "genre",
+}
+
+
+def write_tags(path: Path, metadata: TrackMetadata, fields: set[str]) -> None:
+    """Write some fields of the metadata into the file's own tags, in the
+    way each format keeps them. Only these fields are touched, so a full date
+    stays as it is unless the year is edited. An empty value removes the tag.
+    """
+    easy: Any = mutagen.File(path, easy=True)
+    tags = _tags_of(easy)
+    vorbis = isinstance(easy, FLAC | OggVorbis | OggOpus)
+
+    def drop(key: str) -> None:
+        if key in tags:  # FLAC's tags are a list underneath: no pop(key)
+            del tags[key]
+
+    def put(key: str, value: object) -> None:
+        if value in ("", None, 0):
+            drop(key)
+        else:
+            tags[key] = [str(value)]
+
+    for field, key in _TEXT_TAGS.items():
+        if field in fields:
+            put(key, getattr(metadata, field))
+    if "year" in fields:
+        put("date", metadata.year)
+    for kind in ("track", "disc"):
+        if not fields & {f"{kind}_number", f"{kind}_count"}:
+            continue
+        number = getattr(metadata, f"{kind}_number")
+        count = getattr(metadata, f"{kind}_count")
+        if vorbis:
+            put(f"{kind}number", number)
+            put(f"{kind}total", count)
+            drop(f"total{kind}s")
+        else:  # ID3 and MP4 keep "3/12" together; "0/2" is a count alone
+            put(f"{kind}number", f"{number or 0}/{count}" if count else number)
+    if "compilation" in fields and not isinstance(easy, MP4):
+        put("compilation", 1 if metadata.compilation else None)
+    easy.save()
+    if "compilation" in fields and isinstance(easy, MP4):
+        raw: Any = mutagen.File(path)
+        if metadata.compilation:
+            raw.tags["cpil"] = True
+        else:
+            raw.tags.pop("cpil", None)
+        raw.save()
+
+
+def _tags_of(audio: Any) -> Any:
+    """The file's tags, adding an empty set first if it has none."""
+    if audio.tags is None:
+        audio.add_tags()
+    return audio.tags
+
+
+def embed_artwork(path: Path, data: bytes, mime: str) -> None:
+    """Make an image the file's front cover, in the format's own tag."""
+    audio: Any = mutagen.File(path)
+    tags = _tags_of(audio)
+    if isinstance(audio, MP4):
+        kind = MP4Cover.FORMAT_PNG if mime == "image/png" else MP4Cover.FORMAT_JPEG
+        tags["covr"] = [MP4Cover(data, imageformat=kind)]
+    elif isinstance(audio, MP3):
+        tags.delall("APIC")
+        tags.add(APIC(encoding=3, mime=mime, type=3, desc="", data=data))
+    else:
+        picture = Picture()
+        picture.type, picture.mime, picture.data = 3, mime, data
+        if isinstance(audio, FLAC):
+            audio.clear_pictures()
+            audio.add_picture(picture)
+        else:
+            block = base64.b64encode(picture.write()).decode("ascii")
+            tags["metadata_block_picture"] = [block]
+    audio.save()
+
+
+def pick_cover(images: list[Path]) -> Path | None:
+    """The image in a folder most likely to be the cover: one named like a
+    cover (cover.jpg, folder.png), otherwise the largest."""
+    named = [i for i in images if i.stem.lower() in COVER_NAMES]
+    return max(named or images, key=lambda i: i.stat().st_size, default=None)
+
+
+def unpack_zip(archive: Path, target: Path) -> None:
+    """Unpack a zip into a folder. Entry names can't reach outside it: the
+    zipfile module drops absolute paths and ".." parts."""
+    with zipfile.ZipFile(archive) as opened:
+        for entry in opened.infolist():
+            parts = Path(entry.filename).parts
+            if entry.is_dir() or "__MACOSX" in parts:
+                continue
+            opened.extract(entry, target)
+
+
+def safe_name(name: str) -> str:
+    """A file or folder name that is safe on every file system."""
+    name = _UNSAFE.sub("_", name).strip().lstrip(".")
+    return name[:MAX_NAME_LENGTH].rstrip(". ") or "_"
+
+
+def canonical_path(metadata: TrackMetadata, fallback_title: str, suffix: str) -> Path:
+    """Where a Track belongs in the music folder, by album artist and Album:
+    ``Album Artist/Album/1-02 Title.ext``, with a disc prefix only on
+    multi-disc Albums and Compilations under ``Compilations``."""
+    if metadata.compilation:
+        top = COMPILATIONS
+    else:
+        top = metadata.album_artist or metadata.artist or UNKNOWN_ARTIST
+    number = ""
+    if metadata.track_number:
+        number = f"{metadata.track_number:02d} "
+        disc = metadata.disc_number or 1  # as the song lists group them
+        if (metadata.disc_count or 1) > 1 or disc > 1:
+            number = f"{disc}-{number}"
+    file_name = safe_name(number + (metadata.title or fallback_title))
+    return (
+        Path(safe_name(top))
+        / safe_name(metadata.album or UNKNOWN_ALBUM)
+        / (file_name + suffix.lower())
+    )
+
+
+class TranscodeError(Exception):
+    """ffmpeg could not convert a file."""
+
+
+# The formats phone apps may ask for a smaller copy in, named as Track.codec
+# names the codec: ffmpeg's encoder, container and the file extension.
+CONVERSIONS = {
+    "mp3": ("libmp3lame", "mp3", "mp3"),
+    "aac": ("aac", "ipod", "m4a"),
+    "opus": ("libopus", "ogg", "opus"),
+}
+
+
+class Storage:
+    """Files in the Inbox folder and the music folder, for one installation."""
+
+    def __init__(self, settings: Settings) -> None:
+        self.music_root = settings.music_root
+        self.inbox_dir = settings.inbox_dir
+        self.transcode_cache = settings.transcode_cache
+
+    def flac_version(self, track_id: int, relative: str) -> Path:
+        """A FLAC copy of an Apple Lossless file, which most browsers can't
+        play. Made with ffmpeg on first use and kept in the transcode cache.
+
+        Raises TranscodeError when ffmpeg can't convert the file."""
+        target = self.transcode_cache / "flac" / f"{track_id}.flac"
+        return self._converted(relative, target, ["-c:a", "flac"])
+
+    def smaller_version(
+        self, track_id: int, relative: str, format: str, kbps: int
+    ) -> Path:
+        """A copy of a Track at a lower bitrate or in another format, for a
+        phone on mobile data (`CONVERSIONS`). Made with ffmpeg on first use
+        and kept in the transcode cache, one folder per format and bitrate.
+
+        Raises TranscodeError when ffmpeg can't convert the file."""
+        codec, muxer, extension = CONVERSIONS[format]
+        target = self.transcode_cache / f"{format}-{kbps}" / f"{track_id}.{extension}"
+        options = ["-c:a", codec, "-b:a", f"{kbps}k", "-f", muxer]
+        if muxer == "ipod":  # MP4: the index first, so playing starts at once
+            options[-2:-2] = ["-movflags", "+faststart"]
+        return self._converted(relative, target, options)
+
+    def _converted(self, relative: str, target: Path, options: list[str]) -> Path:
+        """The cached conversion of a music file, made with ffmpeg's options
+        if it isn't there yet. The cache has one folder per output format, a
+        file per Track named by its id, and can be wiped at any time."""
+        if target.exists():
+            # Its access time records when it was last used, for the
+            # housekeeping's size cap; set here, as the NAS may not.
+            os.utime(target, ns=(time.time_ns(), target.stat().st_mtime_ns))
+            return target
+        target.parent.mkdir(parents=True, exist_ok=True)
+        # Two plays at once each convert to their own temporary file; the
+        # rename makes the finished file appear whole.
+        temporary = target.with_name(f".{uuid.uuid4().hex}{target.suffix}")
+        try:
+            subprocess.run(
+                [
+                    "ffmpeg",
+                    "-hide_banner",
+                    "-loglevel",
+                    "error",
+                    "-i",
+                    str(self.music_file(relative)),
+                    "-map",
+                    "0:a:0",
+                    *options,
+                    str(temporary),
+                ],
+                check=True,
+                capture_output=True,
+            )
+            temporary.replace(target)
+        except subprocess.CalledProcessError as error:
+            raise TranscodeError(error.stderr.decode(errors="replace")) from error
+        finally:
+            temporary.unlink(missing_ok=True)
+        return target
+
+    def inbox_file(self, relative: str) -> Path:
+        return self.inbox_dir / relative
+
+    def music_file(self, relative: str) -> Path:
+        return self.music_root / relative
+
+    def save_to_inbox(self, member_id: int, file_name: str, data: BinaryIO) -> str:
+        """Store an uploaded file in the Member's part of the Inbox folder."""
+        relative = Path(str(member_id)) / (uuid.uuid4().hex + Path(file_name).suffix)
+        target = self.inbox_file(str(relative))
+        target.parent.mkdir(parents=True, exist_ok=True)
+        with target.open("xb") as out:
+            shutil.copyfileobj(data, out)
+        return relative.as_posix()
+
+    def move_to_inbox(self, member_id: int, source: Path) -> str:
+        """Move a staged file into the Member's part of the Inbox folder."""
+        relative = Path(str(member_id)) / (uuid.uuid4().hex + source.suffix.lower())
+        target = self.inbox_file(str(relative))
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.move(source, target)
+        return relative.as_posix()
+
+    def staging(self, name: str) -> Path:
+        """A folder where uploads wait for their Import job to run."""
+        return self.inbox_dir / ".staging" / name
+
+    def discard_from_inbox(self, relative: str) -> None:
+        self.inbox_file(relative).unlink(missing_ok=True)
+
+    def move_to_music_folder(
+        self, inbox_relative: str, metadata: TrackMetadata, fallback_title: str
+    ) -> str:
+        """File an Inbox file at its canonical path. Never overwrites: a name
+        that is taken gets a numeric suffix ("01 Title 2.mp3")."""
+        source = self.inbox_file(inbox_relative)
+        target = self._free_path(
+            canonical_path(metadata, fallback_title, source.suffix)
+        )
+        self._move(source, self.music_file(target))
+        return target
+
+    def path_for(
+        self, relative: str, metadata: TrackMetadata, fallback_title: str
+    ) -> str:
+        """Where a file in the music folder belongs now: where it is, if that
+        is still its canonical path, otherwise a free name there."""
+        source = self.music_file(relative)
+        wanted = canonical_path(metadata, fallback_title, source.suffix)
+        if wanted.as_posix() == relative:
+            return relative
+        return self._free_path(wanted, source)
+
+    def move_in_music_folder(self, relative: str, new_relative: str) -> None:
+        """Move a file within the music folder, then remove the folders it
+        leaves empty, so no empty Album or artist folders stay behind."""
+        source = self.music_file(relative)
+        self._move(source, self.music_file(new_relative))
+        self._remove_empty_folders(source.parent)
+
+    def _free_path(self, wanted: Path, moving: Path | None = None) -> str:
+        """The wanted path in the music folder, or "name 2.ext" and so on if
+        another file has it. The file being moved doesn't count: on a disk
+        that ignores case, "01 rent.mp3" is already "01 Rent.mp3"."""
+        candidate, n = wanted, 1
+        while True:
+            existing = self.music_file(str(candidate))
+            if not existing.exists():
+                break
+            if moving is not None and existing.samefile(moving):
+                break
+            n += 1
+            candidate = wanted.with_name(f"{wanted.stem} {n}{wanted.suffix}")
+        return candidate.as_posix()
+
+    def _move(self, source: Path, target: Path) -> None:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.move(source, target)
+
+    def delete_from_music_folder(self, relative: str) -> None:
+        """Delete a file from the music folder, and the folders it leaves empty."""
+        path = self.music_file(relative)
+        path.unlink(missing_ok=True)
+        self._remove_empty_folders(path.parent)
+
+    def forget_conversions(self, track_id: int) -> None:
+        """Delete a Track's copies in the transcode cache, in every format."""
+        for copy in self.transcode_cache.glob(f"*/{track_id}.*"):
+            copy.unlink(missing_ok=True)
+
+    def _remove_empty_folders(self, folder: Path) -> None:
+        """Remove the folder and its parents up to the music folder while
+        they hold nothing but files operating systems leave behind."""
+        root = self.music_root.resolve()
+        while folder.is_dir() and folder.resolve() != root:
+            leftovers = list(folder.iterdir())
+            if any(
+                f.name not in JUNK and not f.name.startswith("._") for f in leftovers
+            ):
+                return
+            for leftover in leftovers:
+                leftover.unlink()
+            folder.rmdir()
+            folder = folder.parent

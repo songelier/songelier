@@ -1,0 +1,271 @@
+<script setup lang="ts">
+import { Upload } from '@lucide/vue'
+import { computed, onMounted, ref, watch } from 'vue'
+
+import BaseButton from '@/components/BaseButton.vue'
+import InboxAlbums from '@/components/InboxAlbums.vue'
+import TagEditor from '@/components/TagEditor.vue'
+import { useSelection } from '@/selection'
+import { useInboxStore, type InboxTrack, type TagChanges } from '@/stores/inbox'
+import { describeJob, isActive } from '@/stores/jobs'
+import { useLibraryStore } from '@/stores/trackList'
+
+const inbox = useInboxStore()
+const library = useLibraryStore()
+onMounted(() => inbox.load())
+
+const picker = ref<HTMLInputElement>()
+const dragging = ref(false)
+const error = ref<string | null>(null)
+const busy = ref(false)
+
+// Files can be dropped again while an Import runs; the newest one is shown.
+const importing = computed(() => inbox.uploading > 0 || isActive(inbox.importJob))
+const result = computed(() =>
+  !inbox.uploading && inbox.importJob?.status === 'done' ? inbox.importJob.result : null,
+)
+const progress = computed(() => {
+  if (inbox.uploading) return `Uploading ${files(inbox.uploading)}…`
+  return inbox.importJob ? `${describeJob(inbox.importJob)}…` : ''
+})
+
+function importFiles(list: FileList | null | undefined) {
+  if (!list?.length) return
+  error.value = null
+  inbox.importFiles([...list])
+  if (picker.value) picker.value.value = ''
+}
+
+function drop(event: DragEvent) {
+  dragging.value = false
+  importFiles(event.dataTransfer?.files)
+}
+
+async function run(action: () => Promise<string | null>, addsToLibrary: boolean) {
+  busy.value = true
+  error.value = await action()
+  busy.value = false
+  if (addsToLibrary && !error.value) library.load()
+}
+
+// Selecting songs, as in the song lists. Songs that leave the Inbox leave
+// the selection too.
+const tracks = computed(() => inbox.albums.flatMap((a) => a.tracks))
+const { selected, select, clear } = useSelection(() => tracks.value.map((t) => String(t.id)))
+const selectedIds = () =>
+  tracks.value.filter((t) => selected.value.has(String(t.id))).map((t) => t.id)
+watch(tracks, (now) => {
+  const present = new Set(now.map((t) => String(t.id)))
+  if ([...selected.value].some((id) => !present.has(id))) {
+    selected.value = new Set([...selected.value].filter((id) => present.has(id)))
+  }
+})
+
+// Editing tags: the editor is open on these songs.
+const editing = ref<InboxTrack[] | null>(null)
+const saving = ref(false)
+const editError = ref<string | null>(null)
+// Opened from "No artwork": start by finding a cover online.
+const findCover = ref(false)
+
+function edit(ids: number[], find = false) {
+  editError.value = null
+  findCover.value = find
+  editing.value = tracks.value.filter((t) => ids.includes(t.id))
+}
+
+async function saveTags(changes: TagChanges, cover: File | null) {
+  saving.value = true
+  const ids = editing.value!.map((t) => t.id)
+  editError.value =
+    (Object.keys(changes).length ? await inbox.editTags(ids, changes) : null) ??
+    (cover ? await inbox.setArtwork(ids, cover) : null)
+  saving.value = false
+  if (!editError.value) editing.value = null
+}
+
+const tagJob = computed(() => inbox.tagJobs.at(-1))
+const tagStatus = computed(() => {
+  const job = tagJob.value
+  if (job && isActive(job)) return `${describeJob(job)}…`
+  if (job?.status === 'failed') return `Couldn't save the tags: ${job.error}`
+  return ''
+})
+
+function allIds() {
+  return inbox.albums.flatMap((a) => a.tracks.map((t) => t.id))
+}
+
+function songs(n: number) {
+  return `${n} ${n === 1 ? 'song' : 'songs'}`
+}
+
+function files(n: number) {
+  return `${n} ${n === 1 ? 'file' : 'files'}`
+}
+</script>
+
+<template>
+  <div class="flex flex-col gap-6 pb-10">
+    <header>
+      <h1 class="font-display text-3xl leading-none font-bold tracking-tight">Import music</h1>
+      <p class="mt-2 max-w-[62ch] text-muted">
+        Imported music waits in your Inbox, which only you can see. Check it, discard what you don't
+        want, then add the rest to the Collection.
+      </p>
+    </header>
+
+    <div
+      class="flex flex-col items-center gap-3 rounded-2xl border-2 border-dashed p-8 text-center"
+      :class="dragging ? 'border-member bg-member-soft' : 'border-line bg-panel'"
+      @dragenter.prevent="dragging = true"
+      @dragover.prevent="dragging = true"
+      @dragleave.self="dragging = false"
+      @drop.prevent="drop"
+    >
+      <Upload :size="28" class="text-member" aria-hidden="true" />
+      <div v-if="importing" class="flex w-full max-w-[360px] flex-col gap-2" role="status">
+        <p class="font-bold">{{ progress }}</p>
+        <div
+          class="h-1.5 overflow-hidden rounded-full bg-line"
+          role="progressbar"
+          aria-label="Import progress"
+          :aria-valuemax="inbox.importJob?.total || undefined"
+          :aria-valuenow="inbox.importJob?.total ? inbox.importJob.done : undefined"
+        >
+          <div
+            class="h-full rounded-full bg-member transition-[width]"
+            :class="{ 'w-1/3 animate-pulse': !inbox.importJob?.total }"
+            :style="
+              inbox.importJob?.total
+                ? { width: `${(100 * inbox.importJob.done) / inbox.importJob.total}%` }
+                : {}
+            "
+          />
+        </div>
+        <p class="text-sm text-muted">
+          It carries on if you leave this page. The songs appear below as they arrive.
+        </p>
+      </div>
+      <template v-else>
+        <p class="font-bold">Drop songs or a zip here</p>
+        <BaseButton @click="picker?.click()">Choose files</BaseButton>
+        <p class="max-w-[56ch] text-sm text-muted">
+          MP3, AAC, Apple Lossless, FLAC, Ogg and Opus, or a zip of them, such as a Bandcamp
+          download. A cover image next to the songs becomes their artwork.
+        </p>
+      </template>
+      <input
+        ref="picker"
+        type="file"
+        multiple
+        accept="audio/*,.m4a,.flac,.ogg,.opus,.zip,image/jpeg,image/png"
+        class="hidden"
+        @change="importFiles(($event.target as HTMLInputElement).files)"
+      />
+    </div>
+
+    <div
+      v-if="result || error || inbox.importError || inbox.importJob?.status === 'failed'"
+      role="status"
+      class="flex flex-col gap-1 text-[15px]"
+    >
+      <p v-if="error" class="text-danger">{{ error }}</p>
+      <p v-if="inbox.importError" class="text-danger">{{ inbox.importError }}</p>
+      <p v-if="inbox.importJob?.status === 'failed'" class="text-danger">
+        The Import stopped: {{ inbox.importJob.error }}
+      </p>
+      <template v-if="result">
+        <p>Imported {{ songs(result.added) }} into your Inbox.</p>
+        <p v-for="skip in result.skipped" :key="skip.name" class="text-warning">
+          Skipped {{ skip.name }}: {{ skip.reason }}
+        </p>
+        <details v-if="result.ignored.length" class="text-sm text-muted">
+          <summary class="cursor-pointer">
+            Left out {{ files(result.ignored.length) }} that
+            {{ result.ignored.length === 1 ? "isn't" : "aren't" }} music
+          </summary>
+          <ul class="mt-1 ml-5 list-disc">
+            <li v-for="name in result.ignored" :key="name">{{ name }}</li>
+          </ul>
+        </details>
+      </template>
+    </div>
+
+    <section aria-labelledby="inbox-heading" class="flex flex-col gap-4">
+      <div class="flex flex-wrap items-center gap-4">
+        <div class="flex-1">
+          <h2 id="inbox-heading" class="font-display text-[22px] font-[650]">Your Inbox</h2>
+          <p class="text-sm text-muted">
+            {{ inbox.count ? `${songs(inbox.count)} waiting` : 'Nothing waiting.' }}
+          </p>
+        </div>
+        <BaseButton
+          v-if="inbox.albums.length > 1"
+          variant="primary"
+          :disabled="busy"
+          @click="run(() => inbox.addToCollection(allIds()), true)"
+        >
+          Add everything to Collection
+        </BaseButton>
+      </div>
+      <p
+        v-if="tagStatus"
+        role="status"
+        class="text-sm"
+        :class="tagJob?.status === 'failed' ? 'text-danger' : 'text-muted'"
+      >
+        {{ tagStatus }}
+      </p>
+      <div v-if="inbox.albums.length" class="rounded-2xl border border-line bg-panel">
+        <InboxAlbums
+          :albums="inbox.albums"
+          :selected-ids="selected"
+          :busy="busy"
+          @select="select"
+          @edit="edit"
+          @find-cover="(ids) => edit(ids, true)"
+          @add="(ids) => run(() => inbox.addToCollection(ids), true)"
+          @discard="(ids) => run(() => inbox.discard(ids), false)"
+        />
+      </div>
+
+      <div
+        v-if="selected.size"
+        class="sticky bottom-0 z-10 flex h-12 items-center gap-2 rounded-xl border border-line bg-panel px-4 shadow-lg"
+        role="toolbar"
+        aria-label="Selected songs"
+      >
+        <span class="mr-auto text-sm font-bold">{{ selected.size }} selected</span>
+        <BaseButton small @click="edit(selectedIds())">Edit…</BaseButton>
+        <BaseButton
+          small
+          variant="danger"
+          :disabled="busy"
+          @click="run(() => inbox.discard(selectedIds()), false)"
+        >
+          Discard
+        </BaseButton>
+        <BaseButton
+          small
+          variant="primary"
+          :disabled="busy"
+          @click="run(() => inbox.addToCollection(selectedIds()), true)"
+        >
+          Add to Collection
+        </BaseButton>
+        <BaseButton small variant="quiet" @click="clear">Clear</BaseButton>
+      </div>
+    </section>
+
+    <TagEditor
+      v-if="editing"
+      :songs="editing"
+      :find-cover="findCover"
+      :busy="saving"
+      :error="editError"
+      @save="saveTags"
+      @close="editing = null"
+    />
+  </div>
+</template>

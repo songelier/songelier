@@ -1,0 +1,94 @@
+"""The FastAPI app: the JSON API under /api, plus the built SPA when configured."""
+
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from pathlib import Path
+
+from fastapi import FastAPI, HTTPException
+from fastapi.responses import FileResponse
+
+from songelier import (
+    api_keys,
+    auth,
+    backup,
+    collection,
+    covers,
+    inbox,
+    jobs,
+    library,
+    member_management,
+    playlists,
+    stream,
+    subsonic,
+)
+from songelier.db import create_db_engine, upgrade_schema
+from songelier.settings import Settings
+from songelier.storage import Storage
+
+
+@auth.public.get("/health")
+def health() -> dict[str, str]:
+    return {"status": "ok"}
+
+
+def create_app(settings: Settings | None = None) -> FastAPI:
+    """Build the app. Called with no arguments, settings come from the environment."""
+    settings = settings or Settings.from_env()
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        settings.ensure_dirs()
+        engine = create_db_engine(settings)
+        upgrade_schema(engine)
+        app.state.engine = engine
+        app.state.storage = Storage(settings)
+        app.state.worker = jobs.Worker(
+            engine, app.state.storage, inline=settings.run_jobs_inline
+        )
+        app.state.worker.start()
+        nightly = (
+            backup.NightlyBackup(settings, engine) if settings.nightly_backup else None
+        )
+        if nightly:
+            nightly.start()
+        yield
+        if nightly:
+            nightly.stop()
+        app.state.worker.stop()
+        engine.dispose()
+
+    app = FastAPI(title="Songelier", lifespan=lifespan)
+    app.state.settings = settings
+    app.state.covers = covers.CoverFinder(
+        covers.web_fetch(covers.user_agent(settings.lookup_contact))
+    )
+    app.include_router(auth.public)
+    app.include_router(auth.protected)
+    app.include_router(inbox.router)
+    app.include_router(library.router)
+    app.include_router(stream.router)
+    app.include_router(collection.router)
+    app.include_router(jobs.router)
+    app.include_router(playlists.router)
+    app.include_router(member_management.router)
+    app.include_router(covers.router)
+    app.include_router(api_keys.router)
+    app.include_router(subsonic.router)
+    if settings.static_dir is not None:
+        _serve_spa(app, settings.static_dir)
+    return app
+
+
+def _serve_spa(app: FastAPI, static_dir: Path) -> None:
+    """Serve the built SPA: real files as-is, every other path gets index.html."""
+    root = static_dir.resolve()
+    index = root / "index.html"
+
+    @app.get("/{path:path}", include_in_schema=False)
+    def spa(path: str) -> FileResponse:
+        if path in ("api", "rest") or path.startswith(("api/", "rest/")):
+            raise HTTPException(status_code=404)  # unknown API paths are not SPA routes
+        candidate = (root / path).resolve()
+        if candidate.is_file() and candidate.is_relative_to(root):
+            return FileResponse(candidate)
+        return FileResponse(index)
