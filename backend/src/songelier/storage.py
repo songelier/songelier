@@ -37,13 +37,14 @@ _UNSAFE = re.compile(r'[/\\:*?"<>|\x00-\x1f]')
 MAX_NAME_LENGTH = 120
 # File types an Import recognises. Audio it can't read is reported; anything
 # that is neither audio nor a cover image (PDFs, cue sheets) is ignored.
-READABLE_AUDIO = {".mp3", ".m4a", ".mp4", ".aac", ".flac", ".ogg", ".oga", ".opus"}
-OTHER_AUDIO = {".wav", ".aif", ".aiff", ".wma", ".ape", ".alac", ".m4p", ".mka"}
+READABLE_AUDIO = {".mp3", ".m4a", ".mp4", ".flac", ".ogg", ".oga", ".opus"}
+OTHER_AUDIO = {".aac", ".wav", ".aif", ".aiff", ".wma", ".ape", ".alac", ".m4p", ".mka"}
 IMAGES = {".jpg", ".jpeg", ".png"}
 COVER_NAMES = {"cover", "folder", "front", "album", "artwork"}
 # Files that operating systems leave behind; dropped without a mention.
 JUNK = {".DS_Store", "Thumbs.db", "desktop.ini"}
-MAX_IMAGE_BYTES = 20 * 1024 * 1024
+# FLAC files can't hold a picture larger than 16 MB.
+MAX_IMAGE_BYTES = 16_000_000
 MAX_ZIP_FILES = 10_000
 # Uploads stop before the disk is full: the database, the transcode cache and
 # the rest of the server need room too.
@@ -84,9 +85,12 @@ class TrackMetadata:
 
 
 def _number_pair(value: str) -> tuple[int | None, int | None]:
-    """'3/12' -> (3, 12); '3' -> (3, None); '0/2' -> (None, 2)."""
+    """'3/12' -> (3, 12); '3' -> (3, None); '0/2' -> (None, 2). Anything that
+    isn't a sensible number is left out; "①" is a digit to Python."""
     parts = [p.strip() for p in value.split("/", 1)]
-    numbers = [int(p) if p.isdigit() and int(p) else None for p in parts]
+    numbers = [
+        int(p) if p.isdecimal() and len(p) < 5 and int(p) else None for p in parts
+    ]
     return numbers[0], numbers[1] if len(numbers) > 1 else None
 
 
@@ -356,6 +360,7 @@ def unpack_zip(archive: Path, target: Path, max_bytes: int) -> int:
         raise
     # RuntimeError: encrypted, or packed in a way Python doesn't know.
     except (zipfile.BadZipFile, zlib.error, EOFError, OSError, RuntimeError) as error:
+        shutil.rmtree(target)
         raise UnpackError("Couldn't open this zip file.") from error
     return unpacked
 

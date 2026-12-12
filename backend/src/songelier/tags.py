@@ -111,7 +111,7 @@ def start_set_artwork(
     data = image.file.read(MAX_IMAGE_BYTES + 1)
     if len(data) > MAX_IMAGE_BYTES:
         raise HTTPException(
-            status.HTTP_400_BAD_REQUEST, "The image is too big: 20 MB at most."
+            status.HTTP_400_BAD_REQUEST, "The image is too big: 16 MB at most."
         )
     mime = image_type(data)
     if mime is None:

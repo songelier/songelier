@@ -3,6 +3,7 @@
 In tests the worker runs each job at once, inside the request that queued it.
 """
 
+import dataclasses
 import zipfile
 from pathlib import Path
 
@@ -18,11 +19,12 @@ from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 from test_artwork import PNG
 
+from songelier import inbox as inbox_module
 from songelier import jobs
 from songelier.app import create_app
 from songelier.models import Job
 from songelier.settings import Settings
-from songelier.storage import read_artwork
+from songelier.storage import TrackMetadata, read_artwork
 
 # A tiny JPEG header is enough: covers are embedded as they are.
 JPEG = b"\xff\xd8\xff\xe0" + b"\x00" * 64
@@ -241,3 +243,96 @@ def test_a_job_that_breaks_the_database_session_is_shown_as_failed(
     shown = michael.get(f"/api/jobs/{job.id}").json()
     assert shown["status"] == "failed"
     assert "NOT NULL" in shown["error"]
+
+
+DAMAGED = "Couldn't read this audio file. It may be damaged."
+
+
+def test_one_bad_song_does_not_stop_an_import(
+    michael: TestClient,
+    make_audio: AudioFactory,
+    settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Whatever goes wrong with it: here reading, embedding a cover, saving."""
+    real = inbox_module.read_metadata
+
+    def odd(path: Path) -> TrackMetadata | None:
+        metadata = real(path)
+        if path.name == "1 unreadable.flac":
+            raise ValueError("a tag mutagen trips over")
+        if metadata and path.name == "3 unsavable.mp3":
+            return dataclasses.replace(metadata, year=10**30)
+        return metadata
+
+    monkeypatch.setattr(inbox_module, "read_metadata", odd)
+    names = ("1 unreadable.flac", "2 good.mp3", "3 unsavable.mp3", "4 good.mp3")
+    files = [
+        (name, song(make_audio, name.rsplit(".")[1], name[2:-5], n))
+        for n, name in enumerate(names, start=1)
+    ]
+
+    job = upload_job(michael, *files)
+
+    assert job["status"] == "done", job
+    assert job["result"]["added"] == 2
+    assert job["result"]["skipped"] == [
+        {"name": names[0], "reason": DAMAGED},
+        {"name": names[2], "reason": "Something went wrong with this file."},
+    ]
+    assert inbox(michael)["count"] == 2
+    assert len(files_under(settings.inbox_dir)) == 2
+
+
+def test_odd_track_numbers_are_left_out(
+    michael: TestClient, make_audio: AudioFactory
+) -> None:
+    files = [
+        (f"{n}.flac", make_audio("flac", **{**WALK_OF_LIFE, "tracknumber": number}))
+        for n, number in enumerate(("①", "²/9", "9" * 30))
+    ]
+
+    job = upload_job(michael, *((name, path.read_bytes()) for name, path in files))
+
+    assert job["result"]["added"] == 3, job
+    (album,) = inbox(michael)["albums"]
+    assert [t["track_number"] for t in album["tracks"]] == [None] * 3
+
+
+def test_a_cover_too_big_for_a_flac_is_passed_over(
+    michael: TestClient, make_audio: AudioFactory
+) -> None:
+    """A picture in a FLAC file can't be larger than 16 MB."""
+    big = PNG + b"\0" * 17_000_000
+
+    job = upload_job(
+        michael, ("a.flac", song(make_audio, "flac", "A", 1)), ("cover.png", big)
+    )
+
+    assert job["result"] == {"added": 1, "skipped": [], "ignored": []}
+    assert "No artwork" in inbox(michael)["albums"][0]["warnings"]
+
+
+def test_raw_aac_is_reported_as_unsupported(michael: TestClient) -> None:
+    job = upload_job(michael, ("walk.aac", b"\xff\xf1\x50\x80" + b"\0" * 64))
+
+    assert job["result"]["skipped"] == [
+        {"name": "walk.aac", "reason": "This audio format isn't supported."}
+    ]
+
+
+def test_nothing_of_a_damaged_zip_is_imported(
+    michael: TestClient, make_audio: AudioFactory, tmp_path: Path, settings: Settings
+) -> None:
+    songs = {f"{n}.mp3": song(make_audio, "mp3", f"S{n}", n) for n in (1, 2)}
+    data = bytearray(make_zip(tmp_path / "a.zip", songs).read_bytes())
+    data[data.index(songs["2.mp3"]) + 1000] ^= 0xFF  # fails its checksum
+
+    job = upload_job(michael, ("album.zip", bytes(data)))
+
+    assert job["result"] == {
+        "added": 0,
+        "skipped": [{"name": "album.zip", "reason": "Couldn't open this zip file."}],
+        "ignored": [],
+    }
+    assert files_under(settings.inbox_dir) == []

@@ -6,9 +6,11 @@ ever deduplicated (ADR-0001); the Inbox only warns.
 """
 
 import dataclasses
+import logging
 import shutil
 import uuid
 from collections import defaultdict
+from collections.abc import Callable
 from pathlib import Path
 from typing import Annotated, Any
 
@@ -36,6 +38,7 @@ from songelier.storage import (
     OTHER_AUDIO,
     READABLE_AUDIO,
     Storage,
+    TrackMetadata,
     UnpackError,
     embed_artwork,
     pick_cover,
@@ -56,6 +59,8 @@ from songelier.tags import (
     start_set_artwork,
 )
 from songelier.uploads import MAX_COVER_UPLOAD, UploadRoute, require_room
+
+log = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/inbox", dependencies=[Depends(current_member)])
 # Routes that take files. Importing may send much more than the others
@@ -127,12 +132,59 @@ def _free_name(path: Path) -> Path:
     return candidate
 
 
+def _metadata(path: Path) -> TrackMetadata | None:
+    """What an uploaded file says about itself; None when it can't be read,
+    whatever is wrong with it."""
+    try:
+        return read_metadata(path)
+    except Exception:
+        log.exception("Reading an uploaded file failed")
+        return None
+
+
+def _import_song(
+    db: Session,
+    storage: Storage,
+    member_id: int,
+    path: Path,
+    metadata: TrackMetadata,
+    cover_for: Callable[[Path], tuple[bytes, str] | None],
+) -> bool:
+    """Put one song in the Inbox, not yet committed. False when something is
+    wrong with it: the rest of the Import must go on without it."""
+    inbox_path = None
+    try:
+        if not metadata.has_artwork and (cover := cover_for(path)) is not None:
+            embed_artwork(path, *cover)
+            metadata = dataclasses.replace(metadata, has_artwork=True)
+        inbox_path = storage.move_to_inbox(member_id, path)
+        db.add(
+            Track(
+                **dataclasses.asdict(metadata),
+                album_key=metadata.album_key,
+                path=inbox_path,
+                source_name=path.name,
+                in_inbox=True,
+                imported_by_id=member_id,
+            )
+        )
+        db.flush()
+    except Exception:
+        log.exception("Importing a song failed")
+        db.rollback()
+        if inbox_path is not None:
+            storage.discard_from_inbox(inbox_path)
+        return False
+    return True
+
+
 @handles("import")
 def run_import(context: JobContext) -> None:
     """Unpack the zips, then Import each audio file into the Inbox, saving
     progress after each one. After a restart it carries on with the files
     still staged. Cover images found next to songs are embedded into those
-    that have no artwork; other files are ignored."""
+    that have no artwork; other files are ignored. A file that can't be
+    Imported is reported, and the rest go on."""
     job, db, storage = context.job, context.db, context.storage
     member_id = job.member_id
     assert member_id is not None
@@ -166,46 +218,33 @@ def run_import(context: JobContext) -> None:
             continue
         if suffix in READABLE_AUDIO or suffix in OTHER_AUDIO:
             audio.append(path)
-        elif read_metadata(path) is not None:
+        elif _metadata(path) is not None:
             audio.append(path)  # audio with an unusual name
         else:
             result["ignored"].append(shown(path))
             path.unlink()
 
     covers: dict[Path, tuple[bytes, str] | None] = {}
+
+    def cover_for(path: Path) -> tuple[bytes, str] | None:
+        if path.parent not in covers:
+            images = [i for i in path.parent.iterdir() if i.suffix.lower() in IMAGES]
+            covers[path.parent] = pick_cover(images)
+        return covers[path.parent]
+
     for n, path in enumerate(audio, start=1):
-        metadata = read_metadata(path)
-        if metadata is None:
-            damaged = path.suffix.lower() in READABLE_AUDIO
-            reason = (
-                "Couldn't read this audio file. It may be damaged."
-                if damaged
-                else "This audio format isn't supported."
-            )
-            result["skipped"].append({"name": shown(path), "reason": reason})
-            path.unlink()
-        else:
-            if not metadata.has_artwork:
-                if path.parent not in covers:
-                    images = [
-                        i for i in path.parent.iterdir() if i.suffix.lower() in IMAGES
-                    ]
-                    covers[path.parent] = pick_cover(images)
-                cover = covers[path.parent]
-                if cover is not None:
-                    embed_artwork(path, *cover)
-                    metadata = dataclasses.replace(metadata, has_artwork=True)
-            db.add(
-                Track(
-                    **dataclasses.asdict(metadata),
-                    album_key=metadata.album_key,
-                    path=storage.move_to_inbox(member_id, path),
-                    source_name=path.name,
-                    in_inbox=True,
-                    imported_by_id=member_id,
-                )
-            )
+        metadata = _metadata(path)
+        if metadata and _import_song(db, storage, member_id, path, metadata, cover_for):
             result["added"] += 1
+        else:
+            if metadata:
+                reason = "Something went wrong with this file."
+            elif path.suffix.lower() in READABLE_AUDIO:
+                reason = "Couldn't read this audio file. It may be damaged."
+            else:
+                reason = "This audio format isn't supported."
+            result["skipped"].append({"name": shown(path), "reason": reason})
+            path.unlink(missing_ok=True)
         context.progress(n, len(audio), result)
 
     result["skipped"].sort(key=lambda s: s["name"])
