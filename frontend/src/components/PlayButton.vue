@@ -9,7 +9,7 @@ defineProps<{ label: string }>()
 
 <template>
   <button
-    class="grid size-10 place-items-center rounded-full bg-member text-on-member hover:opacity-90"
+    class="grid size-10 place-items-center phone:size-11 rounded-full bg-member text-on-member hover:opacity-90"
     :aria-label="label"
     :title="label"
   >

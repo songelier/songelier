@@ -1,22 +1,13 @@
 <script setup lang="ts">
 // Who is logged in, kept quiet at the bottom of the sidebar, with a "⋯" for
 // their settings, the Members page (Admins only) and logging out.
-import { useRouter } from 'vue-router'
+import MenuButton from './MenuButton.vue'
+import { useMemberMenu } from '@/memberMenu'
 
-import MenuButton, { type MenuItem } from './MenuButton.vue'
-
-const props = defineProps<{ name: string; admin?: boolean }>()
+defineProps<{ name: string; admin?: boolean }>()
 const emit = defineEmits<{ logOut: [] }>()
 
-const router = useRouter()
-
-function items(): MenuItem[] {
-  return [
-    { label: 'Settings', action: () => router.push({ name: 'settings' }) },
-    ...(props.admin ? [{ label: 'Members', action: () => router.push({ name: 'members' }) }] : []),
-    { label: 'Log out', action: () => emit('logOut') },
-  ]
-}
+const items = useMemberMenu()
 </script>
 
 <template>
@@ -28,6 +19,12 @@ function items(): MenuItem[] {
       {{ name.charAt(0).toUpperCase() }}
     </span>
     <span class="min-w-0 flex-1 truncate">{{ name }}</span>
-    <MenuButton :label="`Menu for ${name}`" :items="items()" small up end />
+    <MenuButton
+      :label="`Menu for ${name}`"
+      :items="items(admin, () => emit('logOut'))"
+      small
+      up
+      end
+    />
   </div>
 </template>

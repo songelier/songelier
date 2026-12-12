@@ -3,14 +3,13 @@
 // sits quietly at the bottom. Songs dragged onto a Playlist are added to it,
 // and onto "New playlist" make a new one of them.
 import { ListMusic, Plus, Upload } from '@lucide/vue'
-import { computed, nextTick, ref, watch } from 'vue'
-import { RouterLink, useRoute, useRouter } from 'vue-router'
+import { nextTick, ref } from 'vue'
+import { RouterLink, useRouter } from 'vue-router'
 
 import MemberRow from './MemberRow.vue'
 import MenuButton, { type MenuItem } from './MenuButton.vue'
 import { carriesSongs, droppedSongs } from '@/dragSongs'
-import { type BrowseView, browseRoute, type Scope, searchOf } from '@/stores/browse'
-import { usePreferencesStore } from '@/stores/preferences'
+import { useScopeLinks } from '@/scopeLinks'
 
 defineProps<{
   playlists: { id: number; name: string }[]
@@ -44,35 +43,7 @@ function onDrop(event: DragEvent, target: number | 'new') {
   if (songs?.trackIds.length) emit('dropSongs', target === 'new' ? null : target, songs.trackIds)
 }
 
-// Switching between them keeps the view and the search: Albums stay Albums,
-// and a search of my Library becomes a search of the Collection. Both are
-// remembered while another page is open, such as a Playlist or Settings.
-// The view is also saved with the Member's preferences; the
-// search only lasts the visit.
-const route = useRoute()
-const preferences = usePreferencesStore()
-const last = ref<{ view: BrowseView; search: string }>({ view: preferences.view, search: '' })
-watch(
-  () => route.fullPath,
-  () => {
-    if (!route.meta.view) return
-    last.value = { view: route.meta.view, search: searchOf(route.query) }
-    preferences.setView(route.meta.view)
-  },
-  { immediate: true },
-)
-const scopes = computed(() =>
-  (
-    [
-      { scope: 'library', name: 'My Library', hint: 'Music you picked' },
-      { scope: 'collection', name: 'Collection', hint: "Everyone's music" },
-    ] as { scope: Scope; name: string; hint: string }[]
-  ).map((s) => ({
-    ...s,
-    to: browseRoute(s.scope, last.value.view, last.value.search),
-    active: route.meta.scope === s.scope,
-  })),
-)
+const scopes = useScopeLinks()
 
 // The same as the Playlist page's "⋯". Renaming happens right here, in
 // place; deleting goes to the Playlist, which asks first.

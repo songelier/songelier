@@ -4,11 +4,14 @@
 // every button that doesn't play), such as "Actions" in a bar; `up` opens
 // the menu above it, for bars at the bottom of the page, and `end` lines it
 // up with the button's right edge. `small` is a 30px "⋯", for tight rows
-// such as the Member row.
+// such as the Member row. On a phone the menu comes up from the bottom of the
+// screen instead, and the button is large enough for a thumb.
 import { Ellipsis } from '@lucide/vue'
 import { ref } from 'vue'
 
 import ActionMenu from './ActionMenu.vue'
+import ActionSheet from './ActionSheet.vue'
+import { isPhone } from '@/phone'
 
 export interface MenuItem {
   label: string
@@ -50,10 +53,10 @@ function close(refocus: boolean) {
       ref="button"
       :class="
         text
-          ? 'inline-flex h-8 items-center justify-center gap-2 rounded-[10px] px-3 text-sm font-bold whitespace-nowrap text-member hover:bg-member-soft'
+          ? 'inline-flex h-8 phone:h-11 items-center justify-center gap-2 rounded-[10px] px-3 text-sm font-bold whitespace-nowrap text-member hover:bg-member-soft'
           : small
-            ? 'grid size-[30px] place-items-center rounded-full hover:bg-member-soft hover:text-member'
-            : 'grid size-10 place-items-center rounded-full border border-line bg-panel hover:bg-mist'
+            ? 'grid size-[30px] phone:size-11 place-items-center rounded-full hover:bg-member-soft hover:text-member'
+            : 'grid size-10 phone:size-11 place-items-center rounded-full border border-line bg-panel hover:bg-mist'
       "
       :aria-label="text ? undefined : label"
       :title="label"
@@ -66,8 +69,9 @@ function close(refocus: boolean) {
       <template v-if="text"><slot name="icon" />{{ text }}</template>
       <Ellipsis v-else :size="small ? 16 : 18" aria-hidden="true" />
     </button>
+    <ActionSheet v-if="open && isPhone" :items="items" :label="label" @close="close" />
     <ActionMenu
-      v-if="open"
+      v-else-if="open"
       :items="items"
       :label="label"
       :focus="open"

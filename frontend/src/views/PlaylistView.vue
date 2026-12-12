@@ -7,7 +7,7 @@
 // Sorting by a column or searching changes the view, not the Playlist; the
 // "#" column goes back to its own order, the only one songs can be dragged
 // into place in.
-import { Ellipsis } from '@lucide/vue'
+import { ArrowUpDown, Ellipsis } from '@lucide/vue'
 import { computed, nextTick, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 
@@ -16,8 +16,9 @@ import BrowseFrame from '@/components/BrowseFrame.vue'
 import MenuButton from '@/components/MenuButton.vue'
 import PlayButton from '@/components/PlayButton.vue'
 import SearchField from '@/components/SearchField.vue'
+import SongList from '@/components/SongList.vue'
 import SongTable from '@/components/SongTable.vue'
-import { useSizeClass } from '@/columns'
+import { sortMenu } from '@/columns'
 import { carriesSongs, droppedSongs, startDrag } from '@/dragSongs'
 import {
   artistKeyOf,
@@ -28,6 +29,7 @@ import {
   type ViewSort,
   type ViewSortKey,
 } from '@/music'
+import { isPhone } from '@/phone'
 import { matchesSearch, sortedView } from '@/playlistView'
 import { useSelection } from '@/selection'
 import { songActions, useAddToPlaylist } from '@/songActions'
@@ -48,7 +50,6 @@ const router = useRouter()
 const playlists = usePlaylistsStore()
 // Every Playlist shares one choice of columns.
 const preferences = usePreferencesStore()
-const size = useSizeClass()
 const player = usePlayerStore()
 
 const playlist = computed(() => (playlists.open?.id === props.id ? playlists.open : null))
@@ -77,8 +78,15 @@ function sortBy(key: ViewSortKey) {
   preferences.setSort('playlists', next.key === 'position' && !next.descending ? undefined : next)
 }
 
+// A phone has no columns to sort by, but a menu.
+const sortItems = computed(() =>
+  sortMenu('playlists', preferences.sortOf('playlists'), 'The Playlist’s own order', (key) =>
+    key ? sortBy(key) : preferences.setSort('playlists', undefined),
+  ),
+)
+
 // Hiding the column the view is sorted by goes back to the Playlist's order.
-const columns = computed(() => preferences.columns('playlists', size.value))
+const columns = computed(() => preferences.columns('playlists'))
 watch(columns, (shown) => {
   const key = viewSort.value.key
   if (key !== 'position' && !shown.includes(key)) preferences.setSort('playlists', undefined)
@@ -167,7 +175,8 @@ watch(
 )
 
 async function deletePlaylist() {
-  if (await playlists.remove(props.id)) router.push({ name: 'library' })
+  if (await playlists.remove(props.id))
+    router.push({ name: isPhone.value ? 'playlists' : 'library' })
 }
 
 watch(
@@ -317,14 +326,14 @@ const selectedSeconds = computed(() => selectedRows.value.reduce((sum, r) => sum
         v-model="draft"
         aria-label="Playlist name"
         maxlength="200"
-        class="min-w-0 rounded-lg border border-member bg-panel px-2 py-1 font-display text-3xl leading-none font-bold tracking-tight"
+        class="min-w-0 flex-1 rounded-lg border border-member bg-panel px-2 py-1 font-display text-3xl leading-none font-bold tracking-tight"
         @keydown.enter.prevent="saveName"
         @keydown.esc.prevent="renaming = false"
         @blur="saveName"
       />
       <h1
         v-else
-        class="truncate font-display text-3xl leading-none font-bold tracking-tight"
+        class="truncate font-display text-3xl leading-none font-bold tracking-tight phone:min-w-0 phone:flex-1 phone:pb-1"
         :title="name"
         @dblclick="playlist && startRename()"
       >
@@ -338,7 +347,7 @@ const selectedSeconds = computed(() => selectedRows.value.reduce((sum, r) => sum
       </p>
       <div
         v-else-if="confirmingDelete"
-        class="flex items-center gap-3 rounded-[10px] border border-danger/30 bg-danger-soft px-3 py-2"
+        class="flex flex-wrap items-center gap-3 rounded-[10px] border border-danger/30 bg-danger-soft px-3 py-2"
         role="alert"
       >
         <p class="mr-auto text-[15px]">
@@ -349,7 +358,10 @@ const selectedSeconds = computed(() => selectedRows.value.reduce((sum, r) => sum
       </div>
     </template>
 
-    <div v-if="playlist" class="flex items-center gap-3 border-b border-line px-4 py-3">
+    <div
+      v-if="playlist"
+      class="flex items-center gap-3 border-b border-line px-4 py-3 phone:flex-wrap"
+    >
       <PlayButton
         :label="`Play ${name}`"
         :disabled="!rows.length"
@@ -357,11 +369,20 @@ const selectedSeconds = computed(() => selectedRows.value.reduce((sum, r) => sum
         @click="play(0)"
       />
       <MenuButton :label="`More for ${name}`" :items="menu" />
+      <MenuButton
+        v-if="isPhone && rows.length"
+        class="ml-auto"
+        text="Sort"
+        label="Sort the songs"
+        :items="sortItems"
+      >
+        <template #icon><ArrowUpDown :size="16" aria-hidden="true" /></template>
+      </MenuButton>
       <SearchField
         v-if="rows.length"
         v-model="search"
         placeholder="Search the Playlist"
-        class="ml-auto w-64"
+        class="ml-auto w-64 phone:w-full"
         @keydown.esc="search = ''"
       />
     </div>
@@ -373,8 +394,16 @@ const selectedSeconds = computed(() => selectedRows.value.reduce((sum, r) => sum
       @drop="onDrop"
       @dragend="onDragEnd"
     >
+      <SongList
+        v-if="shownRows.length && isPhone"
+        :songs="shownRows"
+        :playing-id="player.current?.id"
+        :menu="actions"
+        @select="select"
+        @play="playRow"
+      />
       <SongTable
-        v-if="shownRows.length"
+        v-else-if="shownRows.length"
         :songs="shownRows"
         :selected-ids="selected"
         :playing-id="player.current?.id"
@@ -387,7 +416,7 @@ const selectedSeconds = computed(() => selectedRows.value.reduce((sum, r) => sum
         draggable
         @select="select"
         @sort="sortBy"
-        @columns="(columns) => preferences.setColumns('playlists', size, columns)"
+        @columns="(columns) => preferences.setColumns('playlists', columns)"
         @play="playRow"
         @rate="(id, stars) => setOwnData(id, { rating: stars })"
         @mark="(id, mark) => setOwnData(id, { mark })"
@@ -402,14 +431,19 @@ const selectedSeconds = computed(() => selectedRows.value.reduce((sum, r) => sum
       >
         <p class="font-display text-xl font-[650]">No songs yet</p>
         <p class="mt-1 text-sm text-muted">
-          Drag songs here from My Library or the Collection, or select songs there and choose Add to
-          Playlist.
+          <template v-if="isPhone">
+            Find a song in My Library or the Collection, and choose Add to Playlist from its “⋯”.
+          </template>
+          <template v-else>
+            Drag songs here from My Library or the Collection, or select songs there and choose Add
+            to Playlist.
+          </template>
         </p>
       </div>
     </div>
 
     <template #footer>
-      <template v-if="selected.size">
+      <template v-if="selected.size && !isPhone">
         <span class="mr-auto text-sm text-muted">
           {{ selected.size }} selected, {{ listLength(selectedSeconds) }}
         </span>

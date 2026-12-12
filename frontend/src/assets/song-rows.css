@@ -138,3 +138,10 @@
     opacity: 1;
   }
 }
+
+/* The Inbox on a phone, where a tap selects (other lists are a SongList). */
+@media (width < 48rem), (height < 30rem) and (pointer: coarse) {
+  .song-rows td {
+    height: 44px;
+  }
+}

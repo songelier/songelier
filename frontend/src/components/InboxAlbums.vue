@@ -10,6 +10,7 @@ import { computed, ref } from 'vue'
 import BaseButton from './BaseButton.vue'
 import MenuButton from './MenuButton.vue'
 import { coverUrl, formatDuration, listLength, songCount } from '@/music'
+import { isPhone } from '@/phone'
 import type { SelectGesture } from '@/selection'
 import type { InboxAlbum } from '@/stores/inbox'
 
@@ -69,7 +70,9 @@ const blocks = computed(() =>
 )
 
 function select(id: number, event: MouseEvent) {
-  emit('select', String(id), { toggle: event.metaKey || event.ctrlKey, range: event.shiftKey })
+  // Without those keys, a phone's taps add and remove one at a time.
+  const toggle = event.metaKey || event.ctrlKey || isPhone.value
+  emit('select', String(id), { toggle, range: event.shiftKey })
 }
 </script>
 
@@ -78,20 +81,23 @@ function select(id: number, event: MouseEvent) {
     <article
       v-for="block in blocks"
       :key="block.key"
-      class="grid grid-cols-[minmax(120px,200px)_1fr] gap-6 border-b border-line px-5 py-6 last:border-b-0"
+      class="grid grid-cols-[minmax(120px,200px)_1fr] gap-6 border-b border-line px-5 py-6 last:border-b-0 phone:grid-cols-1 phone:gap-4 phone:px-4 phone:py-5"
       :aria-label="`${block.title} by ${block.album.artist || 'Unknown Artist'}`"
     >
-      <div class="sticky top-4 self-start">
+      <div class="sticky top-4 self-start phone:static">
+        <h2 v-if="isPhone" class="mb-3 font-display text-xl leading-tight font-bold">
+          {{ block.title }}
+        </h2>
         <img
           v-if="block.cover"
           :src="coverUrl(block.cover.id)"
           alt=""
           loading="lazy"
-          class="aspect-square w-full rounded-md bg-mist object-cover shadow-sm"
+          class="aspect-square w-full rounded-md bg-mist object-cover shadow-sm phone:w-40"
         />
         <div
           v-else
-          class="grid aspect-square w-full place-items-center rounded-md bg-member-soft font-display text-5xl font-bold text-member"
+          class="grid aspect-square w-full place-items-center rounded-md bg-member-soft phone:w-40 font-display text-5xl font-bold text-member"
           aria-hidden="true"
         >
           {{ block.title.charAt(0) }}
@@ -155,7 +161,7 @@ function select(id: number, event: MouseEvent) {
       </div>
 
       <div class="min-w-0">
-        <header class="mb-2">
+        <header v-if="!isPhone" class="mb-2">
           <h2 class="font-display text-xl leading-tight font-bold tracking-tight">
             {{ block.title }}
           </h2>

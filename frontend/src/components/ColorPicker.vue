@@ -18,7 +18,7 @@ const model = defineModel<MemberColor>({ required: true })
       :aria-checked="model === color"
       :aria-label="color"
       :title="color"
-      class="grid h-8 w-8 place-items-center rounded-full text-white ring-offset-2 ring-offset-panel"
+      class="grid size-8 place-items-center rounded-full text-white phone:size-11 ring-offset-2 ring-offset-panel"
       :class="{ 'ring-2 ring-ink': model === color }"
       :style="{ background: `var(--${color})` }"
       @click="model = color"

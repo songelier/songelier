@@ -18,7 +18,7 @@ onMounted(() => dialog.value?.showModal())
     aria-labelledby="app-dialog-heading"
     @cancel.self.prevent="emit('close')"
   >
-    <div class="flex flex-col gap-4 p-6">
+    <div class="flex flex-col gap-4 p-6 phone:p-5">
       <h2 id="app-dialog-heading" class="font-display text-xl font-bold">{{ title }}</h2>
       <slot />
     </div>

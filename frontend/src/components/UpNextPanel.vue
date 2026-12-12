@@ -9,6 +9,11 @@ import { usePlayerStore, type QueueEntry } from '@/stores/player'
 
 const SHOWN = 100
 
+defineProps<{
+  /** Part of the full player on a phone, not a panel of its own: a tap plays. Moving a
+   * song takes a mouse or a keyboard. */
+  whole?: boolean
+}>()
 defineEmits<{ close: [] }>()
 const player = usePlayerStore()
 const list = ref<HTMLElement>()
@@ -55,7 +60,10 @@ function drop(index: number) {
 <template>
   <section
     id="up-next"
-    class="flex max-h-[min(70vh,640px)] w-[380px] flex-col rounded-xl border border-line bg-panel shadow-[0_12px_32px_rgb(0_0_0/0.18)]"
+    class="flex flex-col rounded-xl border border-line bg-panel"
+    :class="{
+      'max-h-[min(70vh,640px)] w-[380px] shadow-[0_12px_32px_rgb(0_0_0/0.18)]': !whole,
+    }"
     aria-labelledby="up-next-title"
     @keydown.esc="$emit('close')"
   >
@@ -67,6 +75,7 @@ function drop(index: number) {
         >
       </h2>
       <button
+        v-if="!whole"
         class="grid h-8 w-8 place-items-center rounded-full text-muted hover:bg-member-soft"
         aria-label="Close Up Next"
         @click="$emit('close')"
@@ -96,16 +105,18 @@ function drop(index: number) {
         </li>
         <li
           :data-key="entry.key"
-          class="group flex items-center gap-2 py-1 pr-2 pl-1.5 hover:bg-stripe"
-          :class="{ 'opacity-50': dragging === index }"
-          draggable="true"
+          class="group flex items-center gap-2 py-1 pr-2 hover:bg-stripe"
+          :class="{ 'opacity-50': dragging === index, 'pl-1.5': !whole, 'min-h-13 pl-4': whole }"
+          :draggable="!whole"
           @dragstart="dragging = index"
           @dragend="dragging = null"
           @dragover.prevent
           @drop.prevent="drop(index)"
-          @dblclick="player.playFromUpNext(index)"
+          @click="whole && player.playFromUpNext(index)"
+          @dblclick="!whole && player.playFromUpNext(index)"
         >
           <button
+            v-if="!whole"
             class="grip grid h-7 w-6 cursor-grab place-items-center rounded text-muted"
             :aria-label="`Move “${title(entry)}”. Use the arrow keys.`"
             @keydown="onKey($event, index)"
@@ -119,9 +130,14 @@ function drop(index: number) {
             </div>
           </div>
           <button
-            class="grid h-7 w-7 place-items-center rounded-full text-muted opacity-0 group-hover:opacity-100 hover:bg-member-soft focus-visible:opacity-100"
+            class="grid place-items-center rounded-full text-muted hover:bg-member-soft"
+            :class="
+              whole
+                ? 'size-11'
+                : 'size-7 opacity-0 group-hover:opacity-100 focus-visible:opacity-100'
+            "
             :aria-label="`Remove “${title(entry)}” from Up Next`"
-            @click="player.removeUpNext(index)"
+            @click.stop="player.removeUpNext(index)"
           >
             <X :size="14" aria-hidden="true" />
           </button>
@@ -136,7 +152,7 @@ function drop(index: number) {
       class="flex justify-end rounded-b-xl border-t border-line bg-stripe px-3 py-2"
     >
       <button
-        class="rounded px-2 py-1 text-sm font-bold text-member hover:bg-member-soft"
+        class="rounded px-2 py-1 text-sm font-bold text-member hover:bg-member-soft phone:min-h-11 phone:px-4"
         aria-label="Clear Up Next"
         @click="player.clearUpNext"
       >

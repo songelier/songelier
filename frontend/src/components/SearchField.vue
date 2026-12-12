@@ -18,7 +18,7 @@ defineExpose({ focus })
 
 <template>
   <label
-    class="flex h-[38px] items-center gap-2 rounded-[10px] border border-line bg-panel px-3 text-muted focus-within:border-member focus-within:shadow-[0_0_0_3px_color-mix(in_oklab,var(--member)_25%,transparent)]"
+    class="flex h-[38px] phone:h-11 items-center gap-2 rounded-[10px] border border-line bg-panel px-3 text-muted focus-within:border-member focus-within:shadow-[0_0_0_3px_color-mix(in_oklab,var(--member)_25%,transparent)]"
   >
     <Search :size="16" aria-hidden="true" />
     <input
@@ -32,7 +32,7 @@ defineExpose({ focus })
     />
     <kbd
       v-if="shortcut && !model"
-      class="rounded border border-line px-1.5 font-sans text-xs leading-5 peer-focus:hidden"
+      class="rounded border border-line px-1.5 font-sans text-xs leading-5 peer-focus:hidden phone:hidden"
       aria-hidden="true"
       >{{ shortcut }}</kbd
     >

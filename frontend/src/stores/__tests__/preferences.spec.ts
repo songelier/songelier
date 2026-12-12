@@ -25,7 +25,7 @@ describe('preferences store', () => {
     logIn()
     const preferences = usePreferencesStore()
 
-    expect(preferences.columns('library', 'wide')).toEqual([
+    expect(preferences.columns('library')).toEqual([
       'title',
       'seconds',
       'artist',
@@ -37,21 +37,21 @@ describe('preferences store', () => {
     expect(preferences.sortOf('library')).toBeUndefined()
   })
 
-  it('shows a choice at once and saves it, by list and size class', async () => {
+  it('shows a choice at once and saves it, by list', async () => {
     const server = stubServer(() => Response.json({}))
     logIn({ columns: { 'collection.wide': ['title', 'album'] } })
     const preferences = usePreferencesStore()
 
-    preferences.setColumns('library', 'narrow', ['title', 'track_number'])
+    preferences.setColumns('library', ['title', 'track_number'])
 
-    expect(preferences.columns('library', 'narrow')).toEqual(['title', 'track_number'])
-    expect(preferences.columns('library', 'wide')).toHaveLength(6)
+    expect(preferences.columns('library')).toEqual(['title', 'track_number'])
+    expect(preferences.columns('playlists')).toHaveLength(6)
     const [url, init] = server.mock.calls[0]!
     expect(url).toBe('/api/me/preferences')
     expect(JSON.parse(init!.body as string)).toEqual({
       columns: {
         'collection.wide': ['title', 'album'],
-        'library.narrow': ['title', 'track_number'],
+        'library.wide': ['title', 'track_number'],
       },
     })
   })
@@ -61,9 +61,9 @@ describe('preferences store', () => {
     logIn({ columns: { 'playlists.wide': ['artist'] } })
     const preferences = usePreferencesStore()
 
-    expect(preferences.columns('playlists', 'wide')).toEqual(['title', 'artist'])
-    preferences.setColumns('playlists', 'wide', null)
-    expect(preferences.columns('playlists', 'wide')).toHaveLength(6)
+    expect(preferences.columns('playlists')).toEqual(['title', 'artist'])
+    preferences.setColumns('playlists', null)
+    expect(preferences.columns('playlists')).toHaveLength(6)
   })
 
   it('remembers the sort order of each list and the view', () => {
@@ -92,7 +92,7 @@ describe('preferences store', () => {
 
     expect(server.mock.lastCall![0]).toBe('/api/me/preferences/reset-views')
     expect(preferences.view).toBe('songs')
-    expect(preferences.columns('library', 'wide')).toContain('artist')
+    expect(preferences.columns('library')).toContain('artist')
     expect(useSessionStore().member!.preferences).toEqual({ other: 1 })
   })
 })

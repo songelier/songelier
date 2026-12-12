@@ -15,6 +15,7 @@ import MenuButton, { type MenuItem } from '@/components/MenuButton.vue'
 import TextField from '@/components/TextField.vue'
 import { hasPassed, lastUsed, linkTime } from '@/member'
 import { songCount } from '@/music'
+import { isPhone } from '@/phone'
 import { useFeaturesStore } from '@/stores/features'
 import { type MemberRow, type NewLink, useMembersStore } from '@/stores/members'
 import { usePreferencesStore } from '@/stores/preferences'
@@ -269,7 +270,7 @@ function capitalised(text: string): string {
       <li
         v-for="m in members.members"
         :key="m.id"
-        class="flex items-center gap-3 border-line px-5 py-3.5 not-last:border-b"
+        class="flex items-center gap-3 border-line px-5 py-3.5 not-last:border-b phone:px-4"
       >
         <span
           class="size-3 shrink-0 rounded-full"
@@ -287,9 +288,14 @@ function capitalised(text: string): string {
             <span v-if="isMe(m)" class="text-sm text-muted">You</span>
           </p>
           <p class="text-sm break-words text-muted">{{ about(m) }}</p>
+          <p v-if="isPhone" class="text-sm text-muted">Last used: {{ lastUsed(m.last_seen_at) }}</p>
           <p v-if="linkStatus(m)" class="text-sm text-muted">{{ linkStatus(m) }}</p>
         </div>
-        <p class="w-28 shrink-0 text-right text-sm text-muted" :title="m.last_seen_at ?? undefined">
+        <p
+          v-if="!isPhone"
+          class="w-28 shrink-0 text-right text-sm text-muted"
+          :title="m.last_seen_at ?? undefined"
+        >
           {{ lastUsed(m.last_seen_at) }}
         </p>
         <MenuButton :label="`More for ${m.username}`" :items="menu(m)" end />

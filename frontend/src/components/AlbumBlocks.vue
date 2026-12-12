@@ -4,13 +4,16 @@
 // of actions on the whole Album, the Album's songs
 // on the right in track order. Presentational, like SongTable: the parent
 // owns the songs (already in Album order), the selection and the actions.
+// On a phone, several Albums are a grid of covers, each leading to its page.
 import { Check, Ellipsis, Play, Plus, Volume2 } from '@lucide/vue'
 import { computed } from 'vue'
 import { RouterLink } from 'vue-router'
 
 import ActionMenu from './ActionMenu.vue'
+import AlbumTile from './AlbumTile.vue'
 import MarkButton from './MarkButton.vue'
 import MenuButton, { type MenuItem } from './MenuButton.vue'
+import PhoneAlbum from './PhoneAlbum.vue'
 import PlayButton from './PlayButton.vue'
 import StarRating from './StarRating.vue'
 import {
@@ -23,6 +26,7 @@ import {
   songCount,
   type SongRow,
 } from '@/music'
+import { isPhone } from '@/phone'
 import { useRowMenu } from '@/rowMenu'
 import { grouped } from '@/songActions'
 import type { SelectGesture } from '@/selection'
@@ -158,7 +162,41 @@ function select(id: string, event: MouseEvent) {
 </script>
 
 <template>
-  <div>
+  <div v-if="isPhone && filter?.album">
+    <PhoneAlbum
+      v-for="album in albums"
+      :key="album.key"
+      :album="album"
+      :artist-page="{ name: `${scope}-artist`, params: { artist: artistKeyOf(album.key) } }"
+      :collection="collection"
+      :playing-id="playingId"
+      :song-menu="songMenu ?? []"
+      @play-album="emit('playAlbum', album.key)"
+      @add-album="emit('addAlbum', album.key)"
+      @play="(id) => emit('play', id)"
+      @select="(id, gesture) => emit('select', id, gesture)"
+      @add-to-library="(id) => emit('addToLibrary', id)"
+    />
+  </div>
+  <ul
+    v-else-if="isPhone"
+    class="grid grid-cols-[repeat(auto-fill,minmax(140px,1fr))] gap-4 p-4"
+    aria-label="Albums"
+  >
+    <li v-for="album in albums" :key="album.key" class="min-w-0">
+      <RouterLink
+        :to="{ name: `${scope}-album`, params: { album: album.key } }"
+        class="block active:opacity-70"
+      >
+        <AlbumTile
+          :title="album.title"
+          :artist="album.artist"
+          :artwork-url="album.cover && artworkUrl(album.cover)"
+        />
+      </RouterLink>
+    </li>
+  </ul>
+  <div v-else>
     <article
       v-for="album in albums"
       :key="album.key"

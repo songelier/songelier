@@ -11,6 +11,7 @@ import ForgotPasswordView from '@/views/ForgotPasswordView.vue'
 import ImportView from '@/views/ImportView.vue'
 import LoginView from '@/views/LoginView.vue'
 import MembersView from '@/views/MembersView.vue'
+import PlaylistsView from '@/views/PlaylistsView.vue'
 import PlaylistView from '@/views/PlaylistView.vue'
 import SetPasswordView from '@/views/SetPasswordView.vue'
 import SettingsView from '@/views/SettingsView.vue'
@@ -74,6 +75,7 @@ function browsing(scope: Scope, prefix: string): RouteRecordRaw[] {
 const routes: RouteRecordRaw[] = [
   ...browsing('library', ''),
   ...browsing('collection', '/collection'),
+  { path: '/playlists', name: 'playlists', component: PlaylistsView },
   {
     path: '/playlists/:id(\\d+)',
     name: 'playlist',

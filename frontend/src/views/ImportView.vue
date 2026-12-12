@@ -5,6 +5,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import BaseButton from '@/components/BaseButton.vue'
 import InboxAlbums from '@/components/InboxAlbums.vue'
 import TagEditor from '@/components/TagEditor.vue'
+import { isPhone } from '@/phone'
 import { useSelection } from '@/selection'
 import { useInboxStore, type InboxTrack, type TagChanges } from '@/stores/inbox'
 import { describeJob, isActive, type Job } from '@/stores/jobs'
@@ -114,7 +115,7 @@ function files(n: number) {
     </header>
 
     <div
-      class="flex flex-col items-center gap-3 rounded-2xl border-2 border-dashed p-8 text-center"
+      class="flex flex-col items-center gap-3 rounded-2xl border-2 border-dashed p-8 text-center phone:p-5"
       :class="dragging ? 'border-member bg-member-soft' : 'border-line bg-panel'"
       @dragenter.prevent="dragging = true"
       @dragover.prevent="dragging = true"
@@ -146,7 +147,7 @@ function files(n: number) {
         </p>
       </div>
       <template v-else>
-        <p class="font-bold">Drop songs or a zip here</p>
+        <p class="font-bold">{{ isPhone ? 'Songs or a zip' : 'Drop songs or a zip here' }}</p>
         <BaseButton @click="picker?.click()">Choose files</BaseButton>
         <p class="max-w-[56ch] text-sm text-muted">
           MP3, AAC, Apple Lossless, FLAC, Ogg and Opus, or a zip of them, such as a Bandcamp
@@ -192,7 +193,7 @@ function files(n: number) {
 
     <section aria-labelledby="inbox-heading" class="flex flex-col gap-4">
       <div class="flex flex-wrap items-center gap-4">
-        <div class="flex-1">
+        <div class="flex-1 phone:basis-full">
           <h2 id="inbox-heading" class="font-display text-[22px] font-[650]">Your Inbox</h2>
           <p class="text-sm text-muted">
             {{ inbox.count ? `${songs(inbox.count)} waiting` : 'Nothing waiting.' }}
@@ -232,11 +233,11 @@ function files(n: number) {
 
       <div
         v-if="selected.size"
-        class="sticky bottom-0 z-10 flex h-12 items-center gap-2 rounded-xl border border-line bg-panel px-4 shadow-lg"
+        class="sticky bottom-0 z-10 flex min-h-12 items-center gap-2 rounded-xl border border-line bg-panel px-4 shadow-lg phone:bottom-2 phone:flex-wrap phone:py-2"
         role="toolbar"
         aria-label="Selected songs"
       >
-        <span class="mr-auto text-sm font-bold">{{ selected.size }} selected</span>
+        <span class="mr-auto text-sm font-bold phone:w-full">{{ selected.size }} selected</span>
         <BaseButton small @click="edit(selectedIds())">Edit…</BaseButton>
         <BaseButton
           small

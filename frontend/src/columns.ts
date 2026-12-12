@@ -1,8 +1,8 @@
 // The columns a song list can show. Each Member chooses theirs
-// per list and per size class (stores/preferences.ts); Name is always shown.
-import { onBeforeUnmount, ref } from 'vue'
-
-import type { SortKey } from '@/music'
+// per list (stores/preferences.ts); Name is always shown. Phones show songs as
+// a list without columns, and sort them from a menu.
+import type { MenuItem } from '@/components/MenuButton.vue'
+import type { SortKey, ViewSort, ViewSortKey } from '@/music'
 
 export type ColumnKey = SortKey
 
@@ -25,13 +25,29 @@ export const COLUMN_ORDER = Object.keys(COLUMNS) as ColumnKey[]
 /** Which song lists keep their own columns: one setting for all Playlists. */
 export type ColumnList = 'library' | 'collection' | 'playlists'
 
-/** Narrow windows (phones) fit fewer columns than wide ones. */
-export type SizeClass = 'wide' | 'narrow'
-
-export function defaultColumns(list: ColumnList, size: SizeClass): ColumnKey[] {
-  if (size === 'narrow') return ['title', 'artist', 'seconds']
+export function defaultColumns(list: ColumnList): ColumnKey[] {
   const common: ColumnKey[] = ['title', 'seconds', 'artist', 'album', 'rating', 'plays']
   return list === 'collection' ? [...common, 'imported_by', 'imported_at'] : common
+}
+
+/** The orders to choose from on a phone. Choosing the one it has reverses it;
+ * null goes back to the list's `usual` order. */
+export function sortMenu(
+  list: ColumnList,
+  sort: ViewSort | undefined,
+  usual: string,
+  choose: (key: ViewSortKey | null) => void,
+): MenuItem[] {
+  const keys: SortKey[] = ['title', 'artist', 'album', 'seconds', 'rating', 'plays']
+  if (list === 'collection') keys.push('imported_at')
+  return [
+    { label: usual, checked: !sort, action: () => choose(null) },
+    ...keys.map((key) => ({
+      label: COLUMNS[key].label + (sort?.key === key ? (sort.descending ? ' ▾' : ' ▴') : ''),
+      checked: sort?.key === key,
+      action: () => choose(key),
+    })),
+  ]
 }
 
 /** Show or hide a column. A shown column goes before the first shown one
@@ -54,16 +70,4 @@ export function moveColumn(
   const rest = shown.filter((k) => k !== key)
   const at = before === null ? rest.length : rest.indexOf(before)
   return [...rest.slice(0, at), key, ...rest.slice(at)]
-}
-
-const NARROW = '(max-width: 699px)'
-
-/** The window's size class, kept up to date as it's resized. */
-export function useSizeClass() {
-  const query = typeof window.matchMedia === 'function' ? window.matchMedia(NARROW) : null
-  const size = ref<SizeClass>(query?.matches ? 'narrow' : 'wide')
-  const change = (event: MediaQueryListEvent) => (size.value = event.matches ? 'narrow' : 'wide')
-  query?.addEventListener('change', change)
-  onBeforeUnmount(() => query?.removeEventListener('change', change))
-  return size
 }

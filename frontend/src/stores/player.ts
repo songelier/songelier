@@ -120,6 +120,23 @@ export const usePlayerStore = defineStore('player', () => {
     }
   }
 
+  /** Fetch the current song again: it may have been rated in a list since. */
+  async function refreshCurrent(): Promise<void> {
+    if (!entry.value) return
+    try {
+      const { tracks } = await api<{ tracks: TrackRow[] }>(`/tracks?ids=${entry.value.id}`)
+      remember(tracks.map(toSongRow))
+    } catch {
+      // What we have will do.
+    }
+  }
+
+  /** Show a new rating or mark of a song in the queue. */
+  function showOwnData(id: string, data: Partial<Pick<SongRow, 'rating' | 'mark'>>): void {
+    const song = songs.value.get(id)
+    if (song) remember([{ ...song, ...data }])
+  }
+
   function loadAround(): void {
     const ids = queue.value.slice(position.value, position.value + 1 + LOOK_AHEAD)
     void loadSongs(ids.map((e) => e.id))
@@ -476,5 +493,7 @@ export const usePlayerStore = defineStore('player', () => {
     stop,
     forget,
     loadSongs,
+    refreshCurrent,
+    showOwnData,
   }
 })

@@ -3,6 +3,14 @@
 @import '@fontsource-variable/atkinson-hyperlegible-next';
 @import './song-rows.css';
 
+/* The layout for phones (docs/design.md): windows narrower than a tablet, and
+   phones held sideways. phone.ts has the same conditions. */
+@custom-variant phone {
+  @media (width < 48rem), (height < 30rem) and (pointer: coarse) {
+    @slot;
+  }
+}
+
 /*
  * Design tokens for the Household Classic style. See docs/design.md.
  *
@@ -126,5 +134,15 @@
   :focus-visible {
     outline: 3px solid color-mix(in oklab, var(--member) 60%, transparent);
     outline-offset: 2px;
+  }
+}
+
+/* An iPhone zooms in on a field with smaller text. Not in a layer, to win over
+   the fields' own sizes. */
+@media (width < 48rem), (height < 30rem) and (pointer: coarse) {
+  input:not([type='checkbox'], [type='range']),
+  select,
+  textarea {
+    font-size: 16px;
   }
 }

@@ -6,6 +6,7 @@ import { useRouter } from 'vue-router'
 
 import type { MenuItem } from '@/components/MenuButton.vue'
 import type { SongRow } from '@/music'
+import { isPhone } from '@/phone'
 import { NEW_PLAYLIST, usePlaylistsStore } from '@/stores/playlists'
 
 export interface SongActions {
@@ -52,7 +53,7 @@ export function songActions(rows: SongRow[], a: SongActions): MenuItem[] {
         items: [
           ...a.playlists.map((p) => ({ label: p.name, action: () => a.addToPlaylist(p.id) })),
           {
-            label: 'New Playlist from Selection',
+            label: isPhone.value ? 'New Playlist with this song' : 'New Playlist from Selection',
             divider: a.playlists.length > 0,
             action: () => a.addToPlaylist(null),
           },

@@ -151,7 +151,7 @@ const LABELS: Record<Field, string> = {
     aria-labelledby="tag-editor-heading"
     @cancel.self.prevent="emit('close')"
   >
-    <form class="flex flex-col gap-5 p-6" novalidate @submit.prevent="save">
+    <form class="flex flex-col gap-5 p-6 phone:p-4" novalidate @submit.prevent="save">
       <header class="flex gap-4">
         <div class="flex shrink-0 flex-col items-center gap-1.5">
           <img

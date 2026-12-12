@@ -1,5 +1,4 @@
-// A Member's saved choices: the columns of each song list per
-// size class, each list's sort order, and the view last chosen. They're kept
+// A Member's saved choices: the columns of each song list, each list's sort order, and the view last chosen. They're kept
 // on the server with the Member, so they follow them between devices; never
 // searches. A change shows at once and is saved in the background: a lost
 // save is only a lost preference.
@@ -7,14 +6,14 @@ import { defineStore } from 'pinia'
 import { computed } from 'vue'
 
 import { api } from '@/api'
-import { COLUMNS, type ColumnKey, type ColumnList, defaultColumns, type SizeClass } from '@/columns'
+import { COLUMNS, type ColumnKey, type ColumnList, defaultColumns } from '@/columns'
 import type { ViewSort } from '@/music'
 import type { BrowseView } from './browse'
 import { useSessionStore } from './session'
 
 interface Preferences {
   view?: BrowseView
-  /** By list and size class, e.g. "library.wide". */
+  /** By list, as "library.wide": narrow windows had their own once. */
   columns?: Record<string, ColumnKey[]>
   /** By list. */
   sort?: Record<string, ViewSort>
@@ -33,17 +32,17 @@ export const usePreferencesStore = defineStore('preferences', () => {
     api('/me/preferences', { method: 'PATCH', body: changes }).catch(() => {})
   }
 
-  function columns(list: ColumnList, size: SizeClass): ColumnKey[] {
-    const chosen = (saved.value.columns?.[`${list}.${size}`] ?? []).filter((k) => k in COLUMNS)
-    if (!chosen.length) return defaultColumns(list, size)
+  function columns(list: ColumnList): ColumnKey[] {
+    const chosen = (saved.value.columns?.[`${list}.wide`] ?? []).filter((k) => k in COLUMNS)
+    if (!chosen.length) return defaultColumns(list)
     return chosen.includes('title') ? chosen : ['title', ...chosen]
   }
 
   /** Save the columns of a list; null goes back to the defaults. */
-  function setColumns(list: ColumnList, size: SizeClass, shown: ColumnKey[] | null): void {
+  function setColumns(list: ColumnList, shown: ColumnKey[] | null): void {
     const all = { ...saved.value.columns }
-    if (shown) all[`${list}.${size}`] = shown
-    else delete all[`${list}.${size}`]
+    if (shown) all[`${list}.wide`] = shown
+    else delete all[`${list}.wide`]
     save({ columns: all })
   }
 

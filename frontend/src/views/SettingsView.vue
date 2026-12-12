@@ -131,7 +131,7 @@ async function changePassword() {
           <SegmentedControl
             v-model="theme"
             label="Theme"
-            class="self-start"
+            class="self-start phone:self-stretch"
             :options="[
               { value: 'system', label: 'Same as this device' },
               { value: 'light', label: 'Light' },

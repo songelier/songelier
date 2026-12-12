@@ -22,7 +22,7 @@ function choose(value: T) {
       :key="option.value"
       role="radio"
       :aria-checked="model === option.value"
-      class="rounded-[7px] px-3.5 py-[3px] text-sm"
+      class="rounded-[7px] px-3.5 py-[3px] text-sm phone:min-h-11 phone:flex-auto phone:px-2 phone:whitespace-nowrap"
       :class="model === option.value ? 'bg-ink text-panel' : 'hover:bg-mist'"
       @click="choose(option.value)"
     >

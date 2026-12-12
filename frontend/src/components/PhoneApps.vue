@@ -108,13 +108,17 @@ async function revoke() {
       </div>
     </div>
 
-    <form v-if="features.phoneApps" class="flex items-end gap-2" @submit.prevent="create">
+    <form
+      v-if="features.phoneApps"
+      class="flex items-end gap-2 phone:flex-col phone:items-stretch"
+      @submit.prevent="create"
+    >
       <!-- TextField passes attributes to its input, so the width goes on a wrapper. -->
       <div class="flex-1">
         <TextField
           v-model="name"
           label="New key"
-          placeholder="Which phone? Such as Michael's iPhone"
+          placeholder="Which phone? Such as My iPhone"
           maxlength="60"
           required
         />

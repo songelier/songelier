@@ -6,15 +6,23 @@
 // status line below it (or the page's own footer, such as selection actions).
 // A page of its own, such as a Playlist, leaves out the scope and gives its
 // heading instead; it has no search or view switch.
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+// On a phone the page scrolls as a whole, heading included, and one Album's or
+// artist's page (`part`) has only a way back above it.
+import { ChevronLeft } from '@lucide/vue'
+import { computed, onBeforeUnmount, onMounted, onUpdated, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 
 import BrowseSearch from './BrowseSearch.vue'
 import JobsIndicator from './JobsIndicator.vue'
 import ViewSwitch from './ViewSwitch.vue'
-import type { Scope } from '@/stores/browse'
+import { useKeepPlace } from '@/keepPlace'
+import { isPhone } from '@/phone'
+import { browseRoute, type Scope } from '@/stores/browse'
 
-defineProps<{
+const props = defineProps<{
   scope?: Scope
+  /** One Album or artist, reached from a list of them. */
+  part?: boolean
   /** Show the `empty` slot in place of the panel. */
   empty?: boolean
   hasMore: boolean
@@ -23,11 +31,16 @@ defineProps<{
 }>()
 const emit = defineEmits<{ more: []; backgroundClick: [] }>()
 
-const scroller = ref<HTMLElement>()
+const page = ref<HTMLElement>()
+const panel = ref<HTMLElement>()
 const sentinel = ref<HTMLElement>()
+const scroller = computed(() => (isPhone.value ? page.value : panel.value))
+useKeepPlace(() => scroller.value)
 
 let observer: IntersectionObserver | undefined
-onMounted(() => {
+function observe() {
+  observer?.disconnect()
+  if (!sentinel.value || !scroller.value) return
   observer = new IntersectionObserver(
     (entries) => entries.some((e) => e.isIntersecting) && emit('more'),
     {
@@ -35,41 +48,67 @@ onMounted(() => {
       rootMargin: '600px',
     },
   )
-  if (sentinel.value) observer.observe(sentinel.value)
-})
-watch(sentinel, (element, previous) => {
-  if (previous) observer?.unobserve(previous)
-  if (element) observer?.observe(element)
+  observer.observe(sentinel.value)
+}
+onMounted(observe)
+watch([scroller, sentinel], observe, { flush: 'post' })
+// The observer only tells of changes: after a page of few rows, such as songs
+// of only a few Albums, the end can still be in view. Not after an error, as
+// that would try again and again.
+onUpdated(() => {
+  if (sentinel.value && !props.statusIsError) observe()
 })
 onBeforeUnmount(() => observer?.disconnect())
 
-defineExpose({ scroller })
+const route = useRoute()
+const router = useRouter()
+
+function back() {
+  if (window.history.state?.back) router.back()
+  else if (props.scope) router.push(browseRoute(props.scope, route.meta.view ?? 'songs'))
+}
 </script>
 
 <template>
-  <section class="grid h-full min-h-0 grid-rows-[auto_1fr_auto]">
-    <header class="mb-3.5 grid min-h-10 grid-cols-[1fr_minmax(0,26rem)_1fr] items-center gap-4">
+  <section
+    ref="page"
+    class="grid h-full min-h-0 grid-rows-[auto_1fr_auto] phone:-mx-4 phone:-mt-[18px] phone:h-[calc(100%+18px)] phone:block phone:overflow-auto phone:pt-[18px]"
+  >
+    <header v-if="part && isPhone" class="-mt-2.5 mb-1 flex items-center gap-2 px-2">
+      <button class="flex min-h-11 items-center gap-1 px-2 font-bold text-member" @click="back">
+        <ChevronLeft :size="20" aria-hidden="true" /> Back
+      </button>
+      <div class="ml-auto"><JobsIndicator /></div>
+      <div class="empty:hidden"><slot name="message" /></div>
+    </header>
+    <header
+      v-else
+      class="mb-3.5 grid min-h-10 grid-cols-[1fr_minmax(0,26rem)_1fr] items-center gap-4 phone:flex phone:flex-wrap phone:gap-x-2 phone:gap-y-3 phone:px-4"
+    >
       <slot name="heading">
-        <h1 class="font-display text-3xl leading-none font-bold tracking-tight">
+        <h1
+          class="flex-1 font-display text-3xl leading-none font-bold tracking-tight phone:leading-11"
+        >
           {{ scope === 'collection' ? 'Collection' : 'My Library' }}
         </h1>
       </slot>
-      <BrowseSearch v-if="scope" :scope="scope" />
-      <div v-else></div>
-      <div class="flex items-center gap-2 justify-self-end">
+      <BrowseSearch v-if="scope" :scope="scope" class="phone:order-1" />
+      <div v-else class="phone:hidden"></div>
+      <div class="flex items-center gap-2 justify-self-end phone:contents">
         <JobsIndicator />
-        <ViewSwitch v-if="scope" :scope="scope" />
+        <slot name="tools" />
+        <ViewSwitch v-if="scope" :scope="scope" class="phone:order-2 phone:w-full" />
       </div>
-      <div class="col-span-3 empty:hidden"><slot name="message" /></div>
+      <div class="col-span-3 empty:hidden phone:order-3 phone:w-full"><slot name="message" /></div>
     </header>
 
-    <div v-if="empty" class="mt-12 text-center">
+    <div v-if="empty" class="mt-12 text-center phone:px-4">
       <slot name="empty" />
     </div>
     <template v-else>
       <div
-        ref="scroller"
-        class="min-h-0 overflow-auto rounded-t-[10px] border border-b-0 border-line bg-panel"
+        ref="panel"
+        class="min-h-0 overflow-auto rounded-t-[10px] border border-b-0 border-line bg-panel phone:overflow-visible phone:rounded-none phone:border-x-0"
         @click.self="emit('backgroundClick')"
       >
         <slot />
@@ -78,7 +117,7 @@ defineExpose({ scroller })
       <!-- The status line, or what the page puts there, e.g. the actions on
            the selected songs. Always the same height, so the list never jumps. -->
       <div
-        class="mb-3.5 flex h-11 items-center gap-3 rounded-b-[10px] border border-line bg-panel px-3 text-[13px]"
+        class="mb-3.5 flex h-11 items-center gap-3 rounded-b-[10px] border border-line bg-panel px-3 text-[13px] phone:mb-0 phone:rounded-none phone:border-x-0"
       >
         <slot name="footer">
           <p class="flex-1 text-center" :class="statusIsError ? 'text-danger' : 'text-muted'">

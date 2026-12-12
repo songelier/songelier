@@ -1,16 +1,21 @@
 <script setup lang="ts">
 // The app shell: sidebar, the routed view, and the player bar outside the
-// router so navigation never interrupts playback. Bare routes (login, the dev
-// style page) render without the shell.
+// router so navigation never interrupts playback. On a phone, tabs take the
+// place of the sidebar, and a small player that of the bar. Bare routes
+// (login, the dev style page) render without the shell.
 import { computed, onMounted, ref, watch, watchEffect } from 'vue'
 import { RouterView, useRoute, useRouter } from 'vue-router'
 
 import AppSidebar from '@/components/AppSidebar.vue'
 import DuplicatesDialog from '@/components/DuplicatesDialog.vue'
+import MiniPlayer from '@/components/MiniPlayer.vue'
+import NowPlaying from '@/components/NowPlaying.vue'
 import PlayerBar from '@/components/PlayerBar.vue'
+import TabBar from '@/components/TabBar.vue'
 import UpNextPanel from '@/components/UpNextPanel.vue'
 import { applyAppearance } from '@/member'
 import { coverVersion } from '@/music'
+import { isPhone } from '@/phone'
 import { useFeaturesStore } from '@/stores/features'
 import { useHealthStore } from '@/stores/health'
 import { useInboxStore } from '@/stores/inbox'
@@ -96,6 +101,21 @@ function dropSongs(playlistId: number | null, trackIds: number[]) {
   else playlists.addSongs(playlistId, trackIds)
 }
 
+// The full player on a phone has an address, so that Back closes it.
+const PLAYER = '#player'
+const fullPlayer = computed(() => isPhone.value && !!player.nowPlaying && route.hash === PLAYER)
+
+function closePlayer() {
+  if (window.history.state?.back) router.back()
+  else router.replace({ query: route.query, hash: '' })
+}
+// Nothing playing (any more), such as after a reload: not its address either.
+watch(
+  () => route.hash === PLAYER && !player.nowPlaying,
+  (stale) => stale && router.replace({ query: route.query, hash: '' }),
+  { immediate: true },
+)
+
 async function logOut() {
   if (await session.logout()) await router.push({ name: 'login' })
 }
@@ -105,8 +125,8 @@ async function logOut() {
   <!-- Outside the v-if, so the audio survives every route. -->
   <audio ref="audio" preload="auto"></audio>
   <RouterView v-if="route.meta.bare" />
-  <div v-else class="grid h-dvh grid-cols-[272px_1fr] grid-rows-[auto_1fr_auto]">
-    <div class="col-span-2 row-start-1 text-center text-sm">
+  <div v-else class="grid h-dvh grid-cols-[272px_1fr] grid-rows-[auto_1fr_auto] phone:grid-cols-1">
+    <div class="col-span-2 row-start-1 phone:col-span-1 text-center text-sm">
       <p v-if="health.status === 'unreachable'" class="bg-ink px-4 py-2 text-panel" role="alert">
         Can't reach the server. Check that it's running, then reload the page.
       </p>
@@ -122,6 +142,7 @@ async function logOut() {
       </p>
     </div>
     <AppSidebar
+      v-if="!isPhone"
       class="row-start-2"
       :playlists="playlists.playlists"
       :member-name="session.member?.username"
@@ -132,13 +153,23 @@ async function logOut() {
       @drop-songs="dropSongs"
       @rename="playlists.rename"
     />
-    <main class="row-start-2 min-h-0 overflow-auto px-5 pt-[18px]">
+    <main class="row-start-2 min-h-0 overflow-auto px-5 pt-[18px] phone:px-4">
       <!-- A page per route: Songs, Albums and the Collection's songs share a
            component, which picks its list once. Going from one Album to
            another keeps the page, which reloads for the new Album. -->
       <RouterView :key="String(route.name)" />
     </main>
-    <div class="relative col-span-2 row-start-3">
+    <div v-if="isPhone" class="row-start-3">
+      <MiniPlayer @open="router.push({ query: route.query, hash: PLAYER })" />
+      <TabBar
+        :member-name="session.member?.username"
+        :admin="session.member?.admin"
+        :inbox-count="inbox.count"
+        @log-out="logOut"
+      />
+      <NowPlaying v-if="fullPlayer" @close="closePlayer" />
+    </div>
+    <div v-else class="relative col-span-2 row-start-3">
       <UpNextPanel
         v-if="upNextOpen"
         class="absolute right-5 bottom-full z-20 mb-2"

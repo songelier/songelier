@@ -341,7 +341,23 @@ export const useCollectionStore = defineTrackListStore('collection', '/collectio
 export const useLibraryPartStore = defineTrackListStore('library-part', '/library', true)
 export const useCollectionPartStore = defineTrackListStore('collection-part', '/collection', false)
 
+/** All songs Album by Album, apart from one Album's, so that going back to
+ * them needn't load them again. */
+export const useLibraryByAlbumStore = defineTrackListStore('library-by-album', '/library', true)
+export const useCollectionByAlbumStore = defineTrackListStore(
+  'collection-by-album',
+  '/collection',
+  false,
+)
+
 /** Every song list, to show a change to a song wherever it's listed. */
 export function everyTrackList() {
-  return [useLibraryStore(), useCollectionStore(), useLibraryPartStore(), useCollectionPartStore()]
+  return [
+    useLibraryStore(),
+    useCollectionStore(),
+    useLibraryPartStore(),
+    useCollectionPartStore(),
+    useLibraryByAlbumStore(),
+    useCollectionByAlbumStore(),
+  ]
 }

@@ -10,7 +10,8 @@ defineProps<{ title: string; artist: string; artworkUrl?: string }>()
       v-if="artworkUrl"
       :src="artworkUrl"
       :alt="`Cover of ${title} by ${artist}`"
-      class="aspect-square w-full rounded-md object-cover"
+      loading="lazy"
+      class="aspect-square w-full rounded-md bg-mist object-cover"
     />
     <div
       v-else

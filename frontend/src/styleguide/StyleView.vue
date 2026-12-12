@@ -12,6 +12,7 @@ import MemberRow from '@/components/MemberRow.vue'
 import MenuButton from '@/components/MenuButton.vue'
 import PlayButton from '@/components/PlayButton.vue'
 import PlayerBar from '@/components/PlayerBar.vue'
+import SongList from '@/components/SongList.vue'
 import ProgressRing from '@/components/ProgressRing.vue'
 import SearchField from '@/components/SearchField.vue'
 import SegmentedControl from '@/components/SegmentedControl.vue'
@@ -200,6 +201,17 @@ function sortBy(key: SortKey) {
           <h3 class="piece">Album tiles (no artwork yet)</h3>
           <div class="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-5">
             <AlbumTile v-for="a in albums" :key="a.title" :title="a.title" :artist="a.artist" />
+          </div>
+        </div>
+        <div class="max-w-[390px]">
+          <h3 class="piece">Songs on a phone</h3>
+          <div class="rounded-[10px] border border-line">
+            <SongList
+              :songs="rows.slice(0, 4)"
+              :playing-id="playingId"
+              :collection="collection"
+              :menu="[{ label: 'Play next', action: () => {} }]"
+            />
           </div>
         </div>
         <div class="md:col-span-3">

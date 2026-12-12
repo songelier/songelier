@@ -72,7 +72,7 @@ const emit = defineEmits<{
 }>()
 
 const shown = computed(
-  () => props.columns ?? defaultColumns(props.collection ? 'collection' : 'library', 'wide'),
+  () => props.columns ?? defaultColumns(props.collection ? 'collection' : 'library'),
 )
 const headers = computed(() => shown.value.map((key) => ({ key, ...COLUMNS[key] })))
 

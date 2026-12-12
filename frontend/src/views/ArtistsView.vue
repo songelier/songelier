@@ -5,6 +5,7 @@ import { computed, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 
 import BrowseFrame from '@/components/BrowseFrame.vue'
+import { cameBack } from '@/keepPlace'
 import { songCount } from '@/music'
 import {
   type Scope,
@@ -18,7 +19,16 @@ const artists =
   props.scope === 'collection' ? useCollectionArtistsStore() : useLibraryArtistsStore()
 const route = useRoute()
 const search = computed(() => searchOf(route.query))
-watch(search, (q) => artists.load({ q: q || undefined }), { immediate: true })
+// Going back returns to where the list was left, which takes the artists it had.
+let keep = artists.loaded && cameBack(route.fullPath) && (artists.filter.q ?? '') === search.value
+watch(
+  search,
+  (q) => {
+    if (!keep) artists.load({ q: q || undefined })
+    keep = false
+  },
+  { immediate: true },
+)
 
 const status = computed(() => {
   if (artists.error) return artists.error
@@ -44,7 +54,7 @@ const status = computed(() => {
       <li v-for="artist in artists.rows" :key="artist.key" class="odd:bg-panel even:bg-stripe">
         <RouterLink
           :to="{ name: `${scope}-artist`, params: { artist: artist.key } }"
-          class="flex items-baseline gap-4 px-5 py-2.5 hover:bg-mist"
+          class="flex items-baseline gap-4 px-5 py-2.5 hover:bg-mist phone:px-4 phone:py-3"
         >
           <span class="truncate font-semibold">{{ artist.name || 'Unknown Artist' }}</span>
           <span class="ml-auto shrink-0 text-sm text-muted">

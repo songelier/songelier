@@ -3,8 +3,10 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 
 import App from '../App.vue'
+import { isPhone } from '../phone'
 import router from '../router'
 import { useFeaturesStore } from '../stores/features'
+import { usePlayerStore } from '../stores/player'
 import { useSessionStore } from '../stores/session'
 import { stubServer } from '../stores/__tests__/fakeServer'
 
@@ -122,6 +124,62 @@ it('asks for an email address that works, on an instance that sends mail', async
   session.member = { ...session.member!, email_confirmed: true }
   await flushPromises()
   expect(notice()).toBeUndefined()
+
+  app.unmount()
+})
+
+it('has tabs and a small player on a phone, whose full player closes with Back', async () => {
+  HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
+    this.open = true
+  }
+  // Nor does jsdom play anything.
+  vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue()
+  isPhone.value = true
+  await router.push('/')
+  const app = mount(App, { global: { plugins: [router] }, attachTo: document.body })
+  await flushPromises()
+  expect(app.find('aside').exists()).toBe(false)
+  expect(app.find('table').exists()).toBe(false)
+  expect(app.get('nav').text()).toContain('Playlists')
+  expect(app.find('[aria-label="Player"]').exists()).toBe(false)
+
+  await app.get('ul[aria-label="Songs"] li button').trigger('click')
+  await flushPromises()
+  expect(usePlayerStore().nowPlaying?.title).toBe('Walk of Life')
+  await app.get('[aria-label="Player"] button').trigger('click')
+  await flushPromises()
+  expect(app.find('dialog[aria-label="Player"]').exists()).toBe(true)
+
+  router.back()
+  await vi.waitFor(() => expect(app.find('dialog[aria-label="Player"]').exists()).toBe(false))
+  expect(router.currentRoute.value.fullPath).toBe('/')
+
+  app.unmount()
+  isPhone.value = false
+})
+
+it('keeps a list when going back to it, and loads it afresh otherwise', async () => {
+  await router.push('/collection/albums')
+  const app = mount(App, { global: { plugins: [router] }, attachTo: document.body })
+  await flushPromises()
+  const loads = () =>
+    vi
+      .mocked(fetch)
+      .mock.calls.filter(([url]) => String(url).startsWith('/api/collection?offset=0')).length
+  expect(loads()).toBe(1)
+
+  await app.get('article h2 a').trigger('click')
+  await flushPromises()
+  router.back()
+  await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe('/collection/albums'))
+  await flushPromises()
+  expect(app.findAll('article')).toHaveLength(1)
+  expect(loads()).toBe(1)
+
+  await router.push('/')
+  await router.push('/collection/albums')
+  await flushPromises()
+  expect(loads()).toBe(2)
 
   app.unmount()
 })

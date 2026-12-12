@@ -3,7 +3,7 @@
 // artist's (with their heading in the `intro` slot), as a song table or Album
 // by Album: selection, the actions on the selected songs and on whole Albums,
 // paging as you scroll, and the status line.
-import { Ellipsis } from '@lucide/vue'
+import { ArrowUpDown, Ellipsis } from '@lucide/vue'
 import { computed, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 
@@ -11,12 +11,15 @@ import AlbumBlocks from './AlbumBlocks.vue'
 import BrowseFrame from './BrowseFrame.vue'
 import DeleteSongsDialog from './DeleteSongsDialog.vue'
 import MenuButton from './MenuButton.vue'
+import SongList from './SongList.vue'
 import SongTable from './SongTable.vue'
 import TagEditor from './TagEditor.vue'
 import { api } from '@/api'
-import { type ColumnKey, useSizeClass } from '@/columns'
+import { type ColumnKey, sortMenu } from '@/columns'
 import { startDrag } from '@/dragSongs'
+import { cameBack } from '@/keepPlace'
 import { artistKeyOf, listLength, songCount, type SortState } from '@/music'
+import { isPhone } from '@/phone'
 import { useSelection } from '@/selection'
 import { songActions, useAddToPlaylist } from '@/songActions'
 import { browseRoute, type Scope, searchOf } from '@/stores/browse'
@@ -35,8 +38,10 @@ import { usePreferencesStore } from '@/stores/preferences'
 import { useSessionStore } from '@/stores/session'
 import {
   type SongFilter,
+  useCollectionByAlbumStore,
   useCollectionPartStore,
   useCollectionStore,
+  useLibraryByAlbumStore,
   useLibraryPartStore,
   useLibraryStore,
 } from '@/stores/trackList'
@@ -54,26 +59,21 @@ const emit = defineEmits<{ changed: [] }>()
 const collection = props.scope === 'collection'
 const byAlbum = props.layout === 'albums'
 // Album by Album has its own unsorted list, apart from the song table's.
-const list =
-  props.filter || byAlbum
-    ? collection
-      ? useCollectionPartStore()
-      : useLibraryPartStore()
-    : collection
-      ? useCollectionStore()
-      : useLibraryStore()
+const [part, allByAlbum, all] = collection
+  ? ([useCollectionPartStore, useCollectionByAlbumStore, useCollectionStore] as const)
+  : ([useLibraryPartStore, useLibraryByAlbumStore, useLibraryStore] as const)
+const list = props.filter ? part() : byAlbum ? allByAlbum() : all()
 const player = usePlayerStore()
 // The whole list (not one Album's or artist's songs, nor Album by Album) has
 // the Member's saved sort order.
 const mainList = !props.filter && !byAlbum
 
-// The Member's columns for this list and window size.
+// The Member's columns for this list.
 const preferences = usePreferencesStore()
-const size = useSizeClass()
-const shownColumns = computed(() => preferences.columns(props.scope, size.value))
+const shownColumns = computed(() => preferences.columns(props.scope))
 
 function chooseColumns(columns: ColumnKey[] | null) {
-  preferences.setColumns(props.scope, size.value, columns)
+  preferences.setColumns(props.scope, columns)
 }
 
 function sortBy(key: ColumnKey) {
@@ -81,6 +81,16 @@ function sortBy(key: ColumnKey) {
   if (mainList) preferences.setSort(props.scope, list.sort)
   return loading
 }
+
+// A phone has no columns to sort by, but a menu.
+const sortItems = computed(() =>
+  sortMenu(props.scope, list.sort, 'Artist and Album', (key) => {
+    if (key === null) {
+      list.setSort(undefined)
+      preferences.setSort(props.scope, undefined)
+    } else if (key !== 'position') sortBy(key)
+  }),
+)
 
 // Hiding the column the list is sorted by goes back to the default order.
 watch(shownColumns, (columns) => {
@@ -102,11 +112,18 @@ const route = useRoute()
 const search = computed(() => (props.filter ? '' : searchOf(route.query)))
 
 // Load the list, or the Album's or artist's songs, again on every visit and
-// for every new search.
+// for every new search. But going back to a list returns to where it was left,
+// which takes the songs it had.
+let keep =
+  !props.filter && list.loaded && cameBack(route.fullPath) && (list.filter.q ?? '') === search.value
 watch(
   () => JSON.stringify([props.filter ?? null, search.value]),
   () => {
     clear()
+    if (keep) {
+      keep = false
+      return
+    }
     if (props.filter || byAlbum) list.show({ ...props.filter, q: search.value || undefined })
     else {
       if (!list.loaded) {
@@ -348,6 +365,7 @@ defineExpose({ list })
 <template>
   <BrowseFrame
     :scope="scope"
+    :part="!!filter"
     :empty="!filter && list.loaded && list.total === 0"
     :has-more="list.hasMore"
     :status="status"
@@ -356,8 +374,18 @@ defineExpose({ list })
     @background-click="clear"
     @keydown.esc="clear"
   >
+    <template #tools>
+      <MenuButton
+        v-if="isPhone && mainList && list.total > 0"
+        text="Sort"
+        label="Sort the songs"
+        :items="sortItems"
+      >
+        <template #icon><ArrowUpDown :size="16" aria-hidden="true" /></template>
+      </MenuButton>
+    </template>
     <template #footer>
-      <template v-if="selected.size">
+      <template v-if="selected.size && !isPhone">
         <span class="mr-auto text-sm text-muted">
           {{ selected.size }} selected, {{ listLength(selectedSeconds) }}
         </span>
@@ -443,6 +471,16 @@ defineExpose({ list })
       @delete-album="deleteAlbum"
       @add-album-to-playlist="addAlbumToPlaylist"
       @dragstart="dragSongs"
+    />
+    <SongList
+      v-else-if="isPhone"
+      :songs="list.rows"
+      :collection="collection"
+      :playing-id="player.current?.id"
+      :menu="actions"
+      @select="select"
+      @play="play"
+      @add-to-library="(id) => run(list.addToLibrary, [id])"
     />
     <SongTable
       v-else
