@@ -1,4 +1,4 @@
-// A Member's saved choices (ticket 25): the columns of each song list per
+// A Member's saved choices: the columns of each song list per
 // size class, each list's sort order, and the view last chosen. They're kept
 // on the server with the Member, so they follow them between devices; never
 // searches. A change shows at once and is saved in the background: a lost
@@ -64,8 +64,7 @@ export const usePreferencesStore = defineStore('preferences', () => {
     if (chosen !== view.value) save({ view: chosen === 'songs' ? null : chosen })
   }
 
-  /** Every list's columns and sort order, and the view, back to the defaults
-   * (ticket 30). Returns what went wrong, if anything. */
+  /** Every list's columns and sort order, and the view, back to the defaults. Returns what went wrong, if anything. */
   async function resetViews(): Promise<string | null> {
     try {
       const left = await api<Record<string, unknown>>('/me/preferences/reset-views', {

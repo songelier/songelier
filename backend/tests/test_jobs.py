@@ -9,6 +9,8 @@ from pathlib import Path
 
 import pytest
 from conftest import (
+    JPEG,
+    PNG,
     WALK_OF_LIFE,
     AudioFactory,
     files_under,
@@ -17,7 +19,6 @@ from conftest import (
 )
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
-from test_artwork import PNG
 
 from songelier import inbox as inbox_module
 from songelier import jobs
@@ -25,9 +26,6 @@ from songelier.app import create_app
 from songelier.models import Job
 from songelier.settings import Settings
 from songelier.storage import TrackMetadata, read_artwork
-
-# A tiny JPEG header is enough: covers are embedded as they are.
-JPEG = b"\xff\xd8\xff\xe0" + b"\x00" * 64
 
 
 def upload_job(client: TestClient, *files: tuple[str, bytes]) -> dict:

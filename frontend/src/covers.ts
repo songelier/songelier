@@ -1,4 +1,4 @@
-// Covers found online for an Album, through the server (ticket 26, ADR-0006).
+// Covers found online for an Album, through the server (ADR-0006).
 import { api, ApiError } from '@/api'
 import { UNREACHABLE } from '@/stores/trackList'
 

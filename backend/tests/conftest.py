@@ -1,5 +1,6 @@
 """Shared fixtures for the API and CLI test seams."""
 
+import base64
 import subprocess
 from collections.abc import Callable, Iterator
 from pathlib import Path
@@ -8,6 +9,9 @@ import mutagen
 import pytest
 from alembic.script import ScriptDirectory
 from fastapi.testclient import TestClient
+from mutagen.flac import Picture
+from mutagen.id3 import APIC
+from mutagen.mp4 import MP4Cover
 from sqlalchemy.orm import Session
 
 from songelier.app import create_app
@@ -199,3 +203,47 @@ def files_under(folder: Path) -> list[str]:
     return sorted(
         p.relative_to(folder).as_posix() for p in folder.rglob("*") if p.is_file()
     )
+
+
+def collection(client: TestClient, **params: object) -> dict:
+    response = client.get("/api/collection", params=params)  # type: ignore[arg-type]
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+def add_songs(client: TestClient, *paths: Path) -> dict[str, int]:
+    """Import songs and add them to the Collection and the client's Library.
+    The ids of all songs in that Library, by title."""
+    upload(client, *paths)
+    add_all(client)
+    return {t["title"]: t["id"] for t in library(client)["tracks"]}
+
+
+def add_song(client: TestClient, path: Path) -> int:
+    """The id of the only song there will be in the client's Library."""
+    (track_id,) = add_songs(client, path).values()
+    return track_id
+
+
+# A 1x1 PNG.
+PNG = base64.b64decode(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYPj/HwADAgH/"
+    "eL9GtQAAAABJRU5ErkJggg=="
+)
+# A JPEG's first bytes are enough: covers are embedded as they are.
+JPEG = b"\xff\xd8\xff\xe0" + b"\x00" * 64
+
+
+def embed_artwork(path: Path, data: bytes = PNG, mime: str = "image/png") -> Path:
+    audio = mutagen.File(path)
+    assert audio is not None
+    if path.suffix == ".mp3":
+        audio.tags.add(APIC(mime=mime, type=3, data=data))  # type: ignore[union-attr]
+    elif path.suffix == ".flac":
+        picture = Picture()
+        picture.mime, picture.type, picture.data = mime, 3, data
+        audio.add_picture(picture)  # type: ignore[attr-defined]
+    else:
+        audio["covr"] = [MP4Cover(data, imageformat=MP4Cover.FORMAT_PNG)]
+    audio.save()
+    return path

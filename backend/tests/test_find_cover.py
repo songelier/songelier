@@ -1,4 +1,4 @@
-"""The HTTP API seam: finding a cover online for an Album (ticket 26, ADR-0006).
+"""The HTTP API seam: finding a cover online for an Album (ADR-0006).
 
 The outside services are faked: MusicBrainz answers with canned editions, and
 the Cover Art Archive with images made by ffmpeg. The chosen cover is saved

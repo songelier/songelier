@@ -12,6 +12,7 @@ from conftest import (
     WALK_OF_LIFE,
     AudioFactory,
     add_all,
+    collection,
     files_under,
     inbox_ids,
     other_device,
@@ -24,12 +25,6 @@ from songelier.app import create_app
 from songelier.models import Job, Track
 from songelier.settings import Settings
 from songelier.storage import read_metadata
-
-
-def collection(client: TestClient, **params: object) -> dict:
-    response = client.get("/api/collection", params=params)  # type: ignore[arg-type]
-    assert response.status_code == 200, response.text
-    return response.json()
 
 
 def ids_of(client: TestClient) -> list[int]:

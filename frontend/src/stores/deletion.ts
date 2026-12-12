@@ -1,4 +1,4 @@
-// Deleting songs from the Collection, for everyone (Admins only, ticket 16):
+// Deleting songs from the Collection, for everyone (Admins only):
 // first a preview of whose Libraries and Playlists hold them, then the
 // deletion itself, after which every list showing songs is loaded again.
 import { api, ApiError } from '@/api'

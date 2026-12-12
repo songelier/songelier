@@ -47,7 +47,7 @@ function onDrop(event: DragEvent, target: number | 'new') {
 // Switching between them keeps the view and the search: Albums stay Albums,
 // and a search of my Library becomes a search of the Collection. Both are
 // remembered while another page is open, such as a Playlist or Settings.
-// The view is also saved with the Member's preferences (ticket 25); the
+// The view is also saved with the Member's preferences; the
 // search only lasts the visit.
 const route = useRoute()
 const preferences = usePreferencesStore()

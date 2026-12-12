@@ -1,4 +1,4 @@
-"""SQLAlchemy models. Tables are added by the tickets that need them.
+"""SQLAlchemy models. Tables are made by the schema migrations.
 
 Timestamps are stored as naive UTC datetimes (SQLite has no time zones); use
 ``utcnow()`` to make them.
@@ -35,7 +35,7 @@ class Member(Base):
     # When they last used the app, to the nearest few minutes (see auth.py).
     last_seen_at: Mapped[datetime | None]
     # Their choices in the app, such as song list columns, sort orders and the
-    # view last chosen: a JSON object the app reads and writes (ticket 25).
+    # view last chosen: a JSON object the app reads and writes.
     preferences: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
 
 

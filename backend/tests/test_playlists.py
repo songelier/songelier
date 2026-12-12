@@ -4,7 +4,7 @@ Tracks from its Member's Library, in the order chosen, repeats allowed."""
 from conftest import (
     WALK_OF_LIFE,
     AudioFactory,
-    add_all,
+    add_songs,
     library,
     other_device,
     upload,
@@ -18,15 +18,13 @@ from songelier.models import Member
 
 def songs(client: TestClient, make_audio: AudioFactory, *titles: str) -> list[int]:
     """Add songs to the Collection (and so to the client's Library), in order."""
-    upload(
+    by_title = add_songs(
         client,
         *(
             make_audio("mp3", **{**WALK_OF_LIFE, "title": t, "tracknumber": str(n)})
             for n, t in enumerate(titles, start=1)
         ),
     )
-    add_all(client)
-    by_title = {t["title"]: t["id"] for t in library(client)["tracks"]}
     return [by_title[t] for t in titles]
 
 

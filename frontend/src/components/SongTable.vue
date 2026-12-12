@@ -5,9 +5,9 @@
 // dragging (rows carry their key in data-key; see dragSongs.ts).
 // Rows are told apart by rowKey: a Playlist can hold a song twice.
 // With `menu`, each row has a "⋯" and a right-click menu of those actions on
-// the selection (see rowMenu.ts). The columns shown are the parent's to keep
-// (ticket 25): the header's "⋯" or right-clicking a header shows or hides
-// them, and dragging a header moves its column.
+// the selection (see rowMenu.ts). The columns shown are the parent's to keep:
+// the header's "⋯" or right-clicking a header shows or hides them, and
+// dragging a header moves its column.
 import { Check, Ellipsis, Plus, Volume2 } from '@lucide/vue'
 import { computed, ref } from 'vue'
 
@@ -52,7 +52,7 @@ const props = defineProps<{
   /** The actions on the selected songs, for each row's menu. */
   menu?: MenuItem[]
   /** A Playlist: each row's place in it, shown as a first "#" column that
-   * sorts by the Playlist's own order (ticket 28). */
+   * sorts by the Playlist's own order. */
   positions?: Map<string, number>
   /** The columns shown, in order; the defaults when not given. With
    * `chooseColumns`, the Member can change them. */

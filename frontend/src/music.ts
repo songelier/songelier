@@ -1,5 +1,4 @@
-// Shapes the UI components display. The API types will replace or feed these
-// as the tickets that add Tracks and playback land.
+// Shapes the UI components display, and how they are worded.
 
 import { ref } from 'vue'
 
@@ -66,7 +65,7 @@ export interface SortState {
 }
 
 /** How a song table is sorted in view: a column, or a Playlist's own order
- * ("position", its "#" column; ticket 28). */
+ * ("position", its "#" column). */
 export type ViewSortKey = SortKey | 'position'
 
 export interface ViewSort {

@@ -1,4 +1,4 @@
-// A song row's menu (ticket 23): opened by the row's "⋯" button, by
+// A song row's menu: opened by the row's "⋯" button, by
 // right-clicking the row, or by the menu key or Shift+F10 on its "⋯".
 // Opening it on a row that isn't selected selects that row alone, so the
 // menu always acts on the selection, as in desktop music players.

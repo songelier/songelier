@@ -32,7 +32,7 @@ The UI follows the Household Classic style. Read `docs/design.md` before buildin
 
 ### Repo layout
 
-- `backend/`: uv project, Python package `songelier` (API, CLI, domain)
+- `backend/`: uv project, Python package `songelier` (API, CLI, domain). Flat modules by subject, except `subsonic/` (the phone API), which only `app.py` imports; what routes depend on is in `deps.py`
 - `frontend/`: Vue app
 - Root: multi-stage `Dockerfile`, `compose.yaml`, docs; `.github/workflows/ci.yml` runs the checks below on every push, builds the image and runs it locked down (`.github/check-image.sh`)
 

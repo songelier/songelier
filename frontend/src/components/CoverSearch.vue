@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Find a cover online (ticket 26): searches as soon as it opens, by the terms
+// Find a cover online: searches as soon as it opens, by the terms
 // given, which can be changed to search again. Picking a cover hands it over
 // as a file, to be saved like an uploaded picture; nothing is saved here.
 import { onMounted, ref } from 'vue'

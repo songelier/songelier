@@ -2,7 +2,12 @@
 converted on first play, kept in the transcode cache and reused."""
 
 import pytest
-from conftest import WALK_OF_LIFE, AudioFactory, add_all, files_under, library, upload
+from conftest import (
+    WALK_OF_LIFE,
+    AudioFactory,
+    add_song,
+    files_under,
+)
 from fastapi.testclient import TestClient
 from mutagen.mp3 import MP3, MPEGInfo
 from mutagen.mp4 import MP4
@@ -12,10 +17,8 @@ from subsonic_schema import failure, make_key
 from songelier.settings import Settings
 
 
-def add_song(michael: TestClient, make_audio: AudioFactory, fmt: str) -> tuple:
-    upload(michael, make_audio(fmt, seconds=3.0, **WALK_OF_LIFE))
-    add_all(michael)
-    number = library(michael)["tracks"][0]["id"]
+def song_on_a_phone(michael: TestClient, make_audio: AudioFactory, fmt: str) -> tuple:
+    number = add_song(michael, make_audio(fmt, seconds=3.0, **WALK_OF_LIFE))
     return number, {"apiKey": make_key(michael), "id": f"tr-{number}"}
 
 
@@ -23,7 +26,7 @@ def add_song(michael: TestClient, make_audio: AudioFactory, fmt: str) -> tuple:
 def song(michael: TestClient, make_audio: AudioFactory) -> tuple:
     """One song in the Collection, as FLAC of about 144 kbps: its id and the
     phone's parameters."""
-    return add_song(michael, make_audio, "flac")
+    return song_on_a_phone(michael, make_audio, "flac")
 
 
 def cached(settings: Settings) -> list[str]:
@@ -134,7 +137,7 @@ def test_otherwise_the_original_is_served(
 def test_the_format_it_already_has_is_served_as_it_is(
     michael: TestClient, make_audio: AudioFactory, settings: Settings
 ) -> None:
-    _, phone = add_song(michael, make_audio, "mp3")
+    _, phone = song_on_a_phone(michael, make_audio, "mp3")
 
     response = michael.get("/rest/stream", params={**phone, "format": "mp3"})
 

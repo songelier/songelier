@@ -6,13 +6,13 @@ from conftest import (
     WALK_OF_LIFE,
     AudioFactory,
     add_all,
+    embed_artwork,
     inbox,
     library,
     other_device,
     upload,
 )
 from fastapi.testclient import TestClient
-from test_artwork import embed_artwork
 
 
 def get(client: TestClient, path: str, **params: object) -> dict:

@@ -4,7 +4,7 @@ preview of whose Libraries and Playlists hold them."""
 from conftest import (
     WALK_OF_LIFE,
     AudioFactory,
-    add_all,
+    add_songs,
     files_under,
     library,
     other_device,
@@ -21,13 +21,11 @@ def collection_ids(client: TestClient) -> dict[str, int]:
 
 def album(client: TestClient, make_audio: AudioFactory) -> dict[str, int]:
     """Brothers in Arms, two songs (one ALAC), added by michael."""
-    upload(
+    return add_songs(
         client,
         make_audio("mp3", **WALK_OF_LIFE),
         make_audio("alac", **{**WALK_OF_LIFE, "title": "Ride", "tracknumber": "4"}),
     )
-    add_all(client)
-    return collection_ids(client)
 
 
 def test_the_preview_names_whose_libraries_and_playlists_hold_the_songs(

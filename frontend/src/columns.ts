@@ -1,4 +1,4 @@
-// The columns a song list can show (ticket 25). Each Member chooses theirs
+// The columns a song list can show. Each Member chooses theirs
 // per list and per size class (stores/preferences.ts); Name is always shown.
 import { onBeforeUnmount, ref } from 'vue'
 

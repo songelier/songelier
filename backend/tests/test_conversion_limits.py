@@ -11,10 +11,18 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
-from conftest import WALK_OF_LIFE, AudioFactory, add_all, library, upload
+from conftest import (
+    WALK_OF_LIFE,
+    AudioFactory,
+    add_all,
+    add_song,
+    add_songs,
+    files_under,
+    library,
+    upload,
+)
 from fastapi.testclient import TestClient
 from subsonic_schema import make_key
-from test_lossless import cached_files, import_one
 
 from songelier import ffmpeg
 from songelier.settings import Settings
@@ -49,10 +57,9 @@ def slow(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Slow:
 def import_lossless(
     client: TestClient, make_audio: AudioFactory, count: int
 ) -> list[int]:
-    for n in range(count):
-        upload(client, make_audio("alac", title=f"Song {n}", artist="A", album="B"))
-    add_all(client)
-    return [t["id"] for t in library(client)["tracks"]]
+    titles = [f"Song {n}" for n in range(count)]
+    songs = [make_audio("alac", title=t, artist="A", album="B") for t in titles]
+    return list(add_songs(client, *songs).values())
 
 
 def play(client: TestClient, ids: list[int]) -> list[int]:
@@ -69,7 +76,7 @@ def test_a_conversion_that_takes_too_long_is_stopped(
     slow: Slow,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    track_id = import_one(michael, make_audio, "alac")
+    track_id = add_song(michael, make_audio("alac", seconds=2.0, **WALK_OF_LIFE))
     log = slow(30)
     monkeypatch.setattr(ffmpeg, "TIME_LIMIT", 0.5)
 
@@ -80,7 +87,7 @@ def test_a_conversion_that_takes_too_long_is_stopped(
     assert response.status_code == 500
     assert response.json() == {"detail": "Couldn't convert this song for playing."}
     assert log.read_text() == "start\n"
-    assert cached_files(settings) == []
+    assert files_under(settings.transcode_cache) == []
 
 
 def test_only_a_few_conversions_run_at_once(
@@ -117,7 +124,7 @@ def test_too_many_waiting_conversions_are_turned_away(
 def test_the_same_song_is_converted_once(
     michael: TestClient, make_audio: AudioFactory, slow: Slow
 ) -> None:
-    track_id = import_one(michael, make_audio, "alac")
+    track_id = add_song(michael, make_audio("alac", seconds=2.0, **WALK_OF_LIFE))
     log = slow(0.5)
 
     assert play(michael, [track_id] * 4) == [200] * 4
@@ -128,7 +135,7 @@ def test_the_same_song_is_converted_once(
 def test_a_failed_conversion_is_tried_again_next_time(
     michael: TestClient, make_audio: AudioFactory, settings: Settings
 ) -> None:
-    track_id = import_one(michael, make_audio, "alac")
+    track_id = add_song(michael, make_audio("alac", seconds=2.0, **WALK_OF_LIFE))
     (path,) = (p for p in settings.music_root.rglob("*") if p.is_file())
     whole = path.read_bytes()
     path.write_bytes(b"broken")
@@ -170,4 +177,4 @@ def test_a_song_that_is_really_a_playlist_opens_nothing(
 
     assert browser.status_code == 500
     assert phone.json()["subsonic-response"]["status"] == "failed"
-    assert cached_files(settings) == []
+    assert files_under(settings.transcode_cache) == []

@@ -2,9 +2,12 @@
 Collection. The image is embedded in each file (ADR-0003), as a job."""
 
 from conftest import (
+    JPEG,
+    PNG,
     WALK_OF_LIFE,
     AudioFactory,
     add_all,
+    embed_artwork,
     files_under,
     inbox,
     inbox_ids,
@@ -12,12 +15,9 @@ from conftest import (
     upload,
 )
 from fastapi.testclient import TestClient
-from test_artwork import PNG, embed_artwork
 
 from songelier.settings import Settings
 from songelier.storage import read_artwork
-
-JPEG = b"\xff\xd8\xff\xe0" + b"\x00" * 64
 
 
 def replace(client: TestClient, where: str, ids: list[int], image: bytes) -> dict:

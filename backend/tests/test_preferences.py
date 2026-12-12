@@ -1,4 +1,4 @@
-"""The HTTP API seam: a Member's saved preferences (ticket 25), such as the
+"""The HTTP API seam: a Member's saved preferences, such as the
 columns of their song lists, the sort order and the view last chosen."""
 
 from conftest import other_device

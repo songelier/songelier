@@ -1,4 +1,5 @@
-"""Storage: the only module that touches the music folder and the Inbox folder.
+"""Storage: where files go in the music folder and the Inbox folder, and what
+is in them: tags, artwork and zips.
 
 The music folder is laid out by album artist and Album, a clean, correctly tagged
 library at all times (ADR-0002, ADR-0003). Files wait in the Inbox folder,
@@ -16,7 +17,7 @@ import zlib
 from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, BinaryIO
+from typing import Any
 
 import mutagen
 from mutagen.flac import FLAC, Picture
@@ -470,15 +471,6 @@ class Storage:
 
     def music_file(self, relative: str) -> Path:
         return self.music_root / relative
-
-    def save_to_inbox(self, member_id: int, file_name: str, data: BinaryIO) -> str:
-        """Store an uploaded file in the Member's part of the Inbox folder."""
-        relative = Path(str(member_id)) / (uuid.uuid4().hex + Path(file_name).suffix)
-        target = self.inbox_file(str(relative))
-        target.parent.mkdir(parents=True, exist_ok=True)
-        with target.open("xb") as out:
-            shutil.copyfileobj(data, out)
-        return relative.as_posix()
 
     def move_to_inbox(self, member_id: int, source: Path) -> str:
         """Move a staged file into the Member's part of the Inbox folder."""

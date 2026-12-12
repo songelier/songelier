@@ -1,5 +1,5 @@
 // The menu of actions on the selected songs, the same in every song list:
-// a row's "⋯", right-clicking a row, and the bar's Actions button (ticket 23).
+// a row's "⋯", right-clicking a row, and the bar's Actions button.
 // Each page passes what its songs can do; actions that don't apply to these
 // songs are left out.
 import { useRouter } from 'vue-router'

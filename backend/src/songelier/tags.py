@@ -1,5 +1,5 @@
 """Editing tags: what a Member may change on a Track, and writing it into the
-Track's file. Shared by the Inbox (ticket 22) and the Collection (ticket 15).
+Track's file. Shared by the Inbox and the Collection.
 """
 
 import dataclasses

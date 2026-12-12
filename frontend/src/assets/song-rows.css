@@ -96,7 +96,7 @@
   white-space: nowrap;
 }
 
-/* A row's "⋯" (ticket 23): shown on the row pointed at or selected, while
+/* A row's "⋯": shown on the row pointed at or selected, while
    it has the focus or its menu is open, and always on touch screens. */
 /* Pinned to the right edge, so a wide table needn't scroll to reach it. */
 .song-rows tbody tr {

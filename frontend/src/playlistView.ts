@@ -1,4 +1,4 @@
-// A Playlist seen sorted or searched (ticket 28): the view changes, the
+// A Playlist seen sorted or searched: the view changes, the
 // Playlist's own order doesn't. "position" is that order.
 import type { SongRow, ViewSort } from '@/music'
 

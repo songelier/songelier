@@ -1,51 +1,24 @@
 """The HTTP API seam: a Track's embedded artwork, for the player and lock screen."""
 
-import base64
-from pathlib import Path
-
-import mutagen
 import pytest
 from conftest import (
+    PNG,
     WALK_OF_LIFE,
     AudioFactory,
     add_all,
+    embed_artwork,
     inbox,
     library,
     upload,
 )
 from fastapi.testclient import TestClient
-from mutagen.flac import Picture
-from mutagen.id3 import APIC
-from mutagen.mp4 import MP4Cover
 from sqlalchemy import update
 from sqlalchemy.orm import Session
 from subsonic_schema import failure, make_key
 
 from songelier.models import Track
 
-# A 1x1 PNG.
-PNG = base64.b64decode(
-    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYPj/HwADAgH/"
-    "eL9GtQAAAABJRU5ErkJggg=="
-)
-
-
 HTML = b"<!doctype html><script>alert(1)</script>"
-
-
-def embed_artwork(path: Path, data: bytes = PNG, mime: str = "image/png") -> Path:
-    audio = mutagen.File(path)
-    assert audio is not None
-    if path.suffix == ".mp3":
-        audio.tags.add(APIC(mime=mime, type=3, data=data))  # type: ignore[union-attr]
-    elif path.suffix == ".flac":
-        picture = Picture()
-        picture.mime, picture.type, picture.data = mime, 3, data
-        audio.add_picture(picture)  # type: ignore[attr-defined]
-    else:
-        audio["covr"] = [MP4Cover(data, imageformat=MP4Cover.FORMAT_PNG)]
-    audio.save()
-    return path
 
 
 @pytest.mark.parametrize("fmt", ["mp3", "flac", "aac"])

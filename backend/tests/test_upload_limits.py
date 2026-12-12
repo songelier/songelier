@@ -16,6 +16,7 @@ import pytest
 from conftest import (
     BASE_URL,
     PASSWORD,
+    PNG,
     WALK_OF_LIFE,
     AudioFactory,
     log_in,
@@ -23,7 +24,6 @@ from conftest import (
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 from subsonic_schema import make_key
-from test_artwork import PNG
 
 from songelier import storage
 from songelier.app import create_app

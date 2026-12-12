@@ -4,6 +4,7 @@ from conftest import (
     WALK_OF_LIFE,
     AudioFactory,
     add_all,
+    collection,
     files_under,
     library,
     other_device,
@@ -12,12 +13,6 @@ from conftest import (
 from fastapi.testclient import TestClient
 
 from songelier.settings import Settings
-
-
-def collection(client: TestClient, **params: object) -> dict:
-    response = client.get("/api/collection", params=params)  # type: ignore[arg-type]
-    assert response.status_code == 200, response.text
-    return response.json()
 
 
 def ids_by_title(client: TestClient) -> dict[str, int]:

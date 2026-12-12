@@ -139,7 +139,7 @@ function menu(key: string, inLibrary: number, songs: number): MenuItem[] {
       },
     ],
     [
-      // Shared metadata is edited in the Collection only (ticket 15).
+      // Shared metadata is edited in the Collection only.
       collection.value && { label: 'Edit Album…', action: () => emit('editAlbum', key) },
       collection.value &&
         props.canDelete && {

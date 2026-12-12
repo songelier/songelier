@@ -13,10 +13,8 @@ from conftest import (
     BASE_URL,
     WALK_OF_LIFE,
     AudioFactory,
-    add_all,
+    add_songs,
     files_under,
-    library,
-    upload,
 )
 from fastapi.testclient import TestClient
 from subsonic_schema import make_key
@@ -34,15 +32,13 @@ DAY = 24 * 60 * 60
 def songs(michael: TestClient, make_audio: AudioFactory, *titles: str) -> list[int]:
     """Songs in the Collection, each played once on a phone at 64 kbps so it
     has a copy in the cache; their ids in the order given."""
-    upload(
+    ids = add_songs(
         michael,
         *[
             make_audio("flac", seconds=2.0, **{**WALK_OF_LIFE, "title": t})
             for t in titles
         ],
     )
-    add_all(michael)
-    ids = {t["title"]: t["id"] for t in library(michael)["tracks"]}
     key = make_key(michael)
     for title in titles:
         play(michael, key, ids[title])

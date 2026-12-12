@@ -5,9 +5,15 @@ Every JSON answer is checked against the pinned OpenSubsonic schema.
 """
 
 import pytest
-from conftest import WALK_OF_LIFE, AudioFactory, add_all, library, other_device, upload
+from conftest import (
+    WALK_OF_LIFE,
+    AudioFactory,
+    add_songs,
+    library,
+    other_device,
+)
 from fastapi.testclient import TestClient
-from subsonic_schema import assert_conforms, call, failure, make_key
+from subsonic_schema import call, failure, make_key, ok
 
 SO_FAR_AWAY = {**WALK_OF_LIFE, "title": "So Far Away", "tracknumber": "1/9"}
 MONEY = {**WALK_OF_LIFE, "title": "Money for Nothing", "tracknumber": "2/9"}
@@ -16,14 +22,12 @@ MONEY = {**WALK_OF_LIFE, "title": "Money for Nothing", "tracknumber": "2/9"}
 @pytest.fixture
 def songs(michael: TestClient, make_audio: AudioFactory) -> dict[str, int]:
     """Three songs in the Collection and Michael's Library, by title."""
-    upload(
+    return add_songs(
         michael,
         make_audio("mp3", **WALK_OF_LIFE),
         make_audio("mp3", **SO_FAR_AWAY),
         make_audio("mp3", **MONEY),
     )
-    add_all(michael)
-    return {t["title"]: t["id"] for t in library(michael)["tracks"]}
 
 
 def web_playlist(client: TestClient, name: str, *track_ids: int) -> int:
@@ -38,13 +42,6 @@ def as_seen(client: TestClient, playlist_id: int) -> tuple[str, list[str]]:
     """A Playlist's name and song titles, as the web app shows it."""
     playlist = client.get(f"/api/playlists/{playlist_id}").json()
     return playlist["name"], [e["title"] for e in playlist["entries"]]
-
-
-def ok(client: TestClient, method: str, **params: str | list[str]) -> dict:
-    response = client.get(f"/rest/{method}", params={"f": "json", **params})
-    answer = assert_conforms(method, response)
-    assert answer["status"] == "ok", answer
-    return answer
 
 
 def test_a_phone_app_lists_and_plays_my_playlists(

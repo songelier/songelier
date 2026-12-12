@@ -6,7 +6,7 @@
 // The actions on selected songs are in each row's menu and the bar's.
 // Sorting by a column or searching changes the view, not the Playlist; the
 // "#" column goes back to its own order, the only one songs can be dragged
-// into place in (ticket 28).
+// into place in.
 import { Ellipsis } from '@lucide/vue'
 import { computed, nextTick, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'

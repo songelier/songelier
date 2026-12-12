@@ -4,8 +4,8 @@ from conftest import (
     WALK_OF_LIFE,
     AudioFactory,
     add_all,
+    add_songs,
     inbox_ids,
-    library,
     other_device,
     upload,
 )
@@ -14,7 +14,7 @@ from fastapi.testclient import TestClient
 
 def brothers_in_arms(client: TestClient, make_audio: AudioFactory) -> dict[str, int]:
     """Three songs in the Collection and the importer's Library, by title."""
-    upload(
+    return add_songs(
         client,
         *(
             make_audio("mp3", **{**WALK_OF_LIFE, "title": title, "tracknumber": n})
@@ -22,8 +22,6 @@ def brothers_in_arms(client: TestClient, make_audio: AudioFactory) -> dict[str, 
         ),
         make_audio("mp3", **WALK_OF_LIFE),
     )
-    add_all(client)
-    return {t["title"]: t["id"] for t in library(client)["tracks"]}
 
 
 def ids(client: TestClient, path: str, **params: object) -> list[int]:

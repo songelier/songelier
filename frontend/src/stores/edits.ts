@@ -1,4 +1,4 @@
-// Editing the shared metadata of Collection songs (ticket 15). The edit runs
+// Editing the shared metadata of Collection songs. The edit runs
 // as a job on the server; the jobs store follows it, and the lists reload
 // when it's done (see App.vue).
 import { api, ApiError, uploadRefusal } from '@/api'

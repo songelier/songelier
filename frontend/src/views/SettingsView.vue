@@ -15,7 +15,7 @@ const session = useSessionStore()
 const preferences = usePreferencesStore()
 
 // Every song list's columns and sort, and the opening view, back to the
-// defaults (ticket 30), once confirmed.
+// defaults, once confirmed.
 const viewsMessage = ref<{ text: string; ok: boolean } | null>(null)
 const confirmingReset = ref(false)
 

@@ -1,4 +1,4 @@
-"""Finding a cover online for an Album (ticket 26, ADR-0006).
+"""Finding a cover online for an Album (ADR-0006).
 
 Only when a Member asks: the server searches MusicBrainz for the Album's
 editions and fetches their covers from the Cover Art Archive, at most 1200

@@ -93,7 +93,7 @@ export const useMembersStore = defineStore('members', () => {
     }
   }
 
-  /** A Member's views back to the defaults (ticket 30). */
+  /** A Member's views back to the defaults. */
   async function resetViews(id: number): Promise<string | null> {
     try {
       await api(`/members/${id}/reset-views`, { method: 'POST' })

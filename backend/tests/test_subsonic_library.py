@@ -7,9 +7,15 @@ Every JSON answer is checked against the pinned OpenSubsonic schema.
 from datetime import datetime
 
 import pytest
-from conftest import WALK_OF_LIFE, AudioFactory, add_all, library, other_device, upload
+from conftest import (
+    WALK_OF_LIFE,
+    AudioFactory,
+    add_songs,
+    library,
+    other_device,
+)
 from fastapi.testclient import TestClient
-from subsonic_schema import assert_conforms, call, failure, make_key
+from subsonic_schema import assert_conforms, call, failure, make_key, ok
 
 SO_FAR_AWAY = {**WALK_OF_LIFE, "title": "So Far Away", "tracknumber": "1/9"}
 
@@ -17,21 +23,16 @@ SO_FAR_AWAY = {**WALK_OF_LIFE, "title": "So Far Away", "tracknumber": "1/9"}
 @pytest.fixture
 def songs(michael: TestClient, make_audio: AudioFactory) -> dict[str, str]:
     """Two songs in the Collection and Michael's Library, by title."""
-    upload(michael, make_audio("mp3", **WALK_OF_LIFE), make_audio("mp3", **SO_FAR_AWAY))
-    add_all(michael)
-    return {t["title"]: f"tr-{t['id']}" for t in library(michael)["tracks"]}
+    added = add_songs(
+        michael, make_audio("mp3", **WALK_OF_LIFE), make_audio("mp3", **SO_FAR_AWAY)
+    )
+    return {title: f"tr-{number}" for title, number in added.items()}
 
 
 def as_seen(client: TestClient, title: str) -> dict:
     """A song as the web app shows it in the Member's Library."""
     (track,) = [t for t in library(client)["tracks"] if t["title"] == title]
     return track
-
-
-def ok(client: TestClient, method: str, **params: str | list[str]) -> None:
-    """Call a method that answers with nothing but "ok"; `id` may be a list."""
-    response = client.get(f"/rest/{method}", params={"f": "json", **params})
-    assert assert_conforms(method, response)["status"] == "ok", response.text
 
 
 def test_a_rating_from_the_phone_shows_in_the_web_app(
