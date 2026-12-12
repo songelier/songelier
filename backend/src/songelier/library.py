@@ -14,8 +14,9 @@ from pydantic import BaseModel, Field
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
-from songelier.auth import CurrentMember, Db, current_member
+from songelier.auth import CurrentMember, current_member
 from songelier.browse import add_browse_routes
+from songelier.deps import Db
 from songelier.models import LibraryEntry, Member, Track, utcnow
 from songelier.track_lists import Mark
 

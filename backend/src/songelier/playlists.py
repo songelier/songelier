@@ -16,7 +16,8 @@ from pydantic import BaseModel, StringConstraints
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
-from songelier.auth import CurrentMember, Db, current_member
+from songelier.auth import CurrentMember, current_member
+from songelier.deps import Db
 from songelier.library import add_to_library
 from songelier.models import Member, Playlist, PlaylistEntry, Track, utcnow
 from songelier.track_lists import TrackRow, tracks_by_id

@@ -4,14 +4,15 @@ song, Album or artist, and to fix the shared metadata of (ADR-0003)."""
 from pathlib import Path
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, Form, HTTPException, Request, UploadFile, status
+from fastapi import APIRouter, Depends, Form, HTTPException, UploadFile, status
 from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from songelier.auth import CurrentMember, Db, current_member, require_admin
+from songelier.auth import CurrentMember, current_member, require_admin
 from songelier.browse import add_browse_routes
-from songelier.jobs import JobContext, JobOut, Worker, handles, job_out
+from songelier.deps import Db, StorageDep
+from songelier.jobs import JobContext, JobOut, WorkerDep, handles, job_out
 from songelier.models import LibraryEntry, Member, PlaylistEntry, Track
 from songelier.storage import EDITABLE, Storage
 from songelier.tags import (
@@ -69,16 +70,12 @@ def tags(body: TrackIds, db: Db) -> TaggedTracks:
     )
 
 
-def get_worker(request: Request) -> Worker:
-    return request.app.state.worker
-
-
 @router.post("/edit", status_code=status.HTTP_202_ACCEPTED)
 def edit(
     body: TagEdit,
     member: CurrentMember,
     db: Db,
-    worker: Annotated[Worker, Depends(get_worker)],
+    worker: WorkerDep,
 ) -> JobOut:
     """Fix the shared metadata of Collection Tracks, for every Member: one,
     or several at once (such as a whole Album). Any Member may. A job
@@ -91,10 +88,6 @@ def edit(
     return job_out(worker.submit(db, "edit_collection", payload, member_id=member.id))
 
 
-def get_storage(request: Request) -> Storage:
-    return request.app.state.storage
-
-
 @uploads.post(
     "/artwork",
     status_code=status.HTTP_202_ACCEPTED,
@@ -105,8 +98,8 @@ def set_artwork(
     image: UploadFile,
     member: CurrentMember,
     db: Db,
-    storage: Annotated[Storage, Depends(get_storage)],
-    worker: Annotated[Worker, Depends(get_worker)],
+    storage: StorageDep,
+    worker: WorkerDep,
 ) -> JobOut:
     """Make a JPEG or PNG the cover of Collection Tracks, such as a whole
     Album, in their files, for every Member."""
@@ -215,9 +208,7 @@ def preview_deletion(body: Deletion, db: Db) -> DeletionPreview:
 
 
 @router.post("/delete", dependencies=[Depends(deleting)])
-def delete_songs(
-    body: Deletion, db: Db, storage: Annotated[Storage, Depends(get_storage)]
-) -> dict[str, int]:
+def delete_songs(body: Deletion, db: Db, storage: StorageDep) -> dict[str, int]:
     """Delete songs from the Collection, for everyone: the Track, its Library
     and Playlist entries and search entry (the database cascades), its file
     and the folders that leaves empty, and its cached conversions.

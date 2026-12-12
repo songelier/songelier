@@ -3,7 +3,7 @@
 import hashlib
 import json
 import secrets
-from collections.abc import Callable, Iterator
+from collections.abc import Callable
 from datetime import datetime, timedelta
 from typing import Annotated, Any
 
@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
+from songelier.deps import Db
 from songelier.members import (
     MIN_PASSWORD_LENGTH,
     MemberColor,
@@ -38,15 +39,6 @@ LOGIN_WINDOW = timedelta(minutes=15)
 SEEN_EVERY = timedelta(minutes=5)
 MAX_FAILURES_PER_USERNAME = 5
 MAX_FAILURES_PER_CLIENT = 20
-
-
-def get_db(request: Request) -> Iterator[Session]:
-    with Session(request.app.state.engine) as db:
-        yield db
-
-
-# Given back before the answer is sent: sending a song can take minutes.
-Db = Annotated[Session, Depends(get_db, scope="function")]
 
 
 def _settings(request: Request) -> Settings:

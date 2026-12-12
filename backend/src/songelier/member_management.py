@@ -20,8 +20,8 @@ from pydantic import BaseModel
 from sqlalchemy import Select, delete, func, select
 from sqlalchemy.orm import Session
 
-from songelier.auth import Db, require_admin, reset_views
-from songelier.inbox import StorageDep
+from songelier.auth import require_admin, reset_views
+from songelier.deps import Db, StorageDep
 from songelier.members import (
     MemberColor,
     MemberError,

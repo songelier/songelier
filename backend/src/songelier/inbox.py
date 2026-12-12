@@ -20,7 +20,6 @@ from fastapi import (
     File,
     Form,
     HTTPException,
-    Request,
     UploadFile,
     status,
 )
@@ -28,8 +27,9 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from songelier.auth import CurrentMember, Db, current_member
-from songelier.jobs import JobContext, JobOut, Worker, handles, job_out
+from songelier.auth import CurrentMember, current_member
+from songelier.deps import Db, StorageDep
+from songelier.jobs import JobContext, JobOut, WorkerDep, handles, job_out
 from songelier.models import Job, LibraryEntry, Member, Track, utcnow
 from songelier.storage import (
     EDITABLE,
@@ -70,20 +70,6 @@ uploads = APIRouter(
     dependencies=[Depends(current_member)],
     route_class=UploadRoute,
 )
-
-
-def get_storage(request: Request) -> Storage:
-    return request.app.state.storage
-
-
-StorageDep = Annotated[Storage, Depends(get_storage)]
-
-
-def get_worker(request: Request) -> Worker:
-    return request.app.state.worker
-
-
-WorkerDep = Annotated[Worker, Depends(get_worker)]
 
 
 @uploads.post("", status_code=status.HTTP_202_ACCEPTED)

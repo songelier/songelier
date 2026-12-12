@@ -22,8 +22,8 @@ from fastapi import Response, status
 from PIL import Image
 from sqlalchemy import select
 
+from songelier.deps import get_storage
 from songelier.ffmpeg import TranscodeBusy, TranscodeError
-from songelier.inbox import get_storage
 from songelier.models import Track
 from songelier.storage import CONVERSIONS, read_artwork
 from songelier.stream import AUDIO_TYPES, audio_response, collection_track

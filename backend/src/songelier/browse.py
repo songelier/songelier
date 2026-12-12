@@ -6,7 +6,8 @@ from typing import Annotated
 
 from fastapi import APIRouter, Query
 
-from songelier.auth import CurrentMember, Db
+from songelier.auth import CurrentMember
+from songelier.deps import Db
 from songelier.track_lists import (
     AlbumPage,
     ArtistPage,

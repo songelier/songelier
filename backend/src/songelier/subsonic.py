@@ -28,7 +28,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 
 from songelier.api_keys import member_for_key, member_for_login
-from songelier.auth import Db
+from songelier.deps import Db
 from songelier.members import find_member, is_called
 from songelier.models import Member
 

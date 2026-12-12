@@ -15,7 +15,8 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from songelier.auth import CurrentMember, Db, current_member
+from songelier.auth import CurrentMember, current_member
+from songelier.deps import Db
 from songelier.members import find_member
 from songelier.models import ApiKey, Member, utcnow
 

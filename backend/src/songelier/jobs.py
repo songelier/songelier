@@ -18,14 +18,15 @@ import logging
 import threading
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any
+from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel
 from sqlalchemy import Engine, select, update
 from sqlalchemy.orm import Session
 
-from songelier.auth import CurrentMember, Db, current_member
+from songelier.auth import CurrentMember, current_member
+from songelier.deps import Db
 from songelier.models import Job, utcnow
 from songelier.storage import Storage
 
@@ -145,6 +146,13 @@ class Worker:
                 log.exception("The job worker hit an error")
             self._wake.wait(timeout=30)
             self._wake.clear()
+
+
+def get_worker(request: Request) -> Worker:
+    return request.app.state.worker
+
+
+WorkerDep = Annotated[Worker, Depends(get_worker)]
 
 
 class JobOut(BaseModel):
