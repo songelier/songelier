@@ -215,7 +215,9 @@ def test_codes_are_limited_per_member(michael: TestClient, outbox: Outbox) -> No
     assert give_password(browser(michael), "mette").status_code == 202
 
 
-@pytest.mark.parametrize("what", ["password", "email", "log out", "link", "remove"])
+@pytest.mark.parametrize(
+    "what", ["password", "email", "log out", "others", "link", "remove"]
+)
 def test_a_waiting_code_stops_when_the_account_changes(
     michael: TestClient, outbox: Outbox, what: str
 ) -> None:
@@ -231,6 +233,8 @@ def test_a_waiting_code_stops_when_the_account_changes(
             done = change(michael, "mette", email="new@example.com")
         case "log out":
             done = make_link(michael, "mette", log_out=True)
+        case "others":
+            done = mette.post("/api/me/logins/log-out-others")
         case "link":
             done = use_link(browser(michael), make_link(michael, "mette"))
         case _:

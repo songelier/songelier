@@ -55,6 +55,10 @@ class LoginSession(Base):
     )
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
     expires_at: Mapped[datetime]
+    # For the Member to know it by (logins.py). None from before these were
+    # kept, until it is used again.
+    device: Mapped[str | None] = mapped_column(String(60))  # devices.py
+    last_used_at: Mapped[datetime | None]  # to the nearest few minutes
 
     member: Mapped[Member] = relationship()
 

@@ -18,6 +18,7 @@ from sqlalchemy import delete
 from sqlalchemy.orm import Session
 
 from songelier.deps import Db
+from songelier.devices import describe
 from songelier.limits import (
     forget_browsers,
     forget_failures,
@@ -92,7 +93,7 @@ def current_member(request: Request, response: Response, db: Db) -> Member:
     now = utcnow()
     settings = _settings(request)
     member = session.member
-    changed = _note_seen(member, now)
+    changed = _note_used(request, session, now)
     # Renew at most daily, so sessions on devices in use never run out.
     if session.expires_at - now < settings.session_lifetime - timedelta(days=1):
         session.expires_at = now + settings.session_lifetime
@@ -103,12 +104,14 @@ def current_member(request: Request, response: Response, db: Db) -> Member:
     return member
 
 
-def _note_seen(member: Member, now: datetime) -> bool:
-    """Note that the Member is using the app, for the Members page. At most
-    every few minutes, so that requests don't all write to the database."""
-    if member.last_seen_at and now - member.last_seen_at < SEEN_EVERY:
+def _note_used(request: Request, session: LoginSession, now: datetime) -> bool:
+    """Note that the Member is using the app, for the Members page, and where,
+    for their Settings. At most every few minutes, so that requests don't all
+    write to the database."""
+    if session.last_used_at and now - session.last_used_at < SEEN_EVERY:
         return False
-    member.last_seen_at = now
+    session.last_used_at = session.member.last_seen_at = now
+    session.device = describe(request.headers.get("User-Agent"))
     return True
 
 
@@ -221,16 +224,20 @@ def start_session(
     token = secrets.token_urlsafe(32)
     settings = _settings(request)
     db.execute(delete(LoginSession).where(LoginSession.expires_at <= now))
-    remember_browser(db, request, response, member)
-    db.add(
-        LoginSession(
-            token_hash=hash_token(token),
-            member_id=member.id,
-            created_at=now,
-            expires_at=now + settings.session_lifetime,
+    # The browser forgets the session it had, whoever's it was.
+    if replaced := request.cookies.get(session_cookie(settings)):
+        db.execute(
+            delete(LoginSession).where(LoginSession.token_hash == hash_token(replaced))
         )
+    remember_browser(db, request, response, member)
+    session = LoginSession(
+        token_hash=hash_token(token),
+        member=member,
+        created_at=now,
+        expires_at=now + settings.session_lifetime,
     )
-    _note_seen(member, now)
+    db.add(session)
+    _note_used(request, session, now)
     db.commit()
     _set_cookie(response, token, settings)
 

@@ -31,7 +31,9 @@ const sent = {
 
 async function open(page: Component, handler: Handler, hash = '') {
   const server = stubServer((method, url, body) =>
-    url === '/api/me/api-keys' ? Response.json([]) : handler(method, url, body),
+    ['/api/me/api-keys', '/api/me/logins'].includes(url)
+      ? Response.json([])
+      : handler(method, url, body),
   )
   const blank = { template: '<div />' }
   const router = createRouter({

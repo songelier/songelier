@@ -16,7 +16,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
-from songelier.models import Job, Member, utcnow
+from songelier.models import Job, LoginSession, Member, utcnow
 from songelier.settings import Settings
 
 
@@ -70,6 +70,9 @@ def test_using_the_app_is_noted_as_last_seen(
             update(Member)
             .where(Member.username == "anna")
             .values(last_seen_at=utcnow() - timedelta(days=1))
+        )
+        db.execute(
+            update(LoginSession).values(last_used_at=utcnow() - timedelta(days=1))
         )
         db.commit()
     anna.get("/api/me")

@@ -5,16 +5,19 @@ import { useRoute } from 'vue-router'
 import AppDialog from '@/components/AppDialog.vue'
 import BaseButton from '@/components/BaseButton.vue'
 import ColorPicker from '@/components/ColorPicker.vue'
+import LoggedInDevices from '@/components/LoggedInDevices.vue'
 import SegmentedControl from '@/components/SegmentedControl.vue'
 import PhoneApps from '@/components/PhoneApps.vue'
 import TextField from '@/components/TextField.vue'
 import { type CodeSent, type MemberColor, PASSWORD_HINT, type Theme } from '@/member'
 import { useFeaturesStore } from '@/stores/features'
+import { useLoginsStore } from '@/stores/logins'
 import { usePreferencesStore } from '@/stores/preferences'
 import { useSessionStore } from '@/stores/session'
 
 const session = useSessionStore()
 const features = useFeaturesStore()
+const logins = useLoginsStore()
 const preferences = usePreferencesStore()
 
 // Every song list's columns and sort, and the opening view, back to the
@@ -108,6 +111,7 @@ async function changePassword() {
     return
   }
   current.value = next.value = repeat.value = ''
+  void logins.load()
   passwordMessage.value = {
     text: 'Password changed. Any other devices you use have been logged out.',
     ok: true,
@@ -274,6 +278,8 @@ async function changePassword() {
         Change password
       </BaseButton>
     </form>
+
+    <LoggedInDevices />
   </div>
 
   <AppDialog v-if="confirmingReset" title="Reset your views?" @close="confirmingReset = false">

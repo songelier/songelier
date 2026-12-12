@@ -19,6 +19,7 @@ from songelier import (
     inbox,
     jobs,
     library,
+    logins,
     member_management,
     password_links,
     playlists,
@@ -117,6 +118,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(member_management.router)
     app.include_router(password_links.router)
     app.include_router(email_addresses.router)
+    app.include_router(logins.router)
     app.include_router(covers.router)
     app.include_router(api_keys.router)
     app.include_router(subsonic.router)
