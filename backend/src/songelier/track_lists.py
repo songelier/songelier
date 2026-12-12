@@ -72,7 +72,12 @@ ARTIST_KEY: ColumnElement[str] = func.substr(
 )
 # The full-text index over Tracks (schema migration 0005), by Track id.
 TRACK_SEARCH = table("track_search", column("rowid"))
-IN_ALBUM_ORDER = (Track.disc_number, Track.track_number, Track.id)
+# A song without a disc number is on disc 1, as in the Inbox and file names.
+IN_ALBUM_ORDER = (
+    func.coalesce(Track.disc_number, 1),
+    Track.track_number,
+    Track.id,
+)
 # With no sort chosen, and within equal values: Albums together, each in
 # track order, as desktop music players list a library. Ordering by the album key keeps
 # every song of an Album together, so the list can be shown Album by Album.

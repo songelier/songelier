@@ -6,6 +6,7 @@ from conftest import (
     WALK_OF_LIFE,
     AudioFactory,
     add_all,
+    inbox,
     library,
     other_device,
     upload,
@@ -220,3 +221,26 @@ def test_songs_carry_their_album_and_come_album_by_album(
     assert rows[2]["album_key"] == rows[3]["album_key"]
     assert rows[2]["year"] == 1985
     assert page["total_albums"] == 2
+
+
+def test_songs_without_a_disc_number_are_on_the_first_disc(
+    michael: TestClient, make_audio: AudioFactory
+) -> None:
+    """Many Albums have it on some songs only. The Inbox, the song lists and
+    the file names must agree."""
+    without = {k: v for k, v in WALK_OF_LIFE.items() if k != "discnumber"}
+    upload(
+        michael,
+        make_audio("mp3", **{**without, "title": "Two", "tracknumber": "2"}),
+        make_audio("mp3", **{**WALK_OF_LIFE, "title": "One", "tracknumber": "1"}),
+        make_audio(
+            "mp3",
+            **{**WALK_OF_LIFE, "title": "Three", "tracknumber": "1", "discnumber": "2"},
+        ),
+    )
+    in_order = ["One", "Two", "Three"]
+
+    (waiting,) = inbox(michael)["albums"]
+    assert [t["title"] for t in waiting["tracks"]] == in_order
+    add_all(michael)
+    assert [t["title"] for t in library(michael)["tracks"]] == in_order
