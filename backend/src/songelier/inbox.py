@@ -158,7 +158,7 @@ def run_import(context: JobContext) -> None:
             result["ignored"].append(shown(path))
             path.unlink()
 
-    covers: dict[Path, Path | None] = {}
+    covers: dict[Path, tuple[bytes, str] | None] = {}
     for n, path in enumerate(audio, start=1):
         metadata = read_metadata(path)
         if metadata is None:
@@ -179,9 +179,7 @@ def run_import(context: JobContext) -> None:
                     covers[path.parent] = pick_cover(images)
                 cover = covers[path.parent]
                 if cover is not None:
-                    embed_artwork(
-                        path, cover.read_bytes(), IMAGES[cover.suffix.lower()]
-                    )
+                    embed_artwork(path, *cover)
                     metadata = dataclasses.replace(metadata, has_artwork=True)
             db.add(
                 Track(

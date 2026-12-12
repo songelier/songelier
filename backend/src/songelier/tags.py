@@ -18,6 +18,7 @@ from songelier.storage import (
     Storage,
     TrackMetadata,
     embed_artwork,
+    image_type,
     read_metadata,
     write_tags,
 )
@@ -96,15 +97,6 @@ def retag(path: Path, track: Track, changes: dict[str, Any]) -> None:
 
 
 MAX_IMAGE_BYTES = 20 * 1024 * 1024
-
-
-def image_type(data: bytes) -> str | None:
-    """The media type of a JPEG or PNG image, by its first bytes."""
-    if data.startswith(b"\xff\xd8\xff"):
-        return "image/jpeg"
-    if data.startswith(b"\x89PNG\r\n\x1a\n"):
-        return "image/png"
-    return None
 
 
 def start_set_artwork(

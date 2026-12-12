@@ -13,6 +13,7 @@ import subprocess
 import time
 import uuid
 import zipfile
+from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, BinaryIO
@@ -37,7 +38,7 @@ MAX_NAME_LENGTH = 120
 # that is neither audio nor a cover image (PDFs, cue sheets) is ignored.
 READABLE_AUDIO = {".mp3", ".m4a", ".mp4", ".aac", ".flac", ".ogg", ".oga", ".opus"}
 OTHER_AUDIO = {".wav", ".aif", ".aiff", ".wma", ".ape", ".alac", ".m4p", ".mka"}
-IMAGES = {".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png"}
+IMAGES = {".jpg", ".jpeg", ".png"}
 COVER_NAMES = {"cover", "folder", "front", "album", "artwork"}
 # Files that operating systems leave behind; dropped without a mention.
 JUNK = {".DS_Store", "Thumbs.db", "desktop.ini"}
@@ -111,18 +112,14 @@ def read_metadata(path: Path) -> TrackMetadata | None:
     raw: Any = audio.tags
     if isinstance(audio, MP4):
         compilation = bool(raw and raw.get("cpil"))
-        has_artwork = bool(raw and raw.get("covr"))
         codec = "alac" if audio.info.codec == "alac" else "aac"
     else:
         compilation = text("compilation").lower() in ("1", "true", "yes")
         if isinstance(audio, MP3):
-            has_artwork = bool(raw and raw.getall("APIC"))
             codec = "mp3"
         elif isinstance(audio, FLAC):
-            has_artwork = bool(audio.pictures)
             codec = "flac"
         else:
-            has_artwork = bool(raw and raw.get("metadata_block_picture"))
             codec = "opus" if isinstance(audio, OggOpus) else "vorbis"
 
     return TrackMetadata(
@@ -137,37 +134,55 @@ def read_metadata(path: Path) -> TrackMetadata | None:
         disc_number=disc_number,
         disc_count=disc_count,
         compilation=compilation,
-        has_artwork=has_artwork,
+        has_artwork=_picture(audio) is not None,
         seconds=float(audio.info.length) if audio.info else 0.0,
         codec=codec,
     )
 
 
+def image_type(data: bytes) -> str | None:
+    """The media type of a JPEG or PNG image, by its first bytes."""
+    if data.startswith(b"\xff\xd8\xff"):
+        return "image/jpeg"
+    if data.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "image/png"
+    return None
+
+
+def _embedded(audio: Any) -> Iterator[bytes]:
+    """What the file's tags hold as pictures, which may be anything."""
+    raw = audio.tags
+    if isinstance(audio, MP4):
+        yield from (bytes(cover) for cover in (raw and raw.get("covr")) or [])
+    elif isinstance(audio, MP3):
+        yield from (frame.data for frame in (raw.getall("APIC") if raw else []))
+    elif isinstance(audio, FLAC):
+        yield from (picture.data for picture in audio.pictures)
+    else:
+        for block in (raw and raw.get("metadata_block_picture")) or []:
+            try:
+                yield Picture(base64.b64decode(block)).data
+            except ValueError, mutagen.MutagenError:
+                continue  # garbled
+
+
+def _picture(audio: Any) -> tuple[bytes, str] | None:
+    """The first embedded JPEG or PNG and its media type, or None. Told by the
+    picture itself: the type in the tags can claim anything, such as HTML,
+    which a browser would run as a page of this app."""
+    for data in _embedded(audio):
+        if mime := image_type(data):
+            return data, mime
+    return None
+
+
 def read_artwork(path: Path) -> tuple[bytes, str] | None:
-    """The first embedded picture and its media type, or None."""
+    """The file's embedded picture and its media type, or None."""
     try:
         audio = mutagen.File(path)
     except mutagen.MutagenError:
         return None
-    raw: Any = audio.tags if audio else None
-    if isinstance(audio, MP4):
-        covers = (raw and raw.get("covr")) or []
-        if covers:
-            png = covers[0].imageformat == MP4Cover.FORMAT_PNG
-            return bytes(covers[0]), "image/png" if png else "image/jpeg"
-    elif isinstance(audio, MP3):
-        frames = raw.getall("APIC") if raw else []
-        if frames:
-            return frames[0].data, frames[0].mime or "image/jpeg"
-    elif isinstance(audio, FLAC):
-        if audio.pictures:
-            return audio.pictures[0].data, audio.pictures[0].mime or "image/jpeg"
-    elif audio is not None:
-        blocks = (raw and raw.get("metadata_block_picture")) or []
-        if blocks:
-            picture = Picture(base64.b64decode(blocks[0]))
-            return picture.data, picture.mime or "image/jpeg"
-    return None
+    return None if audio is None else _picture(audio)
 
 
 # The metadata a Member can edit, and the "easy" tag names of the text ones.
@@ -271,11 +286,19 @@ def embed_artwork(path: Path, data: bytes, mime: str) -> None:
     audio.save()
 
 
-def pick_cover(images: list[Path]) -> Path | None:
-    """The image in a folder most likely to be the cover: one named like a
-    cover (cover.jpg, folder.png), otherwise the largest."""
-    named = [i for i in images if i.stem.lower() in COVER_NAMES]
-    return max(named or images, key=lambda i: i.stat().st_size, default=None)
+def pick_cover(images: list[Path]) -> tuple[bytes, str] | None:
+    """The picture in a folder most likely to be the cover, and its media
+    type: one named like a cover (cover.jpg, folder.png), otherwise the
+    largest. Files that aren't really pictures are passed over."""
+
+    def likeliest(image: Path) -> tuple[bool, int]:
+        return image.stem.lower() in COVER_NAMES, image.stat().st_size
+
+    for image in sorted(images, key=likeliest, reverse=True):
+        data = image.read_bytes()
+        if mime := image_type(data):
+            return data, mime
+    return None
 
 
 def unpack_zip(archive: Path, target: Path) -> None:
