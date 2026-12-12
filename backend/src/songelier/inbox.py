@@ -30,7 +30,7 @@ from sqlalchemy.orm import Session
 
 from songelier.auth import CurrentMember, Db, current_member
 from songelier.jobs import JobContext, JobOut, Worker, handles, job_out
-from songelier.models import LibraryEntry, Member, Track, utcnow
+from songelier.models import Job, LibraryEntry, Member, Track, utcnow
 from songelier.storage import (
     EDITABLE,
     IMAGES,
@@ -354,10 +354,22 @@ class TrackSelection(BaseModel):
 
 
 def _owned_inbox_tracks(db: Session, member: Member, ids: list[int]) -> list[Track]:
-    """The selected Tracks, which must all be in this Member's Inbox."""
+    """The selected Tracks, which must all be in this Member's Inbox, and not
+    on their way out of it."""
     tracks = [t for t in _inbox_tracks(db, member) if t.id in set(ids)]
     if len(tracks) != len(set(ids)):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Not in your Inbox.")
+    adding = db.scalars(
+        select(Job).where(
+            Job.member_id == member.id,
+            Job.kind == "add_to_collection",
+            Job.status.in_(("queued", "running")),
+        )
+    )
+    if any(set(ids) & set(job.payload["track_ids"]) for job in adding):
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, "These songs are being added to the Collection."
+        )
     return tracks
 
 
@@ -374,23 +386,48 @@ def discard(
     return {"discarded": len(tracks)}
 
 
-@router.post("/add-to-collection")
+@router.post("/add-to-collection", status_code=status.HTTP_202_ACCEPTED)
 def add_to_collection(
-    body: TrackSelection, member: CurrentMember, db: Db, storage: StorageDep
-) -> dict[str, int]:
-    """Add Inbox Tracks to the Collection and the Member's Library."""
+    body: TrackSelection, member: CurrentMember, db: Db, worker: WorkerDep
+) -> JobOut:
+    """Add Inbox Tracks to the Collection and the Member's Library. A job
+    moves the files. Jobs run one at a time in order, so tag edits made
+    before this are saved first."""
     tracks = _owned_inbox_tracks(db, member, body.track_ids)
     tracks.sort(key=lambda t: (t.album_key, t.disc_number or 1, t.track_number or 0))
-    for track in tracks:
-        # One commit per Track, so the database always matches where files are.
-        track.path = storage.move_to_music_folder(
-            track.path, metadata_of(track), Path(track.source_name).stem
-        )
-        track.in_inbox = False
-        track.imported_at = utcnow()
-        db.add(LibraryEntry(member_id=member.id, track_id=track.id))
-        db.commit()
-    return {"added": len(tracks)}
+    payload = {"track_ids": [t.id for t in tracks]}
+    return job_out(worker.submit(db, "add_to_collection", payload, member_id=member.id))
+
+
+@handles("add_to_collection")
+def run_add_to_collection(context: JobContext) -> None:
+    """File each Track in the music folder and put it in the Library.
+
+    Where a file is going is saved in the job before it moves, and cleared
+    once the Track is added, so a move cut off by a restart is finished then.
+    """
+    job, db, storage = context.job, context.db, context.storage
+    member_id = job.member_id
+    assert member_id is not None
+    ids: list[int] = job.payload["track_ids"]
+    result: dict[str, Any] = dict(job.result or {"added": 0})
+    target: str | None = result.pop("moving", None)
+    for n, track_id in enumerate(ids[job.done :], start=job.done + 1):
+        track = db.get(Track, track_id)
+        if track and track.in_inbox and track.imported_by_id == member_id:
+            if target is None:
+                target = storage.new_path(
+                    track.path, metadata_of(track), Path(track.source_name).stem
+                )
+                context.progress(n - 1, len(ids), {**result, "moving": target})
+            storage.move_to_music_folder(track.path, target)
+            track.path = target
+            track.in_inbox = False
+            track.imported_at = utcnow()
+            db.add(LibraryEntry(member_id=member_id, track_id=track.id))
+            result["added"] += 1
+        target = None
+        context.progress(n, len(ids), result)
 
 
 @router.post("/edit", status_code=status.HTTP_202_ACCEPTED)

@@ -7,11 +7,9 @@ import InboxAlbums from '@/components/InboxAlbums.vue'
 import TagEditor from '@/components/TagEditor.vue'
 import { useSelection } from '@/selection'
 import { useInboxStore, type InboxTrack, type TagChanges } from '@/stores/inbox'
-import { describeJob, isActive } from '@/stores/jobs'
-import { useLibraryStore } from '@/stores/trackList'
+import { describeJob, isActive, type Job } from '@/stores/jobs'
 
 const inbox = useInboxStore()
-const library = useLibraryStore()
 onMounted(() => inbox.load())
 
 const picker = ref<HTMLInputElement>()
@@ -41,11 +39,10 @@ function drop(event: DragEvent) {
   importFiles(event.dataTransfer?.files)
 }
 
-async function run(action: () => Promise<string | null>, addsToLibrary: boolean) {
+async function run(action: () => Promise<string | null>) {
   busy.value = true
   error.value = await action()
   busy.value = false
-  if (addsToLibrary && !error.value) library.load()
 }
 
 // Selecting songs, as in the song lists. Songs that leave the Inbox leave
@@ -84,17 +81,18 @@ async function saveTags(changes: TagChanges, cover: File | null) {
   if (!editError.value) editing.value = null
 }
 
-const tagJob = computed(() => inbox.tagJobs.at(-1))
-const tagStatus = computed(() => {
-  const job = tagJob.value
-  if (job && isActive(job)) return `${describeJob(job)}…`
-  if (job?.status === 'failed') return `Couldn't save the tags: ${job.error}`
-  return ''
-})
-
-function allIds() {
-  return inbox.albums.flatMap((a) => a.tracks.map((t) => t.id))
+// What the jobs on these songs are doing, or why the latest failed.
+function status(jobs: Job[], failure: string) {
+  const job = jobs.find(isActive) ?? jobs.at(-1)
+  if (isActive(job)) return [{ text: `${describeJob(job!)}…`, failed: false }]
+  return job?.status === 'failed' ? [{ text: `${failure}: ${job.error}`, failed: true }] : []
 }
+const statuses = computed(() => [
+  ...status(inbox.tagJobs, "Couldn't save the tags"),
+  ...status(inbox.addJobs, "Couldn't add the songs to the Collection"),
+])
+
+const idsToAdd = computed(() => tracks.value.map((t) => t.id).filter((id) => !inbox.adding.has(id)))
 
 function songs(n: number) {
   return `${n} ${n === 1 ? 'song' : 'songs'}`
@@ -203,30 +201,32 @@ function files(n: number) {
         <BaseButton
           v-if="inbox.albums.length > 1"
           variant="primary"
-          :disabled="busy"
-          @click="run(() => inbox.addToCollection(allIds()), true)"
+          :disabled="busy || !idsToAdd.length"
+          @click="run(() => inbox.addToCollection(idsToAdd))"
         >
           Add everything to Collection
         </BaseButton>
       </div>
       <p
-        v-if="tagStatus"
+        v-for="line in statuses"
+        :key="line.text"
         role="status"
         class="text-sm"
-        :class="tagJob?.status === 'failed' ? 'text-danger' : 'text-muted'"
+        :class="line.failed ? 'text-danger' : 'text-muted'"
       >
-        {{ tagStatus }}
+        {{ line.text }}
       </p>
       <div v-if="inbox.albums.length" class="rounded-2xl border border-line bg-panel">
         <InboxAlbums
           :albums="inbox.albums"
           :selected-ids="selected"
           :busy="busy"
+          :adding="inbox.adding"
           @select="select"
           @edit="edit"
           @find-cover="(ids) => edit(ids, true)"
-          @add="(ids) => run(() => inbox.addToCollection(ids), true)"
-          @discard="(ids) => run(() => inbox.discard(ids), false)"
+          @add="(ids) => run(() => inbox.addToCollection(ids))"
+          @discard="(ids) => run(() => inbox.discard(ids))"
         />
       </div>
 
@@ -242,7 +242,7 @@ function files(n: number) {
           small
           variant="danger"
           :disabled="busy"
-          @click="run(() => inbox.discard(selectedIds()), false)"
+          @click="run(() => inbox.discard(selectedIds()))"
         >
           Discard
         </BaseButton>
@@ -250,7 +250,7 @@ function files(n: number) {
           small
           variant="primary"
           :disabled="busy"
-          @click="run(() => inbox.addToCollection(selectedIds()), true)"
+          @click="run(() => inbox.addToCollection(selectedIds()))"
         >
           Add to Collection
         </BaseButton>

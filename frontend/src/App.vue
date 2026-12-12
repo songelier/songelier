@@ -56,10 +56,10 @@ watch(
   { immediate: true },
 )
 
-// A saved Collection edit or new cover changes songs every list may show:
+// A saved Collection edit, a new cover or added songs change what lists show:
 // reload those that are loaded, keeping their search and order. New covers
 // get a new address, so pictures already on the page are fetched again.
-const changesSongs = ['edit_collection', 'set_artwork']
+const changesSongs = ['edit_collection', 'set_artwork', 'add_to_collection']
 watch(
   () =>
     jobs.jobs

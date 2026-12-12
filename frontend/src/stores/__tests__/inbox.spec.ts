@@ -151,21 +151,48 @@ describe('inbox store', () => {
     expect(inbox.count).toBe(1)
   })
 
-  it('adds Tracks to the Collection and reloads', async () => {
+  it('adds songs to the Collection as a job, and reloads when it is done', async () => {
+    vi.useFakeTimers()
     const posted: unknown[] = []
+    let finished = false
+    const adding = (status: Job['status'], done: number) => ({
+      ...job(status, done, 1),
+      kind: 'add_to_collection',
+    })
     stubServer((method, url, body) => {
       if (method === 'POST') {
         posted.push([url, body])
-        return Response.json({ added: 1 })
+        return Response.json(adding('queued', 0))
       }
-      return Response.json({ count: 0, albums: [] })
+      if (url === '/api/jobs/5') {
+        finished = true
+        return Response.json(adding('done', 1))
+      }
+      return Response.json(finished ? { count: 0, albums: [] } : { count: 1, albums: [album] })
     })
     const inbox = useInboxStore()
+    await inbox.load()
 
     expect(await inbox.addToCollection([7])).toBeNull()
-
     expect(posted).toEqual([['/api/inbox/add-to-collection', { track_ids: [7] }]])
+    expect([...inbox.adding]).toEqual([7])
+    expect(inbox.count).toBe(1)
+
+    await vi.advanceTimersByTimeAsync(POLL_MS)
+    expect(inbox.adding.size).toBe(0)
     expect(inbox.count).toBe(0)
+  })
+
+  it('says when songs are being added already', async () => {
+    const detail = 'These songs are being added to the Collection.'
+    stubServer((method) =>
+      method === 'POST' ? apiError(409, detail) : Response.json({ count: 1, albums: [album] }),
+    )
+    const inbox = useInboxStore()
+
+    expect(await inbox.addToCollection([7])).toBe(detail)
+    expect(await inbox.editTags([7], { title: 'X' })).toBe(detail)
+    expect(await inbox.discard([7])).toBe(detail)
   })
 
   it('discards Tracks and says when it failed', async () => {

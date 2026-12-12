@@ -184,7 +184,9 @@ def add_all(client: TestClient) -> None:
     response = client.post(
         "/api/inbox/add-to-collection", json={"track_ids": inbox_ids(client)}
     )
-    assert response.status_code == 200, response.text
+    assert response.status_code == 202, response.text
+    job = response.json()
+    assert job["status"] == "done", job
 
 
 def library(client: TestClient, **params: object) -> dict:

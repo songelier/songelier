@@ -72,4 +72,14 @@ describe('jobs store', () => {
     expect(describeJob(job(1, 'running', 17, 40))).toBe('Importing 18 of 40 songs')
     expect(describeJob(job(1, 'running', 40, 40))).toBe('Importing 40 of 40 songs')
   })
+
+  it('says how far adding to the Collection is', () => {
+    const adding = { kind: 'add_to_collection' }
+    expect(describeJob({ ...job(1, 'queued'), ...adding })).toBe(
+      'Waiting to add songs to the Collection',
+    )
+    expect(describeJob({ ...job(1, 'running', 2, 12), ...adding })).toBe(
+      'Adding 3 of 12 songs to the Collection',
+    )
+  })
 })

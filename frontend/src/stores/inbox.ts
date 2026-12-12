@@ -2,7 +2,7 @@ import { computed, ref, watch } from 'vue'
 import { defineStore } from 'pinia'
 
 import { api, ApiError, uploadRefusal } from '@/api'
-import { useJobsStore, type Job } from './jobs'
+import { isActive, useJobsStore, type Job } from './jobs'
 
 export interface InboxTrack extends Tags {
   id: number
@@ -45,10 +45,15 @@ export interface ImportResult {
   ignored: string[]
 }
 
+/** Jobs that change what's in the Inbox. */
+const INBOX_JOBS = ['import', 'edit_tags', 'set_artwork', 'add_to_collection']
+
 const UNREACHABLE = "Can't reach the server. Check that it's running, then try again."
 
 function message(error: unknown, fallback: string): string {
-  return error instanceof ApiError ? fallback : UNREACHABLE
+  if (!(error instanceof ApiError)) return UNREACHABLE
+  // 409: the songs are being added to the Collection already.
+  return error.status === 409 ? error.message : fallback
 }
 
 /**
@@ -70,12 +75,19 @@ export const useInboxStore = defineStore('inbox', () => {
   const tagJobs = computed(() =>
     jobs.jobs.filter((job) => job.kind === 'edit_tags' || job.kind === 'set_artwork'),
   )
-  // Reload as Imports land songs and edits are saved, so the Inbox and the
-  // sidebar count keep up.
+  /** Songs being added to the Collection, newest last, and which they are:
+   * they stay in the Inbox until the job has moved their files. */
+  const addJobs = computed(() => jobs.jobs.filter((job) => job.kind === 'add_to_collection'))
+  const idsOfAddJob = ref<Record<number, number[]>>({})
+  const adding = computed(
+    () => new Set(addJobs.value.filter(isActive).flatMap((job) => idsOfAddJob.value[job.id] ?? [])),
+  )
+  // Reload as Imports land songs, edits are saved and songs are added, so the
+  // Inbox and the sidebar count keep up.
   watch(
     () =>
       jobs.jobs
-        .filter((job) => ['import', 'edit_tags', 'set_artwork'].includes(job.kind))
+        .filter((job) => INBOX_JOBS.includes(job.kind))
         .map((job) => `${job.id}:${job.status}:${job.done}`)
         .join(),
     (now, before) => now !== before && load(),
@@ -109,17 +121,6 @@ export const useInboxStore = defineStore('inbox', () => {
     }
   }
 
-  async function act(path: string, ids: number[], failure: string): Promise<string | null> {
-    try {
-      await api(path, { method: 'POST', body: { track_ids: ids } })
-      return null
-    } catch (error) {
-      return message(error, failure)
-    } finally {
-      await load()
-    }
-  }
-
   /**
    * Save tag changes to Inbox songs: only the fields given change, and an
    * empty text or null number removes the tag. A job writes the files.
@@ -148,12 +149,31 @@ export const useInboxStore = defineStore('inbox', () => {
     }
   }
 
-  function discard(ids: number[]): Promise<string | null> {
-    return act('/inbox/discard', ids, "Couldn't discard the songs.")
+  async function discard(ids: number[]): Promise<string | null> {
+    try {
+      await api('/inbox/discard', { method: 'POST', body: { track_ids: ids } })
+      return null
+    } catch (error) {
+      return message(error, "Couldn't discard the songs.")
+    } finally {
+      await load()
+    }
   }
 
-  function addToCollection(ids: number[]): Promise<string | null> {
-    return act('/inbox/add-to-collection', ids, "Couldn't add the songs to the Collection.")
+  /** Start adding songs to the Collection. A job moves their files. */
+  async function addToCollection(ids: number[]): Promise<string | null> {
+    try {
+      const job = await api<Job>('/inbox/add-to-collection', {
+        method: 'POST',
+        body: { track_ids: ids },
+      })
+      idsOfAddJob.value[job.id] = ids
+      jobs.follow(job)
+      return null
+    } catch (error) {
+      await load()
+      return message(error, "Couldn't add the songs to the Collection.")
+    }
   }
 
   function reset(): void {
@@ -161,6 +181,7 @@ export const useInboxStore = defineStore('inbox', () => {
     count.value = 0
     uploading.value = 0
     importError.value = null
+    idsOfAddJob.value = {}
   }
 
   return {
@@ -170,6 +191,8 @@ export const useInboxStore = defineStore('inbox', () => {
     importJob,
     importError,
     tagJobs,
+    addJobs,
+    adding,
     editTags,
     setArtwork,
     load,

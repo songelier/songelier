@@ -43,12 +43,16 @@ export function describeJob(job: Job): string {
     if (job.status === 'queued') return 'Waiting to save the cover'
     return `Saving the cover for ${Math.min(job.done + 1, job.total || 1)} of ${songs(job.total || 1)}`
   }
+  if (job.kind === 'add_to_collection') {
+    if (job.status === 'queued') return 'Waiting to add songs to the Collection'
+    return `Adding ${Math.min(job.done + 1, job.total || 1)} of ${songs(job.total || 1)} to the Collection`
+  }
   return job.status === 'queued' ? 'Waiting to start' : 'Working'
 }
 
 /** Where the Member sees a job's work and result. */
 export function jobRoute(job: Job): RouteLocationRaw | null {
-  return job.kind === 'import' || job.kind === 'edit_tags' ? { name: 'import' } : null
+  return ['import', 'edit_tags', 'add_to_collection'].includes(job.kind) ? { name: 'import' } : null
 }
 
 /**

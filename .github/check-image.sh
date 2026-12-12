@@ -54,14 +54,19 @@ app sh -c 'ffmpeg -v error -f lavfi -i anoisesrc=duration=30 -ac 2 -c:a alac \
   -metadata title=Noise -metadata artist=Testers -metadata album=Checks /tmp/song.m4a
   cat /tmp/song.m4a; rm /tmp/song.m4a' >"$work/song.m4a"
 api -F "files=@$work/song.m4a" "$url/api/inbox" >/dev/null
-for _ in $(seq 60); do
-  api "$url/api/jobs" | grep -q '"status":"done"' && break
-  sleep 0.5
-done
+wait_for_jobs() {
+  for _ in $(seq 60); do
+    [ "$(api "$url/api/jobs?active=true")" = '{"jobs":[]}' ] && return
+    sleep 0.5
+  done
+  fail "a job takes too long: $(api "$url/api/jobs")"
+}
+wait_for_jobs
 id=$(api "$url/api/inbox" | sed -n 's/.*"tracks":\[{"id":\([0-9]*\).*/\1/p')
 [ -n "$id" ] || fail "the song isn't in the Inbox: $(api "$url/api/jobs")"
 api -H 'Content-Type: application/json' -d "{\"track_ids\": [$id]}" \
   "$url/api/inbox/add-to-collection" >/dev/null
+wait_for_jobs
 [ -f "$SONGELIER_MUSIC/Testers/Checks/Noise.m4a" ] || fail "the song isn't in the music folder"
 say "Import, and adding to the Collection"
 

@@ -17,6 +17,8 @@ const props = defineProps<{
   albums: InboxAlbum[]
   selectedIds: Set<string>
   busy?: boolean
+  /** Songs on their way to the Collection. */
+  adding?: Set<number>
 }>()
 
 const emit = defineEmits<{
@@ -42,6 +44,7 @@ const blocks = computed(() =>
       key,
       album,
       ids,
+      adding: ids.some((id) => props.adding?.has(id)),
       title: album.album || 'Unknown Album',
       cover: album.tracks.find((t) => t.has_artwork),
       details: [
@@ -111,10 +114,15 @@ function select(id: number, event: MouseEvent) {
           </div>
         </div>
         <div v-else class="mt-3 flex items-center gap-2">
-          <BaseButton small variant="primary" :disabled="busy" @click="emit('add', block.ids)">
-            Add to Collection
+          <BaseButton
+            small
+            variant="primary"
+            :disabled="busy || block.adding"
+            @click="emit('add', block.ids)"
+          >
+            {{ block.adding ? 'Adding…' : 'Add to Collection' }}
           </BaseButton>
-          <MenuButton :label="`More for ${block.title}`" :items="block.menu" />
+          <MenuButton v-if="!block.adding" :label="`More for ${block.title}`" :items="block.menu" />
         </div>
 
         <p

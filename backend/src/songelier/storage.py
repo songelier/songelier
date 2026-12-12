@@ -495,17 +495,29 @@ class Storage:
     def discard_from_inbox(self, relative: str) -> None:
         self.inbox_file(relative).unlink(missing_ok=True)
 
-    def move_to_music_folder(
+    # Only jobs move files into and within the music folder, and they run one
+    # at a time. So a name found free here is still free when the file moves.
+
+    def new_path(
         self, inbox_relative: str, metadata: TrackMetadata, fallback_title: str
     ) -> str:
-        """File an Inbox file at its canonical path. Never overwrites: a name
-        that is taken gets a numeric suffix ("01 Title 2.mp3")."""
-        source = self.inbox_file(inbox_relative)
-        target = self._free_path(
-            canonical_path(metadata, fallback_title, source.suffix)
-        )
-        self._move(source, self.music_file(target))
-        return target
+        """Where an Inbox file goes in the music folder: its canonical path,
+        or with a number if that is taken ("01 Title 2.mp3")."""
+        suffix = Path(inbox_relative).suffix
+        return self._free_path(canonical_path(metadata, fallback_title, suffix))
+
+    def move_to_music_folder(self, inbox_relative: str, target: str) -> None:
+        """File an Inbox file at its new path. After a restart it finishes a
+        move: one that was done, or a copy to another disk cut off halfway."""
+        source, destination = self.inbox_file(inbox_relative), self.music_file(target)
+        if destination.exists() and not source.exists():
+            return
+        try:
+            self._move(source, destination)
+        except OSError:
+            if source.exists():  # leave no half a song behind
+                self.delete_from_music_folder(target)
+            raise
 
     def path_for(
         self, relative: str, metadata: TrackMetadata, fallback_title: str
