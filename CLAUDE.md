@@ -23,7 +23,7 @@ Songelier: Music without Noise. A self-hosted music app for a family.
 | Storage | Music on the NAS through an NFS-backed Docker volume (a local folder in dev); the FLAC transcode cache on the NAS, outside the organized music folder |
 | Playback | Originals streamed with HTTP Range support; ALAC to FLAC on first play, cached |
 | Background work | A jobs table in SQLite with an in-process worker; no Redis or Celery |
-| Auth | The app's own login: server-side sessions in SQLite, HttpOnly + Secure + SameSite=Lax cookie, argon2 password hashing, login rate-limiting. With a mail server, also a code sent by email (ADR-0009). No JWTs |
+| Auth | The app's own login: server-side sessions in SQLite, HttpOnly + Secure + SameSite=Lax cookie, argon2 password hashing, login rate-limiting that can't lock a Member out of a browser they have used (`limits.py`). With a mail server, also a code sent by email (ADR-0009). No JWTs |
 | Deployment | One multi-stage Docker image (Node builds the SPA, Python serves `/api` and the SPA), meant for a home server behind a reverse proxy and reachable only on a private network such as a tailnet. One instance is one household (ADR-0008); what hosting needs is in `docs/hosting.md`. Any particular household's deployment is kept outside this repo |
 
 ### Design

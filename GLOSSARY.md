@@ -63,3 +63,7 @@ _Avoid_: Recovery link, password reset token
 **Login code**:
 The six digits mailed to a Member who gave the right password, to finish logging in. Only instances with a mail server use them. It works for 10 minutes, once, and only in the browser that asked for it. Invite links and Reset links log in without one.
 _Avoid_: Second factor, 2FA, one-time password, verification code
+
+**Known browser**:
+A browser where a Member has logged in during the past year. Wrong passwords typed elsewhere never keep the Member out of it. Several Members can share one, and each knows it only by logging in there.
+_Avoid_: Trusted device, remembered device

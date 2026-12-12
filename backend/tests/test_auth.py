@@ -1,4 +1,4 @@
-"""The HTTP API seam: logging in, sessions, settings and rate-limiting."""
+"""The HTTP API seam: logging in, sessions and settings."""
 
 import sqlite3
 from datetime import datetime, timedelta
@@ -6,7 +6,6 @@ from datetime import datetime, timedelta
 from conftest import BASE_URL, PASSWORD, AddMember, log_in
 from fastapi.testclient import TestClient
 
-from songelier import auth
 from songelier.models import utcnow
 from songelier.settings import Settings
 
@@ -219,70 +218,3 @@ def test_changing_password_logs_out_other_devices(
     )
     assert old.status_code == 401
     log_in(client, "Michael", "a new secret")
-
-
-def fail_login(client: TestClient, username: str) -> int:
-    return client.post(
-        "/api/session", json={"username": username, "password": "wrong guess"}
-    ).status_code
-
-
-def test_repeated_failed_logins_for_a_username_are_rate_limited(
-    client: TestClient, add_member: AddMember
-) -> None:
-    add_member("Michael")
-    add_member("Mette")
-    for _ in range(auth.MAX_FAILURES_PER_USERNAME):
-        assert fail_login(client, "michael") == 401
-
-    blocked = client.post(
-        "/api/session", json={"username": "Michael", "password": PASSWORD}
-    )
-
-    assert blocked.status_code == 429
-    assert 0 < int(blocked.headers["Retry-After"]) <= 15 * 60
-    assert blocked.json()["detail"] == (
-        "Too many failed logins. Try again in 15 minutes."
-    )
-    log_in(client, "Mette")  # other Members are not affected
-
-
-def test_repeated_failed_logins_from_a_client_are_rate_limited(
-    client: TestClient, add_member: AddMember
-) -> None:
-    add_member("Mette")
-    for i in range(auth.MAX_FAILURES_PER_CLIENT):
-        assert fail_login(client, f"guess{i}") == 401
-
-    blocked = client.post(
-        "/api/session", json={"username": "Mette", "password": PASSWORD}
-    )
-
-    assert blocked.status_code == 429
-
-
-def test_rate_limiting_forgets_old_failures(
-    client: TestClient, add_member: AddMember, settings: Settings
-) -> None:
-    add_member("Michael")
-    for _ in range(auth.MAX_FAILURES_PER_USERNAME):
-        fail_login(client, "Michael")
-
-    with sqlite3.connect(settings.database_path) as db:
-        old = (utcnow() - timedelta(hours=1)).isoformat(" ")
-        db.execute("UPDATE failed_logins SET at = ?", (old,))
-
-    log_in(client, "Michael")
-
-
-def test_a_successful_login_clears_earlier_failures(
-    client: TestClient, add_member: AddMember
-) -> None:
-    add_member("Michael")
-    for _ in range(auth.MAX_FAILURES_PER_USERNAME - 1):
-        fail_login(client, "Michael")
-    log_in(client, "Michael")
-
-    for _ in range(auth.MAX_FAILURES_PER_USERNAME - 1):
-        assert fail_login(client, "Michael") == 401
-    log_in(client, "Michael")

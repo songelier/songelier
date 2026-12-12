@@ -61,10 +61,21 @@ The mailbox is the key to an account: reset links and codes both go there. So it
 
 Phone apps send their login in the address of every request under `/rest`: the API key itself, or a token that works just as well. Songelier leaves these out of its own log. A reverse proxy in front of it sees the same addresses, so **turn its access log off for `/rest`, or make it leave out the query** (everything after the `?`). The same goes for anything else that records addresses, such as a monitoring service.
 
+Failed logins are in the log with the address they came from, so that you can be alerted or block it:
+
+```
+Failed login: anna, from 203.0.113.9
+Login refused after too many failed ones: anna, from 203.0.113.9
+```
+
+## Wrong passwords
+
+After 5 wrong passwords in 15 minutes, a browser has to wait. One where a Member has logged in before is only held up by its own mistakes, so nobody elsewhere can keep them out of it. All other browsers are also limited per address, and together to 100 wrong passwords a day for one username. While someone is guessing, a Member on a new device may have to wait, or get in with a reset link, which has no such limit.
+
 ## HTTPS
 
 Serve the app over HTTPS, at an address of its own (not under a path). The login cookie only works over HTTPS, except on `localhost`. The reverse proxy must pass on the `Host` header unchanged: the app compares it with where a request says it comes from, to keep other sites from acting for a Member.
 
-Tell the app which address the proxy has, with `FORWARDED_ALLOW_IPS`. It then sees each visitor's own address. Without it all visitors look like one, and a few wrong passwords from one of them can keep everybody from logging in.
+Tell the app which address the proxy has, with `FORWARDED_ALLOW_IPS`. It then sees each visitor's own address. Without it all visitors look like one, and wrong passwords from one of them can keep everybody from logging in on a new device.
 
 The app sends its own security headers, a Content-Security-Policy among them. Don't let the proxy replace them.

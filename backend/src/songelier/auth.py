@@ -1,4 +1,5 @@
-"""Logging in: server-side sessions in a cookie, and login rate-limiting.
+"""Logging in: server-side sessions in a cookie. How often someone may try is
+in limits.py.
 
 With a mail server (ADR-0009), logging in with a password also takes a code,
 mailed to the Member's address. An invite or reset link doesn't, as it comes by
@@ -9,15 +10,22 @@ import json
 import secrets
 from collections.abc import Callable
 from datetime import datetime, timedelta
-from math import ceil
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from pydantic import BaseModel, Field
-from sqlalchemy import ColumnElement, delete, select
-from sqlalchemy.orm import InstrumentedAttribute, Session
+from sqlalchemy import delete
+from sqlalchemy.orm import Session
 
 from songelier.deps import Db
+from songelier.limits import (
+    forget_browsers,
+    forget_failures,
+    limit_mail_requests,
+    log_failure,
+    remember_browser,
+    start_attempt,
+)
 from songelier.mail import Mailer, MailerDep, MailError
 from songelier.mailed_codes import (
     CodeSent,
@@ -37,9 +45,7 @@ from songelier.members import (
 )
 from songelier.models import (
     ApiKey,
-    FailedLogin,
     LoginSession,
-    MailRequest,
     Member,
     PasswordLink,
     utcnow,
@@ -55,25 +61,7 @@ def session_cookie(settings: Settings) -> str:
     return "__Host-session" if settings.secure_cookies else "session"
 
 
-# Rate-limiting: within the window, at most this many failed logins per
-# username, and per client (a client may try several usernames).
-LOGIN_WINDOW = timedelta(minutes=15)
 SEEN_EVERY = timedelta(minutes=5)
-MAX_FAILURES_PER_USERNAME = 5
-MAX_FAILURES_PER_CLIENT = 20
-# Mails with a link or a code. The window is as long as a reset link works, so
-# that the last one mailed still does. Each login code allows a few guesses.
-MailKind = Literal["reset", "confirm", "login"]
-MAIL_WINDOW = timedelta(days=1)
-MAX_MAILS_PER_USERNAME = {"reset": 5, "confirm": 5, "login": 20}
-MAX_MAILS_PER_CLIENT = 20
-TOO_MANY_MAILS = (
-    "Too many mails were asked for. Use the newest one, or try again tomorrow."
-)
-TOO_MANY_CODES = (
-    "Too many login codes were asked for today. Choose a new password with a link"
-    " to get in, or try again tomorrow."
-)
 
 
 def _settings(request: Request) -> Settings:
@@ -160,66 +148,8 @@ class MemberOut(BaseModel):
 
 
 class LoginRequest(BaseModel):
-    username: str
+    username: str = Field(max_length=200)
     password: str
-
-
-def _client(request: Request) -> str:
-    return request.client.host if request.client else "unknown"
-
-
-def _retry_after(
-    db: Session,
-    window: timedelta,
-    now: datetime,
-    *limits: tuple[InstrumentedAttribute[datetime], ColumnElement[bool], int],
-) -> int:
-    """Seconds until this may be tried again; 0 when it may be tried now. Each
-    limit is the time column of what is counted, which rows, and how many."""
-    waits = []
-    for at, counted, limit in limits:
-        times = db.scalars(
-            select(at).where(counted, at > now - window).order_by(at)
-        ).all()
-        if len(times) >= limit:
-            waits.append(times[0] + window - now)
-    return max((int(w.total_seconds()) + 1 for w in waits), default=0)
-
-
-def _too_many(message: str, retry_after: int) -> HTTPException:
-    return HTTPException(
-        status.HTTP_429_TOO_MANY_REQUESTS,
-        message,
-        headers={"Retry-After": str(retry_after)},
-    )
-
-
-def limit_mail_requests(
-    db: Session, request: Request, kind: MailKind, username: str
-) -> None:
-    """Count a request for a mail, or refuse it with 429 when there were too
-    many. The same for a username that doesn't exist, so it tells nothing.
-
-    Login codes aren't limited per client: they take the right password, and a
-    household may share one address."""
-    username = username.strip().lower()
-    client = _client(request)
-    now = utcnow()
-    db.execute(delete(MailRequest).where(MailRequest.at <= now - MAIL_WINDOW))
-    same_kind = MailRequest.kind == kind
-    for_username = same_kind & (MailRequest.username == username)
-    limits = [(MailRequest.at, for_username, MAX_MAILS_PER_USERNAME[kind])]
-    if kind != "login":
-        by_client = same_kind & (MailRequest.client == client)
-        limits.append((MailRequest.at, by_client, MAX_MAILS_PER_CLIENT))
-    retry_after = _retry_after(db, MAIL_WINDOW, now, *limits)
-    if not retry_after:
-        db.add(MailRequest(kind=kind, username=username, client=client, at=now))
-    db.commit()
-    if retry_after:
-        raise _too_many(
-            TOO_MANY_CODES if kind == "login" else TOO_MANY_MAILS, retry_after
-        )
 
 
 @public.post("/session")
@@ -228,35 +158,13 @@ def log_in(
 ) -> MemberOut | CodeSent:
     """Log in, starting a session in a cookie. With a mail server it answers
     202 instead, and the code just mailed is needed too (POST /session/code)."""
-    username = body.username.strip().lower()
-    client = _client(request)
-    now = utcnow()
-    db.execute(delete(FailedLogin).where(FailedLogin.at <= now - LOGIN_WINDOW))
-    db.execute(delete(LoginSession).where(LoginSession.expires_at <= now))
-
-    retry_after = _retry_after(
-        db,
-        LOGIN_WINDOW,
-        now,
-        (FailedLogin.at, FailedLogin.username == username, MAX_FAILURES_PER_USERNAME),
-        (FailedLogin.at, FailedLogin.client == client, MAX_FAILURES_PER_CLIENT),
-    )
-    if retry_after:
-        db.commit()
-        minutes = ceil(retry_after / 60)
-        raise _too_many(
-            "Too many failed logins. Try again in"
-            f" {minutes} {'minute' if minutes == 1 else 'minutes'}.",
-            retry_after,
-        )
-
-    member = find_member(db, username)
+    member = find_member(db, body.username)
+    attempt = start_attempt(db, request, body.username, member)
     if member is None or not password_matches(member, body.password):
-        db.add(FailedLogin(username=username, client=client, at=now))
-        db.commit()
+        log_failure("Failed login", request, member)
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Wrong username or password.")
 
-    db.execute(delete(FailedLogin).where(FailedLogin.username == username))
+    forget_failures(db, attempt)
     if mailer.on:
         db.commit()
         response.status_code = status.HTTP_202_ACCEPTED
@@ -314,6 +222,8 @@ def start_session(
     now = utcnow()
     token = secrets.token_urlsafe(32)
     settings = _settings(request)
+    db.execute(delete(LoginSession).where(LoginSession.expires_at <= now))
+    remember_browser(db, request, response, member)
     db.add(
         LoginSession(
             token_hash=hash_token(token),
@@ -330,8 +240,9 @@ def start_session(
 def log_out_everywhere(db: Session, member: Member) -> None:
     """End all the Member's sessions and revoke their API keys, for one who may
     have lost control of their account or their phone (ADR-0007). A login that
-    still waits for its code ends too."""
+    still waits for its code ends too, and none of their browsers is known."""
     cancel_codes(db, member)
+    forget_browsers(db, member)
     db.execute(delete(LoginSession).where(LoginSession.member_id == member.id))
     db.execute(delete(ApiKey).where(ApiKey.member_id == member.id))
 
@@ -447,4 +358,5 @@ def change_my_password(
     )
     db.execute(delete(PasswordLink).where(PasswordLink.member_id == member.id))
     cancel_codes(db, member)
+    forget_browsers(db, member, but=request)
     db.commit()

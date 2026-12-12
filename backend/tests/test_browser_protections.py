@@ -90,7 +90,8 @@ def test_without_https_the_cookie_is_plain_and_https_is_not_demanded(
             "/api/session", json={"username": "anna", "password": PASSWORD}
         )
 
-        assert login.headers["set-cookie"].startswith("session=")
+        names = [c.partition("=")[0] for c in login.headers.get_list("set-cookie")]
+        assert sorted(names) == ["browser", "session"]
         assert "strict-transport-security" not in login.headers
         assert client.get("/api/me").status_code == 200
 

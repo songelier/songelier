@@ -114,14 +114,30 @@ class ApiKey(Base):
 
 
 class FailedLogin(Base):
-    """A failed login, kept for a short while for rate-limiting."""
+    """A failed login, kept for a day for rate-limiting (limits.py)."""
 
     __tablename__ = "failed_logins"
 
     id: Mapped[int] = mapped_column(primary_key=True)
     username: Mapped[str] = mapped_column(String(40), index=True)  # lowercased
     client: Mapped[str] = mapped_column(String(64), index=True)
+    # The KnownBrowser it came from, by its token's hash, if any.
+    browser: Mapped[str | None] = mapped_column(String(64))
     at: Mapped[datetime] = mapped_column(default=utcnow, index=True)
+
+
+class KnownBrowser(Base):
+    """A browser where a Member has logged in, which others can't lock them out
+    of (limits.py). Several Members may share one. Only a hash of its cookie's
+    token is stored."""
+
+    __tablename__ = "known_browsers"
+
+    token_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    member_id: Mapped[int] = mapped_column(
+        ForeignKey("members.id", ondelete="CASCADE"), primary_key=True, index=True
+    )
+    used_at: Mapped[datetime]  # when the Member last logged in there
 
 
 class MailRequest(Base):

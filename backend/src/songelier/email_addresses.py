@@ -15,9 +15,9 @@ from songelier.auth import (
     CurrentMember,
     MemberOut,
     current_member,
-    limit_mail_requests,
 )
 from songelier.deps import Db
+from songelier.limits import limit_mail_requests
 from songelier.mail import MailerDep, MailError
 from songelier.mailed_codes import (
     CodeSent,

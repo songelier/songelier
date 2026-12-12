@@ -26,7 +26,7 @@ from sqlalchemy.orm import Session
 
 from songelier import mail
 from songelier.app import create_app
-from songelier.auth import MAIL_WINDOW
+from songelier.limits import DAY
 from songelier.members import create_member
 from songelier.models import Job, MailedCode, MailRequest, PasswordLink, utcnow
 from songelier.settings import MailSettings, Settings
@@ -464,7 +464,7 @@ def test_mails_are_limited_per_username_and_per_client(
     assert answers == [202] * 10 + [429] * 2
 
     with Session(michael.app.state.engine) as db:  # type: ignore[attr-defined]
-        db.execute(update(MailRequest).values(at=utcnow() - MAIL_WINDOW))
+        db.execute(update(MailRequest).values(at=utcnow() - DAY))
         db.commit()
     assert forgot(michael, "michael")[0] == 202
 
