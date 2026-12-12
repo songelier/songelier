@@ -18,6 +18,7 @@ function row(id: number, username: string, admin = false): MemberRow {
     inbox: 0,
     api_keys: 0,
     email: null,
+    email_confirmed: false,
     invited: false,
     can_log_in: true,
     link_expires_at: null,
@@ -46,7 +47,7 @@ describe('members store', () => {
     const members = useMembersStore()
     await members.load()
 
-    expect(await members.add('Anna', 'anna@example.com', false)).toMatchObject({
+    expect(await members.add('Anna', 'anna@example.com', false, false)).toMatchObject({
       link: '/set-password#abc',
     })
 
@@ -113,16 +114,19 @@ describe('members store', () => {
     const members = useMembersStore()
     await members.load()
 
-    expect(await members.makeLink(1, true)).toMatchObject({ link: '/set-password#abc' })
+    expect(await members.makeLink(1, true, false)).toMatchObject({ link: '/set-password#abc' })
 
     expect(server.mock.lastCall![0]).toBe('/api/members/1/link')
-    expect(JSON.parse(server.mock.lastCall![1]!.body as string)).toEqual({ log_out: true })
+    expect(JSON.parse(server.mock.lastCall![1]!.body as string)).toEqual({
+      log_out: true,
+      send: false,
+    })
     expect(members.members[0]).toMatchObject({ api_keys: 0, can_log_in: false })
   })
 
   it("says why a link couldn't be made", async () => {
     stubServer(() => apiError(404, 'No such Member.'))
 
-    expect(await useMembersStore().makeLink(1, false)).toEqual({ error: 'No such Member.' })
+    expect(await useMembersStore().makeLink(1, false, false)).toEqual({ error: 'No such Member.' })
   })
 })

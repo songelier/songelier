@@ -22,10 +22,11 @@ from sqlalchemy.orm import Session
 
 from songelier.auth import log_out_everywhere, require_admin, reset_views
 from songelier.deps import Db, StorageDep
+from songelier.email_addresses import change_email, unconfirm
+from songelier.mail import Mailer, MailerDep, MailError
 from songelier.members import (
     MemberColor,
     MemberError,
-    clean_email,
     create_member,
     has_joined,
 )
@@ -38,7 +39,7 @@ from songelier.models import (
     Playlist,
     Track,
 )
-from songelier.password_links import NewLink, make_link
+from songelier.password_links import NewLink, can_mail, mail_link, make_link
 from songelier.tracks import delete_tracks
 
 LAST_ADMIN = "There must always be at least one Admin."
@@ -55,6 +56,7 @@ class MemberRow(BaseModel):
     username: str
     admin: bool
     email: str | None
+    email_confirmed: bool
     color: MemberColor
     created_at: datetime
     last_seen_at: datetime | None
@@ -76,6 +78,7 @@ class NewMember(BaseModel):
     username: str
     email: str | None = None
     admin: bool = False
+    send: bool = False  # mail them the link
 
 
 class MemberChange(BaseModel):
@@ -87,14 +90,18 @@ class MemberChange(BaseModel):
 
 class LinkRequest(BaseModel):
     log_out: bool = False  # everywhere, now, and not when the link is used
+    send: bool = False  # mail them the link
 
 
 class MemberWithLink(BaseModel):
-    """The Member and the link just made for them, shown this once."""
+    """The Member and the link just made for them. It is shown this once, and
+    only if it wasn't mailed."""
 
     member: MemberRow
-    link: str  # on this instance: "/set-password#..."
+    link: str | None  # on this instance: "/set-password#..."
     expires_at: datetime
+    mailed_to: str | None = None
+    mail_problem: str | None = None  # why it couldn't be mailed
 
 
 def _counts(db: Session, statement: Select) -> dict[int, int]:
@@ -127,6 +134,7 @@ def _rows(db: Session, members: list[Member]) -> list[MemberRow]:
             username=m.username,
             admin=m.admin,
             email=m.email,
+            email_confirmed=m.email_confirmed,
             color=MemberColor(m.color),
             created_at=m.created_at,
             last_seen_at=m.last_seen_at,
@@ -174,20 +182,35 @@ def list_members(db: Db) -> MemberList:
 
 
 @router.post("", status_code=status.HTTP_201_CREATED)
-def add_member(body: NewMember, db: Db) -> MemberWithLink:
-    """A new Member, and the invite link to send them."""
+def add_member(body: NewMember, db: Db, mailer: MailerDep) -> MemberWithLink:
+    """A new Member, and the invite link to send them, or mailed to them."""
     try:
         member = create_member(db, body.username, admin=body.admin, email=body.email)
     except MemberError as error:
         raise _refuse(str(error)) from None
-    link = make_link(db, member)
+    return _with_link(db, member, make_link(db, member), mailer if body.send else None)
+
+
+def _with_link(
+    db: Session, member: Member, link: NewLink, mailer: Mailer | None
+) -> MemberWithLink:
+    """Commit, and mail the link when there is a mailer. If that fails, the
+    Admin gets the link to pass on after all."""
+    mailed_to = problem = None
+    if mailer and can_mail(member):
+        try:
+            mailed_to = mail_link(db, mailer, member, link)
+        except MailError as error:
+            problem = str(error)
+    elif mailer:
+        problem = "They have no confirmed email address."
     db.commit()
-    return _with_link(db, member, link)
-
-
-def _with_link(db: Session, member: Member, link: NewLink) -> MemberWithLink:
     return MemberWithLink(
-        member=_rows(db, [member])[0], link=link.path, expires_at=link.expires_at
+        member=_rows(db, [member])[0],
+        link=None if mailed_to else link.path,
+        expires_at=link.expires_at,
+        mailed_to=mailed_to,
+        mail_problem=problem,
     )
 
 
@@ -206,7 +229,7 @@ def change_member(
         if member.id == admin.id:
             raise _refuse("You change your own email address in Settings.")
         try:
-            member.email = clean_email(body.email)
+            change_email(db, member, body.email)
         except MemberError as error:
             raise _refuse(str(error)) from None
     db.commit()
@@ -215,11 +238,17 @@ def change_member(
 
 @router.post("/{member_id}/link", status_code=status.HTTP_201_CREATED)
 def new_link(
-    member_id: int, body: LinkRequest, admin: CurrentAdmin, db: Db
+    member_id: int,
+    body: LinkRequest,
+    admin: CurrentAdmin,
+    db: Db,
+    mailer: MailerDep,
 ) -> MemberWithLink:
     """A new link for a Member to choose a password with, in place of any they
     had: an invite link if they haven't joined yet, or else a reset link. With
-    `log_out`, their password, sessions and API keys stop working now."""
+    `log_out`, their password, sessions and API keys stop working now, and
+    their address is no longer confirmed: whoever took over the account may
+    have the mailbox too, or have put in their own."""
     member = _member(db, member_id)
     if member.id == admin.id:
         # It would get around the current password, which Settings asks for.
@@ -228,8 +257,9 @@ def new_link(
     if body.log_out:
         member.password_hash = None
         log_out_everywhere(db, member)
-    db.commit()
-    return _with_link(db, member, link)
+        unconfirm(db, member)
+    by_mail = body.send and not body.log_out
+    return _with_link(db, member, link, mailer if by_mail else None)
 
 
 @router.post("/{member_id}/revoke-api-keys")

@@ -89,7 +89,7 @@ def _print_link(settings: Settings, link: NewLink) -> None:
         f"They choose a password with this link, which works once, until"
         f" {link.expires_at:%Y-%m-%d %H:%M} UTC:\n"
     )
-    typer.echo((settings.public_address or "").rstrip("/") + link.path)
+    typer.echo((settings.public_address or "") + link.path)
     if not settings.public_address:
         typer.echo("\nPut your instance's address in front of it.")
 

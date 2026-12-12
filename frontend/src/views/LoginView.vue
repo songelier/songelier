@@ -4,9 +4,11 @@ import { useRoute, useRouter } from 'vue-router'
 
 import BaseButton from '@/components/BaseButton.vue'
 import TextField from '@/components/TextField.vue'
+import { useFeaturesStore } from '@/stores/features'
 import { useSessionStore } from '@/stores/session'
 
 const session = useSessionStore()
+const features = useFeaturesStore()
 const route = useRoute()
 const router = useRouter()
 
@@ -63,7 +65,12 @@ async function submit() {
         <BaseButton variant="primary" type="submit" class="h-12" :disabled="busy"
           >Log in</BaseButton
         >
-        <p class="text-sm text-muted">
+        <p v-if="features.mail" class="text-[15px]">
+          <RouterLink :to="{ name: 'forgot-password' }" class="font-bold text-member"
+            >Forgot your password?</RouterLink
+          >
+        </p>
+        <p v-else class="text-sm text-muted">
           No login yet, or forgot your password? Ask an Admin for a link to choose one.
         </p>
       </form>

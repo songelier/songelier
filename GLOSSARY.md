@@ -57,5 +57,5 @@ A one-time link an Admin makes for a new Member, with which they choose their pa
 _Avoid_: Signup link, activation, registration
 
 **Reset link**:
-A one-time link an Admin makes for a Member who has joined before, with which they choose a new password. It works for 1 day, and changes nothing until it is used.
+A one-time link an Admin makes for a Member who has joined before, with which they choose a new password. It works for 1 day, and changes nothing until it is used. With a mail server, a Member who forgot their password can also have one mailed to them.
 _Avoid_: Recovery link, password reset token

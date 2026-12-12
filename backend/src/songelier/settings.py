@@ -1,11 +1,81 @@
 """Configuration, read from environment variables."""
 
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import timedelta
+from email.utils import parseaddr
 from pathlib import Path
 
 ENV_PREFIX = "SONGELIER_"
+
+
+class SettingsError(ValueError):
+    """Settings that can't work; the message says which."""
+
+
+# How the connection to the mail server is encrypted, and the usual ports.
+MAIL_PORTS = {"starttls": 587, "tls": 465, "none": 25}
+
+
+@dataclass(frozen=True)
+class MailSettings:
+    """The SMTP server that mails are sent through (ADR-0009)."""
+
+    host: str
+    sender: str  # "music@example.com" or "Songelier <music@example.com>"
+    port: int = 587
+    security: str = "starttls"  # one of MAIL_PORTS
+    username: str = ""
+    password: str = field(default="", repr=False)
+
+    def __post_init__(self) -> None:
+        if self.security not in MAIL_PORTS:
+            raise SettingsError(
+                f"{ENV_PREFIX}SMTP_SECURITY must be starttls, tls or none."
+            )
+        if self.username and self.security == "none":
+            raise SettingsError(
+                f"{ENV_PREFIX}SMTP_USERNAME needs an encrypted connection: the"
+                " password would be sent readable."
+            )
+        if "@" not in self.sender_address:
+            raise SettingsError(f"{ENV_PREFIX}MAIL_FROM must be an email address.")
+
+    @property
+    def sender_address(self) -> str:
+        return parseaddr(self.sender)[1]
+
+    @property
+    def sender_domain(self) -> str:
+        return self.sender_address.rpartition("@")[2]
+
+
+def _mail_from_env(public_address: str | None) -> MailSettings | None:
+    """The mail server, or None when there is none."""
+
+    def get(name: str) -> str:
+        return os.environ.get(ENV_PREFIX + name, "").strip()
+
+    if not get("SMTP_HOST"):
+        return None
+    if not get("MAIL_FROM") or not public_address:
+        raise SettingsError(
+            f"Sending mail needs {ENV_PREFIX}MAIL_FROM, and"
+            f" {ENV_PREFIX}PUBLIC_ADDRESS for the links in it."
+        )
+    if not public_address.startswith(("https://", "http://")):
+        raise SettingsError(
+            f"{ENV_PREFIX}PUBLIC_ADDRESS must start with https:// or http://."
+        )
+    security = get("SMTP_SECURITY") or "starttls"
+    return MailSettings(
+        host=get("SMTP_HOST"),
+        sender=get("MAIL_FROM"),
+        port=int(get("SMTP_PORT") or MAIL_PORTS.get(security, 0)),
+        security=security,
+        username=get("SMTP_USERNAME"),
+        password=os.environ.get(ENV_PREFIX + "SMTP_PASSWORD", ""),
+    )
 
 
 @dataclass(frozen=True)
@@ -42,8 +112,10 @@ class Settings:
     # may unpack to. Every other request is limited to far less (app.py).
     max_import_bytes: int = 10_000_000_000
     # The address people open the app at, such as https://music.example.com.
-    # Only the command line needs it, to print whole links.
+    # For links in mails, and whole links on the command line. No "/" at the end.
     public_address: str | None = None
+    # Where mails are sent through. Without it, Admins pass links on themselves.
+    mail: MailSettings | None = None
     # Serve the API's documentation at /docs, for development.
     api_docs: bool = False
     # Run background jobs at once, inside the request that queues them. For
@@ -59,6 +131,10 @@ class Settings:
             return Path(os.environ.get(ENV_PREFIX + name, default))
 
         static = os.environ.get(ENV_PREFIX + "STATIC_DIR")
+        public_address = (
+            os.environ.get(ENV_PREFIX + "PUBLIC_ADDRESS", "").strip().rstrip("/")
+            or None
+        )
         # In GB; 0 means no cap.
         cache_gb = float(os.environ.get(ENV_PREFIX + "TRANSCODE_CACHE_MAX_GB", 10))
         return cls(
@@ -80,7 +156,8 @@ class Settings:
             ),
             secure_cookies=os.environ.get(ENV_PREFIX + "SECURE_COOKIES", "true")
             != "false",
-            public_address=os.environ.get(ENV_PREFIX + "PUBLIC_ADDRESS") or None,
+            public_address=public_address,
+            mail=_mail_from_env(public_address),
             api_docs=os.environ.get(ENV_PREFIX + "API_DOCS") == "true",
             lookup_contact=os.environ.get(ENV_PREFIX + "LOOKUP_CONTACT") or None,
         )

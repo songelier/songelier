@@ -30,6 +30,8 @@ class Member(Base):
     password_hash: Mapped[str | None]
     # Only they and Admins see it.
     email: Mapped[str | None] = mapped_column(String(254))
+    # Whether mail sent there has reached them (email_addresses.py).
+    email_confirmed: Mapped[bool] = mapped_column(default=False)
     admin: Mapped[bool] = mapped_column(default=False)
     # Settings the Member chooses for themselves: see members.MemberColor/Theme.
     color: Mapped[str] = mapped_column(String(20))
@@ -68,6 +70,22 @@ class PasswordLink(Base):
     )
     token_hash: Mapped[str] = mapped_column(String(64), unique=True)
     expires_at: Mapped[datetime]
+    # The address it was mailed to, if nobody else has seen it. Using it shows
+    # that the address is right.
+    mailed_to: Mapped[str | None] = mapped_column(String(254))
+
+
+class EmailConfirmation(Base):
+    """The link mailed to a Member to confirm their address. One each, gone
+    when the address changes, and only a hash of its token is stored."""
+
+    __tablename__ = "email_confirmations"
+
+    member_id: Mapped[int] = mapped_column(
+        ForeignKey("members.id", ondelete="CASCADE"), primary_key=True
+    )
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    expires_at: Mapped[datetime]
 
 
 class ApiKey(Base):
@@ -97,6 +115,19 @@ class FailedLogin(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     username: Mapped[str] = mapped_column(String(40), index=True)  # lowercased
+    client: Mapped[str] = mapped_column(String(64), index=True)
+    at: Mapped[datetime] = mapped_column(default=utcnow, index=True)
+
+
+class MailRequest(Base):
+    """Someone asking for a mail with a link, kept for a day for rate-limiting."""
+
+    __tablename__ = "mail_requests"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    kind: Mapped[str] = mapped_column(String(10))  # auth.MailKind
+    # Lowercased, and not always a Member's.
+    username: Mapped[str] = mapped_column(String(40), index=True)
     client: Mapped[str] = mapped_column(String(64), index=True)
     at: Mapped[datetime] = mapped_column(default=utcnow, index=True)
 

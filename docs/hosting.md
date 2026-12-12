@@ -20,6 +20,23 @@ It prints an invite link, with which that person chooses their own password. It 
 
 An Admin who is locked out gets a new link with `songelier reset-password <name>`, also when an invite link has expired.
 
+## Email
+
+With a mail server, Members who forget their password get a link by mail, and Admins can have invite links mailed. It is optional: without one, Admins pass links on themselves. Songelier mails nothing else (ADR-0009). Set these:
+
+| Setting | Value |
+|---|---|
+| `SONGELIER_PUBLIC_ADDRESS` | The address people use, such as `https://music.example.com`. The links in mails start with it |
+| `SONGELIER_SMTP_HOST` | The mail server |
+| `SONGELIER_MAIL_FROM` | The sender, such as `Songelier <music@example.com>` |
+| `SONGELIER_SMTP_USERNAME`, `SONGELIER_SMTP_PASSWORD` | The login, if it needs one |
+| `SONGELIER_SMTP_SECURITY` | `starttls` (the default), `tls`, or `none` for a mail server on your own network that takes no login |
+| `SONGELIER_SMTP_PORT` | Only if it isn't the usual 587, 465 or 25 |
+
+Give each instance a mail account of its own, or at least a password of its own that you can withdraw: whoever gets into the container can read it. Most mail services only take mail from a sender address that belongs to the account.
+
+A Member's address must be confirmed before reset links are mailed there: they get a link when they save it in Settings. To check that mail works, save your own.
+
 ## The container
 
 `compose.yaml` shows how to lock the container down: a read-only image, no capabilities, no way to gain privileges, and limits on memory, CPU and processes. Keep all of that in your own setup. `.github/check-image.sh` starts the image that way and checks that the app works; CI runs it on every push.
@@ -28,7 +45,7 @@ An Admin who is locked out gets a new link with `songelier reset-password <name>
 - **Storage:** the app writes to `/music`, `/data`, `/inbox`, `/transcode-cache`, `/backups` and `/tmp`, and nothing else. `/data` holds the database and must be a local disk, not a network share (ADR-0004). `/tmp` must be on disk too, not in memory: uploads arrive there first, and an Import may be 10 GB (`SONGELIER_MAX_IMPORT_GB`).
 - **Size:** uploads stop when a disk has less than 1 GB free, but Docker doesn't limit how large a volume grows. When instances share a disk, give each a file system or dataset with a quota, or one can fill it for all.
 - **Network:** the app needs to be reached by the reverse proxy and by nothing else, so publish no port on a server. Give each instance a network of its own with the proxy, so that instances can't reach each other.
-- **Outgoing:** only the cover search goes out, to `musicbrainz.org`, `coverartarchive.org` and `archive.org` (ADR-0006). Block the rest if you can, and at least your home network and the server itself: a container can reach those by default.
+- **Outgoing:** the cover search goes to `musicbrainz.org`, `coverartarchive.org` and `archive.org` (ADR-0006), and mail to your mail server, if you set one. Nothing else goes out. Block the rest if you can, and at least your home network and the server itself: a container can reach those by default.
 
 ## Logs
 

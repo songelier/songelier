@@ -6,6 +6,7 @@ from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
+from pydantic import BaseModel
 from starlette.types import ASGIApp
 
 from songelier import (
@@ -14,6 +15,7 @@ from songelier import (
     backup,
     collection,
     covers,
+    email_addresses,
     inbox,
     jobs,
     library,
@@ -26,6 +28,7 @@ from songelier import (
 from songelier.browser import BrowserProtections
 from songelier.db import create_db_engine, upgrade_schema
 from songelier.logs import keep_logins_out
+from songelier.mail import Mailer, MailerDep
 from songelier.settings import Settings
 from songelier.storage import Storage
 
@@ -37,6 +40,16 @@ MAX_REQUEST_BYTES = 1_000_000
 @auth.public.get("/health")
 def health() -> dict[str, str]:
     return {"status": "ok"}
+
+
+class Features(BaseModel):
+    mail: bool  # it can mail links into an account
+
+
+@auth.public.get("/features")
+def features(mailer: MailerDep) -> Features:
+    """What this instance is set up for, for the login page too."""
+    return Features(mail=mailer.on)
 
 
 class App(FastAPI):
@@ -63,6 +76,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             engine, app.state.storage, inline=settings.run_jobs_inline
         )
         app.state.worker.start()
+        app.state.mailer = Mailer(settings)
         nightly = (
             backup.NightlyBackup(settings, engine) if settings.nightly_backup else None
         )
@@ -71,6 +85,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         yield
         if nightly:
             nightly.stop()
+        app.state.mailer.stop()
         app.state.worker.stop()
         engine.dispose()
 
@@ -96,6 +111,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(playlists.router)
     app.include_router(member_management.router)
     app.include_router(password_links.router)
+    app.include_router(email_addresses.router)
     app.include_router(covers.router)
     app.include_router(api_keys.router)
     app.include_router(subsonic.router)

@@ -50,6 +50,16 @@ export const useSessionStore = defineStore('session', () => {
     }
   }
 
+  /** Ask for a reset link by email. Null only says that it was asked for. */
+  async function requestLink(username: string): Promise<string | null> {
+    try {
+      await api('/password-links/request', { method: 'POST', body: { username } })
+      return null
+    } catch (error) {
+      return error instanceof ApiError ? error.message : UNREACHABLE
+    }
+  }
+
   /** Whose invite or reset link this is. It can still be used after this. */
   async function openLink(token: string): Promise<OpenedLink | { error: string }> {
     try {
@@ -135,16 +145,38 @@ export const useSessionStore = defineStore('session', () => {
     }
   }
 
+  /** Mail a link to confirm the Member's address with. */
+  async function sendConfirmation(): Promise<string | null> {
+    try {
+      await api('/me/email/send-confirmation', { method: 'POST' })
+      return null
+    } catch (error) {
+      return error instanceof ApiError ? error.message : UNREACHABLE
+    }
+  }
+
+  async function confirmEmail(token: string): Promise<string | null> {
+    try {
+      member.value = await api<Member>('/me/email/confirm', { method: 'POST', body: { token } })
+      return null
+    } catch (error) {
+      return error instanceof ApiError ? error.message : UNREACHABLE
+    }
+  }
+
   return {
     member,
     checked,
     load,
     login,
+    requestLink,
     openLink,
     useLink,
     logout,
     updateSettings,
     changePassword,
     changeEmail,
+    sendConfirmation,
+    confirmEmail,
   }
 })

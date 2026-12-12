@@ -12,6 +12,7 @@ function logIn(preferences: Record<string, unknown> = {}) {
     color: 'cobalt',
     theme: 'system',
     email: null,
+    email_confirmed: false,
     preferences,
   }
 }

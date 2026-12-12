@@ -29,6 +29,7 @@ def test_logging_in_returns_the_member_and_sets_a_safe_cookie(
         "username": "Michael",
         "admin": True,
         "email": None,
+        "email_confirmed": False,
         "color": "teal",
         "theme": "system",
         "preferences": {},
@@ -59,6 +60,8 @@ def test_every_api_route_except_login_and_health_needs_a_session(
         # The link is what lets someone in.
         ("POST", "/api/password-links/open"),
         ("POST", "/api/password-links/use"),
+        ("POST", "/api/password-links/request"),
+        ("GET", "/api/features"),
     }
     checked = 0
     paths = client.app.openapi()["paths"]  # type: ignore[attr-defined]
@@ -165,6 +168,7 @@ def test_a_member_changes_their_own_settings(
         "username": None,
         "admin": True,
         "email": None,
+        "email_confirmed": False,
         "color": "plum",
         "theme": "dark",
         "preferences": {},

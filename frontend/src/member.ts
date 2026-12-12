@@ -13,6 +13,8 @@ export interface Member {
   admin: boolean
   /** Only they and Admins see it. */
   email: string | null
+  /** They have confirmed it, so a reset link can be mailed there. */
+  email_confirmed: boolean
   color: MemberColor
   theme: Theme
   /** Their choices in the app (see stores/preferences.ts). */

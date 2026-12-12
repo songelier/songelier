@@ -12,6 +12,7 @@ const anna = {
   username: 'anna',
   admin: false,
   email: null,
+  email_confirmed: false,
   color: 'teal',
   theme: 'system',
   preferences: {},

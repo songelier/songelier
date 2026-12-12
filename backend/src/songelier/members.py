@@ -13,7 +13,8 @@ from songelier.models import Member
 MIN_PASSWORD_LENGTH = 8
 MAX_EMAIL_LENGTH = 254
 # Only a mail to it can tell whether an address is right.
-EMAIL_PATTERN = re.compile(r"[^@\s]+@[^@\s]+")
+# Without characters that could make it more than one address in a mail.
+EMAIL_PATTERN = re.compile(r"[^@\s,;:<>()\[\]\\\"]+@[^@\s,;:<>()\[\]\\\"]+")
 USERNAME_PATTERN = re.compile(r"[A-Za-z0-9._-]{1,40}")
 
 _hasher = PasswordHasher()

@@ -11,6 +11,7 @@ import PlayerBar from '@/components/PlayerBar.vue'
 import UpNextPanel from '@/components/UpNextPanel.vue'
 import { applyAppearance } from '@/member'
 import { coverVersion } from '@/music'
+import { useFeaturesStore } from '@/stores/features'
 import { useHealthStore } from '@/stores/health'
 import { useInboxStore } from '@/stores/inbox'
 import { useJobsStore } from '@/stores/jobs'
@@ -34,6 +35,7 @@ const upNextOpen = ref(false)
 
 onMounted(() => {
   health.check()
+  useFeaturesStore().load()
   player.attach(audio.value!)
 })
 watchEffect(() => applyAppearance(session.member))

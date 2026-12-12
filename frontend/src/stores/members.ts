@@ -11,6 +11,7 @@ export interface MemberRow {
   username: string
   admin: boolean
   email: string | null
+  email_confirmed: boolean
   color: MemberColor
   created_at: string
   last_seen_at: string | null
@@ -34,9 +35,12 @@ export interface MemberRow {
 /** A link for choosing a password, the only time it can be shown. */
 export interface NewLink {
   member: MemberRow
-  /** On this instance: "/set-password#...". */
-  link: string
+  /** On this instance: "/set-password#...". Null when it was mailed. */
+  link: string | null
   expires_at: string
+  mailed_to: string | null
+  /** Why it couldn't be mailed, when it should have been. */
+  mail_problem: string | null
 }
 
 /** The server's reason, or that it can't be reached. */
@@ -76,19 +80,24 @@ export const useMembersStore = defineStore('members', () => {
     }
   }
 
-  /** Add a Member. Gives the invite link to send them. */
+  /** Add a Member, and mail them their invite link or get it to send them. */
   function add(
     username: string,
     email: string,
     admin: boolean,
+    send: boolean,
   ): Promise<NewLink | { error: string }> {
-    return forLink('/members', { username, email, admin }, "Couldn't add the Member.")
+    return forLink('/members', { username, email, admin, send }, "Couldn't add the Member.")
   }
 
   /** A new invite or reset link, in place of any they had. Nothing else
    * changes until it is used, unless they are logged out everywhere now. */
-  function makeLink(id: number, logOut: boolean): Promise<NewLink | { error: string }> {
-    return forLink(`/members/${id}/link`, { log_out: logOut }, "Couldn't make a link.")
+  function makeLink(
+    id: number,
+    logOut: boolean,
+    send: boolean,
+  ): Promise<NewLink | { error: string }> {
+    return forLink(`/members/${id}/link`, { log_out: logOut, send }, "Couldn't make a link.")
   }
 
   /** The other changes return null when done, or why they couldn't be. */

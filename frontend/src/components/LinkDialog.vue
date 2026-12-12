@@ -11,7 +11,7 @@ import BaseButton from './BaseButton.vue'
 const props = defineProps<{ made: NewLink }>()
 defineEmits<{ close: [] }>()
 
-const address = window.location.origin + props.made.link
+const address = window.location.origin + (props.made.link ?? '')
 const copied = ref(false)
 const problem = ref<string | null>(null)
 
@@ -28,6 +28,9 @@ async function copy() {
 
 <template>
   <AppDialog :title="`Send ${made.member.username} this link`" @close="$emit('close')">
+    <p v-if="made.mail_problem" class="text-[15px] text-danger" role="alert">
+      It couldn't be mailed, so send it yourself. {{ made.mail_problem }}
+    </p>
     <p class="text-[15px]">
       With it they choose a password and log in. Send it only to them: whoever has the link can use
       it.

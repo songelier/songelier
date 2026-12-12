@@ -8,10 +8,12 @@ import SegmentedControl from '@/components/SegmentedControl.vue'
 import PhoneApps from '@/components/PhoneApps.vue'
 import TextField from '@/components/TextField.vue'
 import type { MemberColor, Theme } from '@/member'
+import { useFeaturesStore } from '@/stores/features'
 import { usePreferencesStore } from '@/stores/preferences'
 import { useSessionStore } from '@/stores/session'
 
 const session = useSessionStore()
+const features = useFeaturesStore()
 const preferences = usePreferencesStore()
 
 // Every song list's columns and sort, and the opening view, back to the
@@ -39,7 +41,8 @@ const color = computed({
     (settingsError.value = await session.updateSettings({ color: value })),
 })
 
-// Links into the account will be sent there later, so it takes the password.
+// Reset links are mailed there, so it takes the password to change it, and
+// the Member confirms it with a link mailed to it.
 const email = ref(session.member?.email ?? '')
 const emailPassword = ref('')
 const emailMessage = ref<{ text: string; ok: boolean } | null>(null)
@@ -55,10 +58,27 @@ async function changeEmail() {
   }
   email.value = session.member?.email ?? ''
   emailPassword.value = ''
+  if (toConfirm.value) return sendConfirmation()
   emailMessage.value = {
     text: email.value ? 'Email address saved.' : 'Email address removed.',
     ok: true,
   }
+}
+
+const toConfirm = computed(
+  () => features.mail && !!session.member?.email && !session.member.email_confirmed,
+)
+
+async function sendConfirmation() {
+  savingEmail.value = true
+  const error = await session.sendConfirmation()
+  savingEmail.value = false
+  emailMessage.value = error
+    ? { text: `Couldn't mail you a link to confirm your address. ${error}`, ok: false }
+    : {
+        text: `We've mailed a link to ${session.member?.email}. Open it to confirm the address.`,
+        ok: true,
+      }
 }
 
 const current = ref('')
@@ -149,8 +169,27 @@ async function changePassword() {
     >
       <h2 id="email" class="font-display text-[22px] font-[650]">Email address</h2>
       <p class="text-[15px] text-muted">
-        Optional. Only you and Admins see it. Songelier doesn't send any mail yet: later it can send
-        you a link when you forget your password.
+        Optional. Only you and Admins see it.
+        {{
+          features.mail
+            ? 'If you forget your password, you can get a link there to choose a new one.'
+            : "This Songelier doesn't send any mail: if you forget your password, ask an Admin for a link."
+        }}
+      </p>
+      <p v-if="toConfirm" class="text-[15px]">
+        <strong>{{ session.member?.email }} isn't confirmed yet.</strong>{{ ' ' }}
+        <button
+          type="button"
+          class="cursor-pointer font-bold text-member underline"
+          :disabled="savingEmail"
+          @click="sendConfirmation"
+        >
+          Mail me a link
+        </button>
+        to confirm it.
+      </p>
+      <p v-else-if="features.mail && session.member?.email" class="text-[15px]">
+        {{ session.member.email }} is confirmed.
       </p>
       <TextField
         v-model="email"

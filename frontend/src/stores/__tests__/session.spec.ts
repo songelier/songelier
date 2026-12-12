@@ -12,6 +12,7 @@ const michael: Member = {
   theme: 'system',
   preferences: {},
   email: null,
+  email_confirmed: false,
 }
 
 type Handler = (method: string, path: string, body: unknown) => Response | Promise<Response>

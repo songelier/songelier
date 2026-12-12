@@ -7,6 +7,8 @@ import { useSessionStore } from '@/stores/session'
 import AlbumView from '@/views/AlbumView.vue'
 import ArtistsView from '@/views/ArtistsView.vue'
 import ArtistView from '@/views/ArtistView.vue'
+import ConfirmEmailView from '@/views/ConfirmEmailView.vue'
+import ForgotPasswordView from '@/views/ForgotPasswordView.vue'
 import ImportView from '@/views/ImportView.vue'
 import LoginView from '@/views/LoginView.vue'
 import MembersView from '@/views/MembersView.vue'
@@ -93,6 +95,19 @@ const routes: RouteRecordRaw[] = [
     name: 'set-password',
     component: SetPasswordView,
     meta: { bare: true, public: true },
+  },
+  {
+    path: '/forgot-password',
+    name: 'forgot-password',
+    component: ForgotPasswordView,
+    meta: { bare: true, public: true },
+  },
+  // Where the link to confirm an address leads (email_addresses.py).
+  {
+    path: '/confirm-email',
+    name: 'confirm-email',
+    component: ConfirmEmailView,
+    meta: { bare: true },
   },
 ]
 

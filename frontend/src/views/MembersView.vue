@@ -15,12 +15,14 @@ import MenuButton, { type MenuItem } from '@/components/MenuButton.vue'
 import TextField from '@/components/TextField.vue'
 import { hasPassed, lastUsed, linkTime } from '@/member'
 import { songCount } from '@/music'
+import { useFeaturesStore } from '@/stores/features'
 import { type MemberRow, type NewLink, useMembersStore } from '@/stores/members'
 import { usePreferencesStore } from '@/stores/preferences'
 import { useSessionStore } from '@/stores/session'
 
 const members = useMembersStore()
 const session = useSessionStore()
+const features = useFeaturesStore()
 const preferences = usePreferencesStore()
 const router = useRouter()
 members.load()
@@ -35,7 +37,9 @@ function isMe(m: MemberRow): boolean {
 /** What they hold; for someone who hasn't joined, that they are invited. */
 function about(m: MemberRow): string {
   const what = m.invited ? 'Invited' : holds(m)
-  return m.email ? `${what} · ${m.email}` : what
+  if (!m.email) return what
+  const unconfirmed = features.mail && !m.invited && !m.email_confirmed
+  return `${what} · ${m.email}${unconfirmed ? ' (not confirmed)' : ''}`
 }
 
 /** How their invite or reset link is doing. Nothing about one that expired
@@ -106,6 +110,7 @@ const name = ref('')
 const email = ref('')
 const makeAdmin = ref(false)
 const logOut = ref(false)
+const send = ref(true) // the link by mail, when it can be
 // The link just made, until the Admin is done with it.
 const made = ref<NewLink | null>(null)
 const problem = ref<string | null>(null)
@@ -118,6 +123,7 @@ function open(which: Dialog, m: MemberRow | null = null) {
   name.value = ''
   email.value = m?.email ?? ''
   makeAdmin.value = logOut.value = false
+  send.value = true
   problem.value = notice.value = null
 }
 
@@ -134,23 +140,41 @@ async function run(work: () => Promise<string | null>, done?: string) {
   notice.value = done ?? null
 }
 
-/** Make a link, then show it in place of the dialog. */
-function runForLink(work: () => Promise<NewLink | { error: string }>) {
-  return run(async () => {
+// An invite link goes to any address, as the account is still empty; a reset
+// link only to one the Member has confirmed, and not when someone else may
+// have taken over the account.
+const canMailInvite = computed(() => features.mail && !!email.value.trim())
+const canMailLink = computed(() => {
+  const m = subject.value
+  return !!m?.email && features.mail && (m.invited || (m.email_confirmed && !logOut.value))
+})
+
+/** Make a link. If it wasn't mailed, show it in place of the dialog. */
+async function runForLink(work: () => Promise<NewLink | { error: string }>) {
+  let mailed: NewLink | null = null
+  await run(async () => {
     const result = await work()
     if ('error' in result) return result.error
-    made.value = result
+    if (result.mailed_to) mailed = result
+    else made.value = result
     return null
   })
+  if (mailed) notice.value = sentNotice(mailed)
+}
+
+function sentNotice({ member, mailed_to, expires_at }: NewLink): string {
+  return `The link for ${member.username} was sent to ${mailed_to}. It works until ${linkTime(expires_at)}.`
 }
 
 function add() {
-  runForLink(() => members.add(name.value.trim(), email.value, makeAdmin.value))
+  runForLink(() =>
+    members.add(name.value.trim(), email.value, makeAdmin.value, canMailInvite.value && send.value),
+  )
 }
 
 function makeLink() {
   const m = subject.value!
-  runForLink(() => members.makeLink(m.id, logOut.value))
+  runForLink(() => members.makeLink(m.id, logOut.value, canMailLink.value && send.value))
 }
 
 function changeEmail() {
@@ -278,8 +302,16 @@ function capitalised(text: string): string {
         autocomplete="off"
         maxlength="254"
       />
+      <label v-if="canMailInvite" class="flex items-center gap-2.5 text-[15px]">
+        <input v-model="send" type="checkbox" class="size-4 accent-member" />
+        Mail them the invite link
+      </label>
       <p class="-mt-2 text-sm text-muted">
-        You get a link to send them, with which they choose their own password.
+        {{
+          canMailInvite && send
+            ? 'With the link they choose their own password.'
+            : 'You get a link to send them, with which they choose their own password.'
+        }}
       </p>
       <label class="flex items-center gap-2.5 text-[15px]">
         <input v-model="makeAdmin" type="checkbox" class="size-4 accent-member" />
@@ -312,7 +344,8 @@ function capitalised(text: string): string {
       </p>
       <template v-else>
         <p class="text-[15px]">
-          You get a link to send them, with which they choose a new password. It works for 1 day.
+          {{ canMailLink && send ? 'They get a link' : 'You get a link to send them' }}, with which
+          they choose a new password. It works for 1 day.
           <template v-if="subject.can_log_in">
             Nothing changes until they use it. Then they're logged out on their other devices{{
               subject.api_keys ? ' and phone apps' : ''
@@ -329,10 +362,19 @@ function capitalised(text: string): string {
           </span>
         </label>
       </template>
+      <label v-if="canMailLink" class="flex items-start gap-2.5 text-[15px]">
+        <input v-model="send" type="checkbox" class="mt-1 size-4 shrink-0 accent-member" />
+        <span class="min-w-0 break-words">Mail it to {{ subject.email }}</span>
+      </label>
+      <p v-else-if="features.mail && subject.email && !logOut" class="text-sm text-muted">
+        It can't be mailed, as they haven't confirmed their email address.
+      </p>
       <p v-if="problem" class="text-[15px] text-danger" role="alert">{{ problem }}</p>
       <div class="flex justify-end gap-2">
         <BaseButton type="button" @click="close">Cancel</BaseButton>
-        <BaseButton variant="primary" type="submit" :disabled="busy">Make link</BaseButton>
+        <BaseButton variant="primary" type="submit" :disabled="busy">
+          {{ canMailLink && send ? 'Send link' : 'Make link' }}
+        </BaseButton>
       </div>
     </form>
   </AppDialog>

@@ -4,7 +4,8 @@ import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
 
 import { stubServer } from '@/stores/__tests__/fakeServer'
-import type { MemberRow } from '@/stores/members'
+import { useFeaturesStore } from '@/stores/features'
+import type { MemberRow, NewLink } from '@/stores/members'
 import { useSessionStore } from '@/stores/session'
 import MembersView from '../MembersView.vue'
 
@@ -27,6 +28,7 @@ function row(id: number, username: string, apiKeys: number, admin = false): Memb
     inbox: 0,
     api_keys: apiKeys,
     email: null,
+    email_confirmed: false,
     invited: false,
     can_log_in: true,
     link_expires_at: null,
@@ -35,7 +37,7 @@ function row(id: number, username: string, apiKeys: number, admin = false): Memb
 
 const NEXT_WEEK = '2099-12-19T14:30:00'
 
-async function setUp(members: MemberRow[]) {
+async function setUp(members: MemberRow[], answer: Partial<NewLink> = {}) {
   const requests: { method: string; url: string; body?: unknown }[] = []
   stubServer((method, url, body) => {
     requests.push(body === undefined ? { method, url } : { method, url, body })
@@ -47,7 +49,14 @@ async function setUp(members: MemberRow[]) {
         can_log_in: false,
         link_expires_at: NEXT_WEEK,
       }
-      return Response.json({ member, link: '/set-password#abc', expires_at: NEXT_WEEK })
+      return Response.json({
+        member,
+        link: '/set-password#abc',
+        expires_at: NEXT_WEEK,
+        mailed_to: null,
+        mail_problem: null,
+        ...answer,
+      })
     }
     return Response.json({ ...members.find((m) => url.includes(`/${m.id}/`))!, api_keys: 0 })
   })
@@ -58,6 +67,7 @@ async function setUp(members: MemberRow[]) {
     theme: 'system',
     preferences: {},
     email: null,
+    email_confirmed: false,
   }
   const page = { template: '<div />' }
   const router = createRouter({
@@ -151,7 +161,7 @@ describe('MembersView', () => {
     expect(requests).toContainEqual({
       method: 'POST',
       url: '/api/members',
-      body: { username: 'anna', email: 'anna@example.com', admin: false },
+      body: { username: 'anna', email: 'anna@example.com', admin: false, send: false },
     })
     const link = `${window.location.origin}/set-password#abc`
     expect(wrapper.get('dialog h2').text()).toBe('Send anna this link')
@@ -183,7 +193,7 @@ describe('MembersView', () => {
       expect(requests.at(-1)).toEqual({
         method: 'POST',
         url: '/api/members/1/link',
-        body: { log_out: logOut },
+        body: { log_out: logOut, send: false },
       })
       dialogButton('Done').click()
       await flushPromises()
@@ -215,5 +225,82 @@ describe('MembersView', () => {
 
     expect(item.attributes('aria-disabled')).toBe('true')
     wrapper.unmount()
+  })
+
+  describe('with a mail server', () => {
+    const confirmed = { ...row(1, 'mette', 0), email: 'm@example.com', email_confirmed: true }
+    const me = row(2, 'michael', 0, true)
+    const sent = { link: null, mailed_to: 'm@example.com' }
+    beforeEach(() => (useFeaturesStore().mail = true))
+
+    it('mails an invite link, and says where it went', async () => {
+      const { wrapper, requests } = await setUp([me], { ...sent, mailed_to: 'anna@example.com' })
+
+      await wrapper
+        .findAll('button')
+        .find((b) => b.text() === 'Add Member')!
+        .trigger('click')
+      await wrapper.findAll('dialog input')[0]!.setValue('anna')
+      expect(wrapper.get('dialog').text()).not.toContain('Mail them')
+      await wrapper.findAll('dialog input')[1]!.setValue('anna@example.com')
+      expect(wrapper.get('dialog').text()).toContain('Mail them the invite link')
+      await wrapper.get('dialog form').trigger('submit')
+      await flushPromises()
+
+      expect(requests.at(-1)!.body).toMatchObject({ send: true })
+      expect(wrapper.find('dialog').exists()).toBe(false)
+      expect(wrapper.get('[role="status"]').text()).toContain(
+        'The link for anna was sent to anna@example.com.',
+      )
+      wrapper.unmount()
+    })
+
+    it('mails a reset link, unless they are logged out everywhere', async () => {
+      const { wrapper, requests } = await setUp([confirmed, me], sent)
+
+      await (await menuItem(wrapper, 'mette', 'Reset password…')).trigger('click')
+      await flushPromises()
+      expect(wrapper.get('dialog').text()).toContain('Mail it to m@example.com')
+      const logOut = wrapper.findAll('dialog input[type="checkbox"]')[0]!
+      await logOut.setValue(true)
+      expect(wrapper.get('dialog').text()).not.toContain('Mail it to')
+      await logOut.setValue(false)
+      await wrapper.get('dialog form').trigger('submit')
+      await flushPromises()
+
+      expect(requests.at(-1)!.body).toEqual({ log_out: false, send: true })
+      wrapper.unmount()
+    })
+
+    it("doesn't offer it for an address that isn't confirmed", async () => {
+      const { wrapper, requests } = await setUp([{ ...confirmed, email_confirmed: false }, me])
+      expect(line(wrapper, 'mette').text()).toContain('m@example.com (not confirmed)')
+
+      await (await menuItem(wrapper, 'mette', 'Reset password…')).trigger('click')
+      await flushPromises()
+      expect(wrapper.get('dialog').text()).toContain("haven't confirmed their email address")
+      await wrapper.get('dialog form').trigger('submit')
+      await flushPromises()
+
+      expect(requests.at(-1)!.body).toEqual({ log_out: false, send: false })
+      wrapper.unmount()
+    })
+
+    it('gives the link after all when the mail fails', async () => {
+      const { wrapper } = await setUp([confirmed, me], {
+        mail_problem: "The mail server can't be reached.",
+      })
+
+      await (await menuItem(wrapper, 'mette', 'Reset password…')).trigger('click')
+      await flushPromises()
+      await wrapper.get('dialog form').trigger('submit')
+      await flushPromises()
+
+      expect(wrapper.get('dialog [role="alert"]').text()).toContain(
+        "The mail server can't be reached.",
+      )
+      expect(wrapper.get('[data-testid="link"]').text()).toContain('/set-password#abc')
+      wrapper.unmount()
+    })
   })
 })
