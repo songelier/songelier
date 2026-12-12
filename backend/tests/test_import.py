@@ -1,5 +1,7 @@
 """The HTTP API seam: Import into the Inbox, adding to the Collection, Library."""
 
+import zipfile
+from io import BytesIO
 from pathlib import Path
 
 import pytest
@@ -268,3 +270,35 @@ def test_the_inbox_warns_about_an_album_without_a_year(
 
     (album,) = inbox(michael)["albums"]
     assert "No year" in album["warnings"]
+
+
+LONG = "Symphony No. 9 in D minor, Op. 125 'Choral': IV. Finale. " * 3
+
+
+@pytest.mark.parametrize("title", [LONG, "交響曲第九番" * 20])
+def test_long_names_are_shortened_but_keep_their_extension(
+    michael: TestClient, make_audio: AudioFactory, settings: Settings, title: str
+) -> None:
+    song = make_audio("flac", **{**WALK_OF_LIFE, "title": title, "artist": title})
+    archive = BytesIO()
+    with zipfile.ZipFile(archive, "w") as packed:
+        packed.writestr("01.flac", song.read_bytes())
+
+    response = michael.post(
+        "/api/inbox",
+        files=[
+            ("files", (f"{title}.FLAC", song.read_bytes())),
+            ("files", (f"{title}.zip", archive.getvalue())),
+        ],
+    )
+
+    assert response.json()["result"] == {"added": 2, "skipped": [], "ignored": []}
+    add_all(michael)
+    names = [Path(f).name for f in files_under(settings.music_root)]
+    assert len(names) == 2
+    assert all(n.endswith(".flac") for n in names)
+    # What Linux allows, "name 2.ext" included.
+    assert all(len(n.encode()) <= 255 for n in names)
+    track_id = library(michael)["tracks"][0]["id"]
+    stream = michael.get(f"/api/tracks/{track_id}/stream")
+    assert stream.headers["content-type"] == "audio/flac"

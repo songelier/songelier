@@ -43,7 +43,7 @@ from songelier.storage import (
     embed_artwork,
     pick_cover,
     read_metadata,
-    safe_name,
+    safe_file_name,
     unpack_zip,
 )
 from songelier.tag_warnings import (
@@ -101,7 +101,7 @@ def import_files(
     zips = storage.staging(staging) / "zips"
     try:
         for n, upload in enumerate(files):
-            name = safe_name(Path(upload.filename or "upload").name)
+            name = safe_file_name(Path(upload.filename or "upload").name)
             if name.lower().endswith(".zip"):
                 # Zips are unpacked by the job: a big one takes a while.
                 target = zips / f"{n:04d}" / name

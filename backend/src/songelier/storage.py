@@ -35,6 +35,10 @@ UNKNOWN_ALBUM = "Unknown Album"
 COMPILATIONS = "Compilations"
 _UNSAFE = re.compile(r'[/\\:*?"<>|\x00-\x1f]')
 MAX_NAME_LENGTH = 120
+# Linux allows 255 bytes, and a Chinese letter takes three. This leaves room
+# for the extension and a number.
+MAX_NAME_BYTES = 230
+MAX_EXTENSION = 10
 # File types an Import recognises. Audio it can't read is reported; anything
 # that is neither audio nor a cover image (PDFs, cue sheets) is ignored.
 READABLE_AUDIO = {".mp3", ".m4a", ".mp4", ".flac", ".ogg", ".oga", ".opus"}
@@ -371,8 +375,16 @@ _NOWHERE = ("", ".", "..")
 
 def safe_name(name: str) -> str:
     """A file or folder name that is safe on every file system."""
-    name = _UNSAFE.sub("_", name).strip().lstrip(".")
-    return name[:MAX_NAME_LENGTH].rstrip(". ") or "_"
+    name = _UNSAFE.sub("_", name).strip().lstrip(".")[:MAX_NAME_LENGTH]
+    name = name.encode(errors="ignore")[:MAX_NAME_BYTES].decode(errors="ignore")
+    return name.rstrip(". ") or "_"
+
+
+def safe_file_name(name: str) -> str:
+    """A safe name for an uploaded file, with the extension it came with
+    however long it is: that tells what the file is."""
+    path = Path(name)
+    return safe_name(path.stem) + _UNSAFE.sub("_", path.suffix[:MAX_EXTENSION])
 
 
 def canonical_path(metadata: TrackMetadata, fallback_title: str, suffix: str) -> Path:
