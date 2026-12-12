@@ -22,6 +22,7 @@ from songelier import (
     subsonic,
 )
 from songelier.db import create_db_engine, upgrade_schema
+from songelier.logs import keep_logins_out
 from songelier.settings import Settings
 from songelier.storage import Storage
 
@@ -38,6 +39,7 @@ def health() -> dict[str, str]:
 def create_app(settings: Settings | None = None) -> FastAPI:
     """Build the app. Called with no arguments, settings come from the environment."""
     settings = settings or Settings.from_env()
+    keep_logins_out()
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:

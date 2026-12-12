@@ -14,7 +14,8 @@ SCHEMA_MIGRATIONS_DIR = Path(__file__).parent / "schema_migrations"
 
 def create_db_engine(settings: Settings) -> Engine:
     """Create an engine for the SQLite file, in WAL mode with foreign keys on."""
-    engine = create_engine(f"sqlite:///{settings.database_path}")
+    # Errors end up in the log, and would name the values: API keys, hashes.
+    engine = create_engine(f"sqlite:///{settings.database_path}", hide_parameters=True)
 
     @event.listens_for(engine, "connect")
     def _configure_sqlite(dbapi_connection: Any, _record: Any) -> None:
