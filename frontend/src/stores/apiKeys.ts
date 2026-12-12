@@ -11,6 +11,8 @@ export interface ApiKey {
   name: string
   created_at: string
   last_used_at: string | null
+  /** Not without the secret key of the server that it was made with. */
+  works: boolean
 }
 
 /** The server's reason, or that it can't be reached. */

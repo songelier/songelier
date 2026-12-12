@@ -17,6 +17,10 @@ services:
     mem_limit: 1g
     cpus: 2
     pids_limit: 256
+    # Settings (docs/hosting.md), and the secrets among them. Not in the repo.
+    env_file:
+      - path: ${SONGELIER_ENV_FILE:-.env}
+        required: false
     volumes:
       - ${SONGELIER_MUSIC:-./dev-music}:/music
       - data:/data

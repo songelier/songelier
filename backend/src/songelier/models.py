@@ -95,8 +95,8 @@ class MailedCode(Base):
 
 class ApiKey(Base):
     """A key a phone app logs in with over OpenSubsonic, as the password. It
-    is stored as it is, because most apps send a token made from the password,
-    and checking one needs the key itself (ADR-0007)."""
+    is encrypted and not hashed, because most apps send a token made from the
+    password, and checking one needs the key itself (ADR-0007)."""
 
     __tablename__ = "api_keys"
 
@@ -105,7 +105,10 @@ class ApiKey(Base):
         ForeignKey("members.id", ondelete="CASCADE"), index=True
     )
     name: Mapped[str] = mapped_column(String(60))
-    key: Mapped[str] = mapped_column(String(64), unique=True)
+    encrypted_key: Mapped[str | None] = mapped_column(String(255))  # vault.py
+    # Only for keys from before they were encrypted, until the app starts with
+    # a secret key.
+    readable_key: Mapped[str | None] = mapped_column(String(64), unique=True)
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
     # When a phone app last used it, to the nearest few minutes.
     last_used_at: Mapped[datetime | None]

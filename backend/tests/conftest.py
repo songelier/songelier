@@ -56,6 +56,7 @@ def settings(tmp_path: Path) -> Settings:
         database_path=tmp_path / "data" / "songelier.db",
         transcode_cache=tmp_path / "transcode-cache",
         backup_dir=tmp_path / "backups",
+        secret_key="a secret key for the tests alone",
         run_jobs_inline=True,
         nightly_backup=False,
     )

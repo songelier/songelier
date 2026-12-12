@@ -39,6 +39,7 @@ The UI follows the Household Classic style. Read `docs/design.md` before buildin
 ### Commands
 
 - Backend (from `backend/`): `uv run songelier serve --reload` (port 8000) (with `SONGELIER_API_DOCS=true`, the API's documentation is at `/docs`), `uv run pytest`, `uv run ruff format .`, `uv run ruff check .`, `uv run pyright`
+- Phone apps need `SONGELIER_SECRET_KEY`: put one in `.env` in the root (see `docs/hosting.md`; git-ignored), and start the backend with `uv run --env-file ../.env songelier serve --reload`. Several `--env-file` can be given
 - Mail in development: `docker compose -f compose.mailpit.yaml up -d` starts Mailpit (mails at http://localhost:8025), and `uv run --env-file mailpit.env songelier serve --reload` (from `backend/`) sends mail there, so logging in takes a code. Started without the env file, the backend sends no mail and asks for no codes
 - Frontend (from `frontend/`): `npm run dev` (proxies `/api` to port 8000), `npm test`, `npm run lint`, `npm run type-check`, `npm run build`
 - New schema migration (from `backend/`): `uv run alembic revision --autogenerate --rev-id NNNN -m "..."`

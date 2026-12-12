@@ -132,7 +132,7 @@ def test_a_database_error_does_not_show_the_key(client: TestClient) -> None:
     with Session(client.app.state.engine) as db:  # type: ignore[attr-defined]
         db.execute(text("ALTER TABLE api_keys RENAME TO gone"))
         with pytest.raises(OperationalError) as error:
-            member_for_key(db, KEY)
+            member_for_key(db, client.app.state.vault, KEY)  # type: ignore[attr-defined]
 
     assert KEY not in str(error.value)
 

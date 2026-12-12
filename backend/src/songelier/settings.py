@@ -78,6 +78,10 @@ def _mail_from_env(public_address: str | None) -> MailSettings | None:
     )
 
 
+# Enough for a random secret that can't be guessed.
+MIN_SECRET_KEY_LENGTH = 32
+
+
 @dataclass(frozen=True)
 class Settings:
     """Where the app keeps its files.
@@ -117,6 +121,9 @@ class Settings:
     # Where mails are sent through. With it, logging in takes a mailed code, and
     # Members need an email address. Without it, Admins pass links on themselves.
     mail: MailSettings | None = None
+    # What the API keys in the database are encrypted with (vault.py). Without
+    # it, phone apps are off.
+    secret_key: str | None = field(default=None, repr=False)
     # Serve the API's documentation at /docs, for development.
     api_docs: bool = False
     # Run background jobs at once, inside the request that queues them. For
@@ -125,6 +132,13 @@ class Settings:
     # Sent with cover searches, as MusicBrainz asks (ADR-0006): an email
     # address or URL of whoever runs the app. Kept out of the repo.
     lookup_contact: str | None = None
+
+    def __post_init__(self) -> None:
+        if self.secret_key and len(self.secret_key) < MIN_SECRET_KEY_LENGTH:
+            raise SettingsError(
+                f"{ENV_PREFIX}SECRET_KEY needs at least {MIN_SECRET_KEY_LENGTH}"
+                " characters. Make one with: openssl rand -base64 32"
+            )
 
     @classmethod
     def from_env(cls) -> Settings:
@@ -159,6 +173,7 @@ class Settings:
             != "false",
             public_address=public_address,
             mail=_mail_from_env(public_address),
+            secret_key=os.environ.get(ENV_PREFIX + "SECRET_KEY", "").strip() or None,
             api_docs=os.environ.get(ENV_PREFIX + "API_DOCS") == "true",
             lookup_contact=os.environ.get(ENV_PREFIX + "LOOKUP_CONTACT") or None,
         )

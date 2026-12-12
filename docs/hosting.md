@@ -20,6 +20,19 @@ With a mail server (see Email), add `--email <address>`. It prints an invite lin
 
 An Admin who is locked out gets a new link with `songelier reset-password <name>`, also when an invite link has expired or mail doesn't work.
 
+## The secret key
+
+Phone apps log in with API keys, which are stored encrypted. That takes a secret of your own, in `SONGELIER_SECRET_KEY`. Without it phone apps are off, and the rest works. `compose.yaml` reads settings from a file called `.env` beside it; this adds a secret to it:
+
+```
+echo "SONGELIER_SECRET_KEY=$(openssl rand -base64 32)" >> .env
+```
+
+- **Keep it with the server's setup,** somewhere you can get it back from, and not in the folder with the backups: whoever has both can read the API keys.
+- **Each instance has its own.**
+- **With another secret the API keys stop working.** Everyone then makes new ones in Settings. If you lose it, nothing else is lost.
+- **API keys from before this version** are encrypted when the app first starts with the secret, and keep working. Backups from before still hold them readable, until the nightly backups have replaced them (14 nights, unless you changed that). Delete copies that you keep elsewhere, or have everyone make new keys.
+
 ## Email
 
 With a mail server, logging in takes a code sent by email as well as the password, Members who forget their password get a link by mail, and Admins can have invite links mailed. Songelier mails nothing else (ADR-0009).

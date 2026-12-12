@@ -31,6 +31,7 @@ from songelier.logs import keep_logins_out
 from songelier.mail import Mailer, MailerDep
 from songelier.settings import Settings
 from songelier.storage import Storage
+from songelier.vault import Vault, VaultDep
 
 # The most a request may send, uploads aside: room for the ids of every song
 # in a large Collection.
@@ -45,12 +46,13 @@ def health() -> dict[str, str]:
 class Features(BaseModel):
     # It can mail links into an account, and logging in takes a mailed code.
     mail: bool
+    phone_apps: bool  # they need the secret key
 
 
 @auth.public.get("/features")
-def features(mailer: MailerDep) -> Features:
+def features(mailer: MailerDep, vault: VaultDep) -> Features:
     """What this instance is set up for, for the login page too."""
-    return Features(mail=mailer.on)
+    return Features(mail=mailer.on, phone_apps=vault.on)
 
 
 class App(FastAPI):
@@ -72,6 +74,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         engine = create_db_engine(settings)
         upgrade_schema(engine)
         app.state.engine = engine
+        app.state.vault = Vault(settings)
+        api_keys.encrypt_readable_keys(engine, app.state.vault)
         app.state.storage = Storage(settings)
         app.state.worker = jobs.Worker(
             engine, app.state.storage, inline=settings.run_jobs_inline

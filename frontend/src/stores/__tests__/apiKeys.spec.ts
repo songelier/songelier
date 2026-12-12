@@ -5,7 +5,7 @@ import { type ApiKey, useApiKeysStore } from '../apiKeys'
 import { apiError, stubServer } from './fakeServer'
 
 function key(id: number, name: string): ApiKey {
-  return { id, name, created_at: '2026-12-12T10:00:00', last_used_at: null }
+  return { id, name, created_at: '2026-12-12T10:00:00', last_used_at: null, works: true }
 }
 
 describe('API keys store', () => {

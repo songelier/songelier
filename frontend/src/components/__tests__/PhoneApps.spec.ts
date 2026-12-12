@@ -3,6 +3,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 
 import { stubServer } from '@/stores/__tests__/fakeServer'
+import { useFeaturesStore } from '@/stores/features'
 import { useSessionStore } from '@/stores/session'
 import PhoneApps from '../PhoneApps.vue'
 
@@ -11,7 +12,13 @@ HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
   this.open = true
 }
 
-const iPad = { id: 1, name: "Mette's iPad", created_at: '2026-12-01T10:00:00', last_used_at: null }
+const iPad = {
+  id: 1,
+  name: "Mette's iPad",
+  created_at: '2026-12-01T10:00:00',
+  last_used_at: null,
+  works: true,
+}
 
 function button(wrapper: ReturnType<typeof mount>, text: string) {
   const found = wrapper.findAll('button').find((b) => b.text() === text)
@@ -30,7 +37,14 @@ describe('PhoneApps', () => {
       if (method === 'POST') {
         const name = (body as { name: string }).name
         return Response.json(
-          { id: 2, name, created_at: '2026-12-12T10:00:00', last_used_at: null, key: 'SECRET' },
+          {
+            id: 2,
+            name,
+            created_at: '2026-12-12T10:00:00',
+            last_used_at: null,
+            works: true,
+            key: 'SECRET',
+          },
           { status: 201 },
         )
       }
@@ -101,6 +115,22 @@ describe('PhoneApps', () => {
 
     expect(requests).toContainEqual({ method: 'DELETE', url: '/api/me/api-keys/1' })
     expect(wrapper.find('li').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('says when a key no longer works, and when phone apps are off', async () => {
+    stubServer(() => Response.json([{ ...iPad, works: false }]))
+    const wrapper = mount(PhoneApps, { attachTo: document.body })
+    await flushPromises()
+    expect(wrapper.get('li').text()).toContain('No longer works. Make a new key for this phone.')
+
+    useFeaturesStore().phoneApps = false
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('Phone apps are turned off on this Songelier.')
+    expect(wrapper.find('form').exists()).toBe(false)
+    expect(wrapper.get('li').text()).not.toContain('Make a new key')
+    expect(button(wrapper, 'Revoke…').exists()).toBe(true)
     wrapper.unmount()
   })
 })

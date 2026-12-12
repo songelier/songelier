@@ -9,13 +9,18 @@ export const useFeaturesStore = defineStore('features', () => {
    * Off until the server has answered. */
   const mail = ref(false)
 
+  /** Phone apps can log in: the instance has a secret key for their API keys. */
+  const phoneApps = ref(true)
+
   async function load(): Promise<void> {
     try {
-      mail.value = (await api<{ mail: boolean }>('/features')).mail
+      const features = await api<{ mail: boolean; phone_apps: boolean }>('/features')
+      mail.value = features.mail
+      phoneApps.value = features.phone_apps
     } catch {
       mail.value = false
     }
   }
 
-  return { mail, load }
+  return { mail, phoneApps, load }
 })

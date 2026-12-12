@@ -6,6 +6,7 @@ import { onMounted, ref } from 'vue'
 
 import { lastUsed } from '@/member'
 import { type ApiKey, useApiKeysStore } from '@/stores/apiKeys'
+import { useFeaturesStore } from '@/stores/features'
 import { useSessionStore } from '@/stores/session'
 import AppDialog from './AppDialog.vue'
 import BaseButton from './BaseButton.vue'
@@ -13,6 +14,7 @@ import TextField from './TextField.vue'
 
 const keys = useApiKeysStore()
 const session = useSessionStore()
+const features = useFeaturesStore()
 onMounted(keys.load)
 
 const address = window.location.origin
@@ -60,12 +62,16 @@ async function revoke() {
     aria-labelledby="phone-apps"
   >
     <h2 id="phone-apps" class="font-display text-[22px] font-[650]">Phone apps</h2>
-    <p class="text-[15px] text-muted">
+    <p v-if="!features.phoneApps" class="text-[15px] text-muted">
+      Phone apps are turned off on this Songelier. Whoever runs it can turn them on by setting a
+      secret key.
+    </p>
+    <p v-else class="text-[15px] text-muted">
       Play your music in an OpenSubsonic app on your phone, such as Nautiline or SubSonify. Log in
       to it with your username, and an API key as the password: your own password won't work there.
     </p>
 
-    <div class="flex flex-col gap-1.5">
+    <div v-if="features.phoneApps" class="flex flex-col gap-1.5">
       <span class="text-sm font-bold">Server address</span>
       <div class="flex items-center gap-2">
         <span class="min-w-0 flex-1 truncate text-[15px] select-all" data-testid="address">{{
@@ -77,7 +83,7 @@ async function revoke() {
       </div>
     </div>
 
-    <div class="flex flex-col gap-1.5">
+    <div v-if="features.phoneApps" class="flex flex-col gap-1.5">
       <span class="text-sm font-bold">Username</span>
       <span class="text-[15px] select-all" data-testid="username">{{
         session.member?.username
@@ -102,7 +108,7 @@ async function revoke() {
       </div>
     </div>
 
-    <form class="flex items-end gap-2" @submit.prevent="create">
+    <form v-if="features.phoneApps" class="flex items-end gap-2" @submit.prevent="create">
       <!-- TextField passes attributes to its input, so the width goes on a wrapper. -->
       <div class="flex-1">
         <TextField
@@ -122,7 +128,12 @@ async function revoke() {
       <li v-for="key in keys.keys" :key="key.id" class="flex items-center gap-3 py-2.5">
         <div class="min-w-0 flex-1">
           <div class="truncate text-[15px] font-bold">{{ key.name }}</div>
-          <div class="text-sm text-muted">Last used: {{ lastUsed(key.last_used_at) }}</div>
+          <div v-if="key.works" class="text-sm text-muted">
+            Last used: {{ lastUsed(key.last_used_at) }}
+          </div>
+          <div v-else class="text-sm text-danger">
+            No longer works.{{ features.phoneApps ? ' Make a new key for this phone.' : '' }}
+          </div>
         </div>
         <BaseButton small variant="danger" @click="revoking = key">Revoke…</BaseButton>
       </li>

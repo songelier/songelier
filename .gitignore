@@ -17,6 +17,9 @@ dev-music/
 # Local app data from the dev loop (database, caches, backups)
 backend/.data/
 
+# Settings with secrets in them (docs/hosting.md)
+.env
+
 # Python tooling
 .venv/
 __pycache__/

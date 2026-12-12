@@ -617,7 +617,7 @@ class TestWithoutMail:
     def test_nothing_is_sent_and_admins_pass_links_on(
         self, michael: TestClient, outbox: Outbox
     ) -> None:
-        assert browser(michael).get("/api/features").json() == {"mail": False}
+        assert browser(michael).get("/api/features").json()["mail"] is False
         assert forgot(michael, "michael") == (
             400,
             {"detail": "Ask an Admin for a link to choose a password."},
@@ -639,4 +639,4 @@ class TestWithoutMail:
 
 
 def test_the_login_page_learns_that_there_is_mail(client: TestClient) -> None:
-    assert client.get("/api/features").json() == {"mail": True}
+    assert client.get("/api/features").json()["mail"] is True

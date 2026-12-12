@@ -14,6 +14,10 @@ SONGELIER_MUSIC=$(mktemp -d)
 export SONGELIER_MUSIC
 chmod 777 "$SONGELIER_MUSIC" # the app's user isn't the one running this
 work=$(mktemp -d)
+# Settings of its own, whatever is in .env.
+export SONGELIER_ENV_FILE=$work/env
+secret=$(openssl rand -base64 32)
+echo "SONGELIER_SECRET_KEY=$secret" >"$SONGELIER_ENV_FILE"
 url=http://127.0.0.1:$SONGELIER_PORT
 
 clean_up() {
@@ -81,7 +85,9 @@ say "playing, seeking and converting"
 
 app songelier backup >/dev/null
 app sh -c 'ls /backups/songelier-*.db' >/dev/null || fail "no backup"
-say "backup"
+app grep -q "$key" /data/songelier.db /data/songelier.db-wal && fail "the API key is in the database"
+app sh -c "grep -q '$key' /backups/*.db" && fail "the API key is in the backup"
+say "backup, without a usable API key in it"
 
 docker compose restart --timeout 10 app >/dev/null 2>&1
 docker compose up --detach --no-build --wait >/dev/null 2>&1

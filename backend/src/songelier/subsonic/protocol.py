@@ -26,9 +26,10 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 
-from songelier.api_keys import member_for_key, member_for_login
+from songelier.api_keys import PHONE_APPS_OFF, member_for_key, member_for_login
 from songelier.deps import Db
 from songelier.models import Member
+from songelier.vault import Vault
 
 API_VERSION = "1.16.1"
 SERVER_NAME = "songelier"
@@ -162,8 +163,14 @@ def _sent_password(params: dict[str, str]) -> Callable[[str], bool]:
     return matches
 
 
+def _refuse_when_off(vault: Vault, code: int) -> None:
+    if not vault.on:
+        raise SubsonicError(code, PHONE_APPS_OFF)
+
+
 def _log_in(call: Call) -> Member:
     params = call.params
+    vault: Vault = call.request.app.state.vault
     key = params.get("apiKey")
     if key:
         if any(params.get(name) for name in ("u", "p", "t", "s")):
@@ -171,8 +178,9 @@ def _log_in(call: Call) -> Member:
                 CONFLICTING_MECHANISMS,
                 "Log in with either an API key or a username, not both.",
             )
-        member = member_for_key(call.db, key)
+        member = member_for_key(call.db, vault, key)
         if member is None:
+            _refuse_when_off(vault, INVALID_API_KEY)
             raise SubsonicError(
                 INVALID_API_KEY,
                 "This API key isn't valid: it may have been revoked. Create a new "
@@ -183,8 +191,9 @@ def _log_in(call: Call) -> Member:
     username = call.require("u")
     if not params.get("p") and not (params.get("t") and params.get("s")):
         call.require("p")
-    member = member_for_login(call.db, username, _sent_password(params))
+    member = member_for_login(call.db, vault, username, _sent_password(params))
     if member is None:
+        _refuse_when_off(vault, WRONG_LOGIN)
         raise SubsonicError(
             WRONG_LOGIN,
             "Wrong username or API key. Use an API key as the password, not your "
