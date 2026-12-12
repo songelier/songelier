@@ -93,11 +93,15 @@ def image_size(data: bytes) -> tuple[int, int] | None:
     return None
 
 
-def shrink(data: bytes) -> bytes:
-    """A JPEG of the image, scaled to fit within MAX_PIXELS."""
+def shrink(data: bytes, mime: str) -> bytes:
+    """A JPEG of the JPEG or PNG image, scaled to fit within MAX_PIXELS. As
+    for songs (ffmpeg.py), ffmpeg is told what it reads and opens nothing
+    else."""
+    reader = "png_pipe" if mime == "image/png" else "jpeg_pipe"
     fit = f"scale={MAX_PIXELS}:{MAX_PIXELS}:force_original_aspect_ratio=decrease"
     return subprocess.run(
-        ["ffmpeg", "-v", "error", "-i", "pipe:0", "-vf", fit, "-frames:v", "1"]
+        ["ffmpeg", "-v", "error", "-protocol_whitelist", "pipe", "-f", reader]
+        + ["-i", "pipe:0", "-vf", fit, "-frames:v", "1"]
         + ["-pix_fmt", "yuvj420p", "-q:v", "2", "-c:v", "mjpeg"]
         + ["-f", "image2pipe", "pipe:1"],
         input=data,
@@ -200,7 +204,7 @@ class CoverFinder:
             return None
         if max(size) > MAX_PIXELS:
             try:
-                data = shrink(data)
+                data = shrink(data, mime)
             except subprocess.SubprocessError:
                 return None
             mime, size = "image/jpeg", image_size(data)

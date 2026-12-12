@@ -9,7 +9,6 @@ import base64
 import os
 import re
 import shutil
-import subprocess
 import time
 import uuid
 import zipfile
@@ -27,6 +26,7 @@ from mutagen.mp4 import MP4, MP4Cover
 from mutagen.oggopus import OggOpus
 from mutagen.oggvorbis import OggVorbis
 
+from songelier.ffmpeg import Conversions
 from songelier.settings import Settings
 
 SUPPORTED_FORMATS = (MP3, MP4, FLAC, OggVorbis, OggOpus)
@@ -392,10 +392,6 @@ def canonical_path(metadata: TrackMetadata, fallback_title: str, suffix: str) ->
     )
 
 
-class TranscodeError(Exception):
-    """ffmpeg could not convert a file."""
-
-
 # The formats phone apps may ask for a smaller copy in, named as Track.codec
 # names the codec: ffmpeg's encoder, container and the file extension.
 CONVERSIONS = {
@@ -413,6 +409,7 @@ class Storage:
         self.inbox_dir = settings.inbox_dir
         self.transcode_cache = settings.transcode_cache
         self.max_import_bytes = settings.max_import_bytes
+        self._conversions = Conversions()
 
     def flac_version(self, track_id: int, relative: str) -> Path:
         """A FLAC copy of an Apple Lossless file, which most browsers can't
@@ -420,24 +417,26 @@ class Storage:
 
         Raises TranscodeError when ffmpeg can't convert the file."""
         target = self.transcode_cache / "flac" / f"{track_id}.flac"
-        return self._converted(relative, target, ["-c:a", "flac"])
+        return self._converted(relative, "alac", target, ["-c:a", "flac"])
 
     def smaller_version(
-        self, track_id: int, relative: str, format: str, kbps: int
+        self, track_id: int, relative: str, codec: str, format: str, kbps: int
     ) -> Path:
         """A copy of a Track at a lower bitrate or in another format, for a
         phone on mobile data (`CONVERSIONS`). Made with ffmpeg on first use
         and kept in the transcode cache, one folder per format and bitrate.
 
         Raises TranscodeError when ffmpeg can't convert the file."""
-        codec, muxer, extension = CONVERSIONS[format]
+        encoder, muxer, extension = CONVERSIONS[format]
         target = self.transcode_cache / f"{format}-{kbps}" / f"{track_id}.{extension}"
-        options = ["-c:a", codec, "-b:a", f"{kbps}k", "-f", muxer]
+        options = ["-c:a", encoder, "-b:a", f"{kbps}k", "-f", muxer]
         if muxer == "ipod":  # MP4: the index first, so playing starts at once
             options[-2:-2] = ["-movflags", "+faststart"]
-        return self._converted(relative, target, options)
+        return self._converted(relative, codec, target, options)
 
-    def _converted(self, relative: str, target: Path, options: list[str]) -> Path:
+    def _converted(
+        self, relative: str, codec: str, target: Path, options: list[str]
+    ) -> Path:
         """The cached conversion of a music file, made with ffmpeg's options
         if it isn't there yet. The cache has one folder per output format, a
         file per Track named by its id, and can be wiped at any time."""
@@ -445,33 +444,8 @@ class Storage:
             # Its access time records when it was last used, for the
             # housekeeping's size cap; set here, as the NAS may not.
             os.utime(target, ns=(time.time_ns(), target.stat().st_mtime_ns))
-            return target
-        target.parent.mkdir(parents=True, exist_ok=True)
-        # Two plays at once each convert to their own temporary file; the
-        # rename makes the finished file appear whole.
-        temporary = target.with_name(f".{uuid.uuid4().hex}{target.suffix}")
-        try:
-            subprocess.run(
-                [
-                    "ffmpeg",
-                    "-hide_banner",
-                    "-loglevel",
-                    "error",
-                    "-i",
-                    str(self.music_file(relative)),
-                    "-map",
-                    "0:a:0",
-                    *options,
-                    str(temporary),
-                ],
-                check=True,
-                capture_output=True,
-            )
-            temporary.replace(target)
-        except subprocess.CalledProcessError as error:
-            raise TranscodeError(error.stderr.decode(errors="replace")) from error
-        finally:
-            temporary.unlink(missing_ok=True)
+        else:
+            self._conversions.make(self.music_file(relative), codec, target, options)
         return target
 
     def inbox_file(self, relative: str) -> Path:

@@ -22,9 +22,10 @@ from fastapi import Response, status
 from PIL import Image
 from sqlalchemy import select
 
+from songelier.ffmpeg import TranscodeBusy, TranscodeError
 from songelier.inbox import get_storage
 from songelier.models import Track
-from songelier.storage import CONVERSIONS, TranscodeError, read_artwork
+from songelier.storage import CONVERSIONS, read_artwork
 from songelier.stream import AUDIO_TYPES, audio_response, collection_track
 from songelier.subsonic import GENERIC, NOT_FOUND, Call, SubsonicError, method
 from songelier.track_lists import (
@@ -461,7 +462,11 @@ def stream(call: Call) -> dict[str, Any] | Response:
     if smaller is not None:
         storage = get_storage(call.request)
         try:
-            path = storage.smaller_version(track.id, track.path, *smaller)
+            path = storage.smaller_version(track.id, track.path, track.codec, *smaller)
+        except TranscodeBusy as error:
+            raise SubsonicError(
+                GENERIC, "The server is busy converting songs. Try again in a moment."
+            ) from error
         except TranscodeError as error:
             logger.warning("Converting Track %s failed: %s", track.id, error)
             raise SubsonicError(GENERIC, "Couldn't convert this song.") from error

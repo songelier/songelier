@@ -9,9 +9,10 @@ from fastapi.responses import FileResponse, Response
 from sqlalchemy.orm import Session
 
 from songelier.auth import CurrentMember, Db, current_member
+from songelier.ffmpeg import TranscodeBusy, TranscodeError
 from songelier.inbox import StorageDep
 from songelier.models import Track
-from songelier.storage import TranscodeError, read_artwork
+from songelier.storage import read_artwork
 from songelier.track_lists import Tracks, tracks_by_id
 
 logger = logging.getLogger(__name__)
@@ -71,6 +72,12 @@ def stream(track_id: int, db: Db, storage: StorageDep) -> FileResponse:
     if track.codec == "alac":
         try:
             path = storage.flac_version(track.id, track.path)
+        except TranscodeBusy as error:
+            raise HTTPException(
+                status.HTTP_503_SERVICE_UNAVAILABLE,
+                "The server is busy converting songs. Try again in a moment.",
+                headers={"Retry-After": "5"},
+            ) from error
         except TranscodeError as error:
             logger.warning("Converting Track %s failed: %s", track.id, error)
             raise HTTPException(
