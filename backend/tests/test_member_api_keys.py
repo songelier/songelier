@@ -1,7 +1,7 @@
 """The HTTP API seam: Admins and Members' API keys, for a lost phone. Whether a
 key still works is checked the way a phone app finds out: by logging in."""
 
-from conftest import PASSWORD, other_device
+from conftest import PASSWORD, log_in, make_link, other_device, use_link
 from fastapi.testclient import TestClient
 from subsonic_schema import call, make_key
 
@@ -49,15 +49,14 @@ def test_an_admin_revokes_all_of_a_members_keys(michael: TestClient) -> None:
     assert works(michael, make_key(mette, "Mette's new iPhone"))
 
 
-def test_resetting_a_password_revokes_the_keys_too(michael: TestClient) -> None:
+def test_using_a_reset_link_revokes_the_keys_too(michael: TestClient) -> None:
     key = make_key(other_device(michael, "mette"), "Mette's iPhone")
 
-    response = michael.post(
-        f"/api/members/{members(michael)['mette']['id']}/password",
-        json={"password": "a brand new password"},
-    )
+    link = make_link(michael, "mette")
+    assert works(michael, key)  # a link that isn't used changes nothing
+    assert use_link(michael, link).status_code == 200
 
-    assert response.status_code == 204
+    log_in(michael, "michael")
     assert not works(michael, key)
     assert members(michael)["mette"]["api_keys"] == 0
 

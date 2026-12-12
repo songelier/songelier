@@ -41,6 +41,9 @@ class Settings:
     # The most one Import may send, 10 GB unless set, and the most its zips
     # may unpack to. Every other request is limited to far less (app.py).
     max_import_bytes: int = 10_000_000_000
+    # The address people open the app at, such as https://music.example.com.
+    # Only the command line needs it, to print whole links.
+    public_address: str | None = None
     # Serve the API's documentation at /docs, for development.
     api_docs: bool = False
     # Run background jobs at once, inside the request that queues them. For
@@ -77,6 +80,7 @@ class Settings:
             ),
             secure_cookies=os.environ.get(ENV_PREFIX + "SECURE_COOKIES", "true")
             != "false",
+            public_address=os.environ.get(ENV_PREFIX + "PUBLIC_ADDRESS") or None,
             api_docs=os.environ.get(ENV_PREFIX + "API_DOCS") == "true",
             lookup_contact=os.environ.get(ENV_PREFIX + "LOOKUP_CONTACT") or None,
         )

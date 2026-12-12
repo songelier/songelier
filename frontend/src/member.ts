@@ -11,6 +11,8 @@ export const MIN_PASSWORD_LENGTH = 8
 export interface Member {
   username: string
   admin: boolean
+  /** Only they and Admins see it. */
+  email: string | null
   color: MemberColor
   theme: Theme
   /** Their choices in the app (see stores/preferences.ts). */
@@ -26,13 +28,33 @@ export function applyAppearance(member: Pick<Member, 'color' | 'theme'> | null):
   else delete root.dataset.memberColor
 }
 
+/** A time from the server, which are UTC without a zone mark. */
+function serverTime(iso: string): Date {
+  return new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(iso) ? iso : `${iso}Z`)
+}
+
+/** When a link stops working, such as "19 Dec, 14:30". */
+export function linkTime(iso: string): string {
+  return serverTime(iso).toLocaleString(undefined, {
+    day: 'numeric',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+  })
+}
+
+/** Whether a link has stopped working by now. */
+export function hasPassed(iso: string, now = new Date()): boolean {
+  return serverTime(iso) <= now
+}
+
 /**
  * When a Member last used the app, in words: "Never", "Today", "Yesterday",
- * "3 days ago", or the date. The server's times are UTC without a zone mark.
+ * "3 days ago", or the date.
  */
 export function lastUsed(iso: string | null, now = new Date()): string {
   if (!iso) return 'Never'
-  const seen = new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(iso) ? iso : `${iso}Z`)
+  const seen = serverTime(iso)
   const day = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
   const days = Math.round((day(now) - day(seen)) / 86_400_000)
   if (days <= 0) return 'Today'

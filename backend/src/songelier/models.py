@@ -26,7 +26,10 @@ class Member(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     username: Mapped[str] = mapped_column(String(40, collation="NOCASE"), unique=True)
-    password_hash: Mapped[str]
+    # None until they choose one with the link an Admin made (password_links.py).
+    password_hash: Mapped[str | None]
+    # Only they and Admins see it.
+    email: Mapped[str | None] = mapped_column(String(254))
     admin: Mapped[bool] = mapped_column(default=False)
     # Settings the Member chooses for themselves: see members.MemberColor/Theme.
     color: Mapped[str] = mapped_column(String(20))
@@ -52,6 +55,19 @@ class LoginSession(Base):
     expires_at: Mapped[datetime]
 
     member: Mapped[Member] = relationship()
+
+
+class PasswordLink(Base):
+    """A Member's invite or reset link, for choosing a password. One each, and
+    only a hash of its token is stored."""
+
+    __tablename__ = "password_links"
+
+    member_id: Mapped[int] = mapped_column(
+        ForeignKey("members.id", ondelete="CASCADE"), primary_key=True
+    )
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    expires_at: Mapped[datetime]
 
 
 class ApiKey(Base):

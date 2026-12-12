@@ -79,6 +79,7 @@ describe('AppSidebar', () => {
       admin: true,
       color: 'cobalt',
       theme: 'system',
+      email: null,
       preferences: { view: 'albums' },
     }
     const { router, link } = setUp()

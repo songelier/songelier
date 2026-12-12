@@ -26,14 +26,29 @@ function row(id: number, username: string, apiKeys: number, admin = false): Memb
     imported: 0,
     inbox: 0,
     api_keys: apiKeys,
+    email: null,
+    invited: false,
+    can_log_in: true,
+    link_expires_at: null,
   }
 }
 
+const NEXT_WEEK = '2099-12-19T14:30:00'
+
 async function setUp(members: MemberRow[]) {
-  const requests: { method: string; url: string }[] = []
-  stubServer((method, url) => {
-    requests.push({ method, url })
+  const requests: { method: string; url: string; body?: unknown }[] = []
+  stubServer((method, url, body) => {
+    requests.push(body === undefined ? { method, url } : { method, url, body })
     if (method === 'GET') return Response.json({ members })
+    if (url === '/api/members' || url.endsWith('/link')) {
+      const member = members.find((m) => url.includes(`/${m.id}/`)) ?? {
+        ...row(9, 'anna', 0),
+        invited: true,
+        can_log_in: false,
+        link_expires_at: NEXT_WEEK,
+      }
+      return Response.json({ member, link: '/set-password#abc', expires_at: NEXT_WEEK })
+    }
     return Response.json({ ...members.find((m) => url.includes(`/${m.id}/`))!, api_keys: 0 })
   })
   useSessionStore().member = {
@@ -42,6 +57,7 @@ async function setUp(members: MemberRow[]) {
     color: 'cobalt',
     theme: 'system',
     preferences: {},
+    email: null,
   }
   const page = { template: '<div />' }
   const router = createRouter({
@@ -118,13 +134,86 @@ describe('MembersView', () => {
     wrapper.unmount()
   })
 
-  it('says a password reset also logs out their phone apps', async () => {
-    const { wrapper } = await setUp([row(1, 'mette', 1), row(2, 'michael', 0, true)])
+  it('adds a Member and gives the link to send them', async () => {
+    const writeText = vi.fn<(text: string) => Promise<void>>()
+    Object.assign(navigator, { clipboard: { writeText } })
+    const { wrapper, requests } = await setUp([row(2, 'michael', 0, true)])
 
-    await (await menuItem(wrapper, 'mette', 'Reset password…')).trigger('click')
+    await wrapper
+      .findAll('button')
+      .find((b) => b.text() === 'Add Member')!
+      .trigger('click')
+    await wrapper.findAll('dialog input')[0]!.setValue(' anna ')
+    await wrapper.findAll('dialog input')[1]!.setValue('anna@example.com')
+    await wrapper.get('dialog form').trigger('submit')
     await flushPromises()
 
-    expect(document.body.textContent).toContain('phone apps included: their API keys are revoked')
+    expect(requests).toContainEqual({
+      method: 'POST',
+      url: '/api/members',
+      body: { username: 'anna', email: 'anna@example.com', admin: false },
+    })
+    const link = `${window.location.origin}/set-password#abc`
+    expect(wrapper.get('dialog h2').text()).toBe('Send anna this link')
+    expect(wrapper.get('[data-testid="link"]').text()).toBe(link)
+    dialogButton('Copy link').click()
+    await flushPromises()
+    expect(writeText).toHaveBeenCalledWith(link)
+    expect(line(wrapper, 'anna').text()).toContain('Invited')
+    expect(line(wrapper, 'anna').text()).toContain('Invite link works until')
+
+    dialogButton('Done').click()
+    await flushPromises()
+    expect(wrapper.find('[data-testid="link"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('makes a reset link, which logs them out at once only if asked', async () => {
+    const { wrapper, requests } = await setUp([row(1, 'mette', 1), row(2, 'michael', 0, true)])
+
+    for (const logOut of [false, true]) {
+      await (await menuItem(wrapper, 'mette', 'Reset password…')).trigger('click')
+      await flushPromises()
+      expect(wrapper.get('dialog').text()).toContain('Nothing changes until they use it.')
+      expect(wrapper.get('dialog').text()).toContain('other devices and phone apps')
+      if (logOut) await wrapper.get('dialog input[type="checkbox"]').setValue(true)
+      await wrapper.get('dialog form').trigger('submit')
+      await flushPromises()
+
+      expect(requests.at(-1)).toEqual({
+        method: 'POST',
+        url: '/api/members/1/link',
+        body: { log_out: logOut },
+      })
+      dialogButton('Done').click()
+      await flushPromises()
+    }
+    wrapper.unmount()
+  })
+
+  it('shows whose link has expired, and offers a new one', async () => {
+    const past = '2020-01-01T00:00:00'
+    const { wrapper } = await setUp([
+      { ...row(1, 'anna', 0), invited: true, can_log_in: false, link_expires_at: past },
+      { ...row(2, 'mette', 0), link_expires_at: past },
+      row(3, 'michael', 0, true),
+    ])
+
+    expect(line(wrapper, 'anna').text()).toContain("Can't log in: the invite link has expired")
+    expect(line(wrapper, 'mette').text()).not.toContain('link')
+    expect((await menuItem(wrapper, 'anna', 'New invite link…')).exists()).toBe(true)
+    wrapper.unmount()
+  })
+
+  it("doesn't count an invited Admin as the one there must be", async () => {
+    const { wrapper } = await setUp([
+      { ...row(1, 'anna', 0, true), invited: true, can_log_in: false },
+      row(2, 'michael', 0, true),
+    ])
+
+    const item = await menuItem(wrapper, 'michael', 'Remove Admin')
+
+    expect(item.attributes('aria-disabled')).toBe('true')
     wrapper.unmount()
   })
 })

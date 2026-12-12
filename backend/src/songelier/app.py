@@ -18,6 +18,7 @@ from songelier import (
     jobs,
     library,
     member_management,
+    password_links,
     playlists,
     stream,
     subsonic,
@@ -94,6 +95,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(jobs.router)
     app.include_router(playlists.router)
     app.include_router(member_management.router)
+    app.include_router(password_links.router)
     app.include_router(covers.router)
     app.include_router(api_keys.router)
     app.include_router(subsonic.router)

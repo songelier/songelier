@@ -28,6 +28,7 @@ def test_logging_in_returns_the_member_and_sets_a_safe_cookie(
     assert response.json() == {
         "username": "Michael",
         "admin": True,
+        "email": None,
         "color": "teal",
         "theme": "system",
         "preferences": {},
@@ -55,6 +56,9 @@ def test_every_api_route_except_login_and_health_needs_a_session(
         ("POST", "/api/session"),
         ("DELETE", "/api/session"),
         ("GET", "/api/health"),
+        # The link is what lets someone in.
+        ("POST", "/api/password-links/open"),
+        ("POST", "/api/password-links/use"),
     }
     checked = 0
     paths = client.app.openapi()["paths"]  # type: ignore[attr-defined]
@@ -160,6 +164,7 @@ def test_a_member_changes_their_own_settings(
     assert client.get("/api/me").json() | {"username": None} == {
         "username": None,
         "admin": True,
+        "email": None,
         "color": "plum",
         "theme": "dark",
         "preferences": {},

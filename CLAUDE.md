@@ -10,7 +10,7 @@ Songelier: Music without Noise. A self-hosted music app for a family.
 
 - Playback is streaming in the browser only: no offline downloads, native app or casting.
 - Original audio files are stored as they are (apart from tag rewrites, ADR-0003). Formats browsers play natively are streamed as-is; ALAC is transcoded to FLAC on first play and cached.
-- Migration runs from the CLI. The first Admin is created through the CLI (`songelier create-member <name> --admin`); there is no signup page.
+- Migration runs from the CLI. The first Admin is created through the CLI (`songelier create-member <name>`), which prints an invite link; there is no signup page. Members choose their own passwords with a link, so nobody else knows them.
 - Deferred to later: Smart Playlists, shared family Playlists, lower-bitrate streaming for mobile.
 
 ## Tech stack

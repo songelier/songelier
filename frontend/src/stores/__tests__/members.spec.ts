@@ -17,23 +17,38 @@ function row(id: number, username: string, admin = false): MemberRow {
     imported: 0,
     inbox: 0,
     api_keys: 0,
+    email: null,
+    invited: false,
+    can_log_in: true,
+    link_expires_at: null,
   }
 }
+
+const EXPIRES = '2099-12-19T14:30:00'
 
 describe('members store', () => {
   beforeEach(() => setActivePinia(createPinia()))
   afterEach(() => vi.unstubAllGlobals())
 
-  it('adds a Member into the list by name', async () => {
+  it('adds a Member into the list by name, and gives their invite link', async () => {
     stubServer((method, _url, body) =>
       method === 'GET'
         ? Response.json({ members: [row(1, 'mette', true), row(2, 'michael', true)] })
-        : Response.json(row(3, (body as { username: string }).username), { status: 201 }),
+        : Response.json(
+            {
+              member: row(3, (body as { username: string }).username),
+              link: '/set-password#abc',
+              expires_at: EXPIRES,
+            },
+            { status: 201 },
+          ),
     )
     const members = useMembersStore()
     await members.load()
 
-    expect(await members.add('Anna', 'first-password', false)).toBeNull()
+    expect(await members.add('Anna', 'anna@example.com', false)).toMatchObject({
+      link: '/set-password#abc',
+    })
 
     expect(members.members.map((m) => m.username)).toEqual(['Anna', 'mette', 'michael'])
   })
@@ -42,7 +57,9 @@ describe('members store', () => {
     stubServer(() => apiError(400, 'There must always be at least one Admin.'))
     const members = useMembersStore()
 
-    expect(await members.setAdmin(1, false)).toBe('There must always be at least one Admin.')
+    expect(await members.change(1, { admin: false })).toBe(
+      'There must always be at least one Admin.',
+    )
   })
 
   it('takes a removed Member off the list', async () => {
@@ -83,17 +100,29 @@ describe('members store', () => {
     expect(members.members[0]!.api_keys).toBe(0)
   })
 
-  it("shows a Member's API keys gone after a password reset", async () => {
-    stubServer((method) =>
+  it('makes a link, and shows what logging them out took with it', async () => {
+    const server = stubServer((method) =>
       method === 'GET'
         ? Response.json({ members: [{ ...row(1, 'mette'), api_keys: 2 }] })
-        : new Response(null, { status: 204 }),
+        : Response.json({
+            member: { ...row(1, 'mette'), can_log_in: false, link_expires_at: EXPIRES },
+            link: '/set-password#abc',
+            expires_at: EXPIRES,
+          }),
     )
     const members = useMembersStore()
     await members.load()
 
-    expect(await members.resetPassword(1, 'a brand new password')).toBeNull()
+    expect(await members.makeLink(1, true)).toMatchObject({ link: '/set-password#abc' })
 
-    expect(members.members[0]!.api_keys).toBe(0)
+    expect(server.mock.lastCall![0]).toBe('/api/members/1/link')
+    expect(JSON.parse(server.mock.lastCall![1]!.body as string)).toEqual({ log_out: true })
+    expect(members.members[0]).toMatchObject({ api_keys: 0, can_log_in: false })
+  })
+
+  it("says why a link couldn't be made", async () => {
+    stubServer(() => apiError(404, 'No such Member.'))
+
+    expect(await useMembersStore().makeLink(1, false)).toEqual({ error: 'No such Member.' })
   })
 })

@@ -2,6 +2,7 @@
 in. Phone apps send their login in the address, which access logs hold."""
 
 import hashlib
+import json
 import os
 import socket
 import subprocess
@@ -34,7 +35,7 @@ STARTS = {
     "uvicorn": ["-m", "uvicorn", "--factory", "songelier.app:create_app"],
 }
 
-Get = Callable[[str], None]
+Get = Callable[..., None]
 
 
 @pytest.fixture(params=STARTS)
@@ -54,9 +55,15 @@ def served(
         env=os.environ | {"PYTHONUNBUFFERED": "1"},
     )
 
-    def get(address: str) -> None:
+    def get(address: str, body: dict | None = None) -> None:
+        """GET, or POST when there is a body."""
+        request = urllib.request.Request(
+            f"http://127.0.0.1:{port}{address}",
+            json.dumps(body).encode() if body else None,
+            {"Content-Type": "application/json"},
+        )
         with suppress(urllib.error.HTTPError):  # logged all the same
-            urllib.request.urlopen(f"http://127.0.0.1:{port}{address}").read()
+            urllib.request.urlopen(request).read()
 
     def stop() -> str:
         server.terminate()
@@ -98,6 +105,28 @@ def test_the_access_log_holds_no_phone_app_logins(
     assert "/api/collection/tracks?search=walk" in log
 
 
+def test_the_log_holds_no_invite_link(
+    served: tuple[Get, Callable[[], str]], settings_env: Settings
+) -> None:
+    get, stop = served
+    made = CliRunner().invoke(cli.app, ["create-member", "anna"])
+    token = made.output.partition("/set-password#")[2].split()[0]
+
+    get("/set-password")  # what a browser asks for: it keeps the rest
+    get("/api/password-links/open", {"token": token})
+    get("/api/password-links/use", {"token": token, "password": "short"})
+    get("/api/password-links/use", {"token": token, "password": PASSWORD})
+    get("/api/password-links/use", {"token": token, "password": PASSWORD})
+
+    log = stop()
+
+    assert log.count("POST /api/password-links/use ") == 3
+    assert 'POST /api/password-links/use HTTP/1.1" 200' in log
+    assert token not in log
+    assert hashlib.sha256(token.encode()).hexdigest() not in log
+    assert PASSWORD not in log
+
+
 def test_a_database_error_does_not_show_the_key(client: TestClient) -> None:
     """Errors end up in the log, and SQLAlchemy's name the values."""
     with Session(client.app.state.engine) as db:  # type: ignore[attr-defined]
@@ -110,7 +139,7 @@ def test_a_database_error_does_not_show_the_key(client: TestClient) -> None:
 
 def test_the_cli_does_not_repeat_the_password(settings_env: Settings) -> None:
     result = CliRunner().invoke(
-        cli.app, ["create-member", "anna"], input=f"{PASSWORD}\n{PASSWORD}\n"
+        cli.app, ["create-member", "anna", "--password", PASSWORD]
     )
 
     assert result.exit_code == 0

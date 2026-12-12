@@ -9,6 +9,7 @@ import mutagen
 import pytest
 from alembic.script import ScriptDirectory
 from fastapi.testclient import TestClient
+from httpx2 import Response
 from mutagen.flac import Picture
 from mutagen.id3 import APIC
 from mutagen.mp4 import MP4Cover
@@ -89,6 +90,25 @@ def log_in(client: TestClient, username: str, password: str = PASSWORD) -> None:
         "/api/session", json={"username": username, "password": password}
     )
     assert response.status_code == 200, response.text
+
+
+def make_link(admin: TestClient, username: str, **options: object) -> str:
+    """An Admin's new invite or reset link for a Member."""
+    listed = admin.get("/api/members").json()["members"]
+    (member_id,) = [m["id"] for m in listed if m["username"] == username]
+    response = admin.post(f"/api/members/{member_id}/link", json=options)
+    assert response.status_code == 201, response.text
+    return response.json()["link"]
+
+
+def use_link(
+    client: TestClient, link: str, password: str = "a brand new password"
+) -> Response:
+    """Choose a password with a link, as its page does."""
+    return client.post(
+        "/api/password-links/use",
+        json={"token": link.partition("#")[2], "password": password},
+    )
 
 
 @pytest.fixture

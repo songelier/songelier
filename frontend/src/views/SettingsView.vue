@@ -39,6 +39,28 @@ const color = computed({
     (settingsError.value = await session.updateSettings({ color: value })),
 })
 
+// Links into the account will be sent there later, so it takes the password.
+const email = ref(session.member?.email ?? '')
+const emailPassword = ref('')
+const emailMessage = ref<{ text: string; ok: boolean } | null>(null)
+const savingEmail = ref(false)
+
+async function changeEmail() {
+  savingEmail.value = true
+  const error = await session.changeEmail(emailPassword.value, email.value)
+  savingEmail.value = false
+  if (error) {
+    emailMessage.value = { text: error, ok: false }
+    return
+  }
+  email.value = session.member?.email ?? ''
+  emailPassword.value = ''
+  emailMessage.value = {
+    text: email.value ? 'Email address saved.' : 'Email address removed.',
+    ok: true,
+  }
+}
+
 const current = ref('')
 const next = ref('')
 const repeat = ref('')
@@ -119,6 +141,43 @@ async function changePassword() {
     </section>
 
     <PhoneApps />
+
+    <form
+      class="flex flex-col gap-4 rounded-2xl border border-line bg-panel p-6"
+      aria-labelledby="email"
+      @submit.prevent="changeEmail"
+    >
+      <h2 id="email" class="font-display text-[22px] font-[650]">Email address</h2>
+      <p class="text-[15px] text-muted">
+        Optional. Only you and Admins see it. Songelier doesn't send any mail yet: later it can send
+        you a link when you forget your password.
+      </p>
+      <TextField
+        v-model="email"
+        label="Email address"
+        type="email"
+        autocomplete="email"
+        maxlength="254"
+      />
+      <TextField
+        v-model="emailPassword"
+        label="Your password"
+        type="password"
+        autocomplete="current-password"
+        required
+      />
+      <p
+        v-if="emailMessage"
+        class="text-[15px]"
+        :class="emailMessage.ok ? 'text-muted' : 'text-danger'"
+        :role="emailMessage.ok ? 'status' : 'alert'"
+      >
+        {{ emailMessage.text }}
+      </p>
+      <BaseButton variant="primary" type="submit" class="self-start" :disabled="savingEmail">
+        Save email address
+      </BaseButton>
+    </form>
 
     <form
       class="flex flex-col gap-4 rounded-2xl border border-line bg-panel p-6"

@@ -6,6 +6,14 @@ import { MIN_PASSWORD_LENGTH, type Member } from '@/member'
 
 const UNREACHABLE = "Can't reach the server. Check that it's running, then try again."
 
+const TOO_SHORT = `Passwords need at least ${MIN_PASSWORD_LENGTH} characters.`
+
+/** Whose invite or reset link was opened. */
+export interface OpenedLink {
+  username: string
+  invited: boolean
+}
+
 /**
  * Who is logged in. Actions that can fail in a way the Member should see
  * return an error message, or null when they succeed.
@@ -39,6 +47,36 @@ export const useSessionStore = defineStore('session', () => {
         return `Too many failed logins. Try again in ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}.`
       }
       return error.status === 401 ? 'Wrong username or password.' : error.message
+    }
+  }
+
+  /** Whose invite or reset link this is. It can still be used after this. */
+  async function openLink(token: string): Promise<OpenedLink | { error: string }> {
+    try {
+      return await api<OpenedLink>('/password-links/open', { method: 'POST', body: { token } })
+    } catch (error) {
+      return { error: error instanceof ApiError ? error.message : UNREACHABLE }
+    }
+  }
+
+  /** Choose a password with a link and log in, or say why not, and whether
+   * the link is to blame. */
+  async function useLink(
+    token: string,
+    password: string,
+  ): Promise<{ error: string; linkGone: boolean } | null> {
+    if (password.length < MIN_PASSWORD_LENGTH) {
+      return { error: TOO_SHORT, linkGone: false }
+    }
+    try {
+      member.value = await api<Member>('/password-links/use', {
+        method: 'POST',
+        body: { token, password },
+      })
+      return null
+    } catch (error) {
+      if (!(error instanceof ApiError)) return { error: UNREACHABLE, linkGone: false }
+      return { error: error.message, linkGone: error.status === 404 }
     }
   }
 
@@ -84,5 +122,29 @@ export const useSessionStore = defineStore('session', () => {
     }
   }
 
-  return { member, checked, load, login, logout, updateSettings, changePassword }
+  /** Change the Member's email address, or remove it when empty. */
+  async function changeEmail(current: string, email: string): Promise<string | null> {
+    try {
+      member.value = await api<Member>('/me/email', {
+        method: 'PUT',
+        body: { current_password: current, email },
+      })
+      return null
+    } catch (error) {
+      return error instanceof ApiError ? error.message : UNREACHABLE
+    }
+  }
+
+  return {
+    member,
+    checked,
+    load,
+    login,
+    openLink,
+    useLink,
+    logout,
+    updateSettings,
+    changePassword,
+    changeEmail,
+  }
 })

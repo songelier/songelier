@@ -11,6 +11,9 @@ from sqlalchemy.orm import Session
 from songelier.models import Member
 
 MIN_PASSWORD_LENGTH = 8
+MAX_EMAIL_LENGTH = 254
+# Only a mail to it can tell whether an address is right.
+EMAIL_PATTERN = re.compile(r"[^@\s]+@[^@\s]+")
 USERNAME_PATTERN = re.compile(r"[A-Za-z0-9._-]{1,40}")
 
 _hasher = PasswordHasher()
@@ -47,12 +50,33 @@ def hash_password(password: str) -> str:
 
 
 def password_matches(member: Member | None, password: str) -> bool:
-    """Check a password, taking the same time whether or not the Member exists."""
+    """Check a password, taking the same time whether or not the Member exists
+    and has chosen one."""
+    password_hash = member.password_hash if member else None
     try:
-        _hasher.verify(member.password_hash if member else _DUMMY_HASH, password)
+        _hasher.verify(password_hash or _DUMMY_HASH, password)
     except VerificationError:
         return False
-    return member is not None
+    return password_hash is not None
+
+
+def has_joined(member: Member) -> bool:
+    """Whether the Member has ever had a way in, rather than only an invite."""
+    return member.password_hash is not None or member.last_seen_at is not None
+
+
+def clean_email(email: str | None) -> str | None:
+    """The address as it is stored; None when left empty."""
+    email = (email or "").strip()
+    if not email:
+        return None
+    if (
+        len(email) > MAX_EMAIL_LENGTH
+        or not email.isprintable()
+        or not EMAIL_PATTERN.fullmatch(email)
+    ):
+        raise MemberError("That isn't an email address.")
+    return email
 
 
 def find_member(db: Session, username: str) -> Member | None:
@@ -68,12 +92,14 @@ def is_called(member: Member, username: str) -> bool:
 def create_member(
     db: Session,
     username: str,
-    password: str,
+    password: str | None = None,
     *,
     admin: bool = False,
     color: MemberColor | None = None,
+    email: str | None = None,
 ) -> Member:
-    """Create a Member. The first Member is always an Admin.
+    """Create a Member. The first Member is always an Admin. Without a
+    password, they need a link to choose one (password_links.py).
 
     Without a colour, the Member gets the first colour nobody has yet (or the
     least used one once all are taken).
@@ -88,7 +114,8 @@ def create_member(
     is_first = db.scalar(select(func.count()).select_from(Member)) == 0
     member = Member(
         username=username,
-        password_hash=hash_password(password),
+        password_hash=None if password is None else hash_password(password),
+        email=clean_email(email),
         admin=admin or is_first,
         color=color or _least_used_color(db),
         theme=Theme.SYSTEM,

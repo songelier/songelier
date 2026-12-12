@@ -11,6 +11,7 @@ import ImportView from '@/views/ImportView.vue'
 import LoginView from '@/views/LoginView.vue'
 import MembersView from '@/views/MembersView.vue'
 import PlaylistView from '@/views/PlaylistView.vue'
+import SetPasswordView from '@/views/SetPasswordView.vue'
 import SettingsView from '@/views/SettingsView.vue'
 
 declare module 'vue-router' {
@@ -86,6 +87,13 @@ const routes: RouteRecordRaw[] = [
   { path: '/settings', name: 'settings', component: SettingsView },
   { path: '/members', name: 'members', component: MembersView, meta: { admin: true } },
   { path: '/login', name: 'login', component: LoginView, meta: { bare: true, public: true } },
+  // Where invite and reset links lead (password_links.py in the backend).
+  {
+    path: '/set-password',
+    name: 'set-password',
+    component: SetPasswordView,
+    meta: { bare: true, public: true },
+  },
 ]
 
 // The style pages exist only in dev builds; production builds drop them.
@@ -111,7 +119,7 @@ let opening = true
 router.beforeEach(async (to, from) => {
   const session = useSessionStore()
   if (!session.checked) await session.load()
-  const arriving = opening || from.name === 'login'
+  const arriving = opening || from.name === 'login' || from.name === 'set-password'
   opening = false
   if (
     arriving &&

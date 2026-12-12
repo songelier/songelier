@@ -11,6 +11,7 @@ const michael: Member = {
   color: 'cobalt',
   theme: 'system',
   preferences: {},
+  email: null,
 }
 
 type Handler = (method: string, path: string, body: unknown) => Response | Promise<Response>

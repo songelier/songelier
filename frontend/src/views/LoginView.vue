@@ -64,7 +64,7 @@ async function submit() {
           >Log in</BaseButton
         >
         <p class="text-sm text-muted">
-          No login yet? Ask whoever runs the server to create one for you.
+          No login yet, or forgot your password? Ask an Admin for a link to choose one.
         </p>
       </form>
     </div>

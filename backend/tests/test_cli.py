@@ -2,7 +2,8 @@
 
 import sqlite3
 
-from conftest import PASSWORD, SCHEMA_HEAD, log_in
+import pytest
+from conftest import PASSWORD, SCHEMA_HEAD, log_in, use_link
 from fastapi.testclient import TestClient
 from typer.testing import CliRunner, Result
 
@@ -29,8 +30,64 @@ def test_schema_upgrade_is_idempotent(settings_env: Settings) -> None:
 
 def create(username: str, *options: str, password: str = PASSWORD) -> Result:
     return runner.invoke(
-        app, ["create-member", username, *options], input=f"{password}\n{password}\n"
+        app, ["create-member", username, "--password", password, *options]
     )
+
+
+def printed_link(result: Result) -> str:
+    """The line with the link, which is all a terminal needs to copy."""
+    assert result.exit_code == 0, result.output
+    (link,) = [line for line in result.output.splitlines() if "/set-password#" in line]
+    return link
+
+
+def test_create_member_prints_an_invite_link(
+    settings_env: Settings, client: TestClient
+) -> None:
+    result = runner.invoke(
+        app, ["create-member", "Michael", "--email", "michael@example.com"]
+    )
+
+    assert "Michael, an Admin" in result.output
+    assert "Put your instance's address in front" in result.output
+    link = printed_link(result)
+    assert link.startswith("/set-password#")
+    joined = use_link(client, link)
+    assert joined.status_code == 200, joined.text
+    assert (joined.json()["admin"], joined.json()["email"]) == (
+        True,
+        "michael@example.com",
+    )
+
+
+def test_links_are_whole_when_the_address_is_set(
+    settings_env: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("SONGELIER_PUBLIC_ADDRESS", "https://music.example.com/")
+
+    result = runner.invoke(app, ["create-member", "Michael"])
+
+    assert printed_link(result).startswith("https://music.example.com/set-password#")
+    assert "in front" not in result.output
+
+
+def test_reset_password_lets_a_locked_out_admin_back_in(
+    settings_env: Settings, client: TestClient
+) -> None:
+    create("Michael")
+
+    result = runner.invoke(app, ["reset-password", "michael"])
+
+    log_in(client, "Michael")  # nothing changes until the link is used
+    assert use_link(client, printed_link(result), "a new secret").status_code == 200
+    log_in(client, "Michael", "a new secret")
+
+
+def test_reset_password_needs_a_member(settings_env: Settings) -> None:
+    result = runner.invoke(app, ["reset-password", "nobody"])
+
+    assert result.exit_code == 1
+    assert "There is no Member called nobody." in result.output
 
 
 def test_create_member_makes_the_first_member_an_admin(

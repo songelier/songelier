@@ -8,6 +8,18 @@ What to know when you run an instance, beyond starting the image.
 
 An instance is for one household (ADR-0008). To host for another, run another: a container, network, volumes and address of its own, sharing nothing but the image.
 
+## The first Admin
+
+There is no signup page. Once the container runs, make the first Member, who is always an Admin:
+
+```
+docker compose exec app songelier create-member <name>
+```
+
+It prints an invite link, with which that person chooses their own password. It works once, for 7 days. Set `SONGELIER_PUBLIC_ADDRESS` to the address people use (such as `https://music.example.com`) to get whole links; otherwise put it in front yourself. Everyone else is added on the Members page, which gives a link to send them.
+
+An Admin who is locked out gets a new link with `songelier reset-password <name>`, also when an invite link has expired.
+
 ## The container
 
 `compose.yaml` shows how to lock the container down: a read-only image, no capabilities, no way to gain privileges, and limits on memory, CPU and processes. Keep all of that in your own setup. `.github/check-image.sh` starts the image that way and checks that the app works; CI runs it on every push.

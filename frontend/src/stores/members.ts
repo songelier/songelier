@@ -10,6 +10,7 @@ export interface MemberRow {
   id: number
   username: string
   admin: boolean
+  email: string | null
   color: MemberColor
   created_at: string
   last_seen_at: string | null
@@ -22,6 +23,20 @@ export interface MemberRow {
   inbox: number
   /** API keys their phone apps log in with. */
   api_keys: number
+  /** Added, but they haven't chosen a password yet. */
+  invited: boolean
+  /** They have a password: not while invited, or logged out by a reset. */
+  can_log_in: boolean
+  /** When their invite or reset link stops working, if they have one. */
+  link_expires_at: string | null
+}
+
+/** A link for choosing a password, the only time it can be shown. */
+export interface NewLink {
+  member: MemberRow
+  /** On this instance: "/set-password#...". */
+  link: string
+  expires_at: string
 }
 
 /** The server's reason, or that it can't be reached. */
@@ -51,36 +66,42 @@ export const useMembersStore = defineStore('members', () => {
     }
   }
 
-  /** Each change returns null when done, or why it couldn't be. */
-  async function add(username: string, password: string, admin: boolean): Promise<string | null> {
+  async function forLink(path: string, body: unknown, fallback: string) {
     try {
-      show(
-        await api<MemberRow>('/members', { method: 'POST', body: { username, password, admin } }),
-      )
-      return null
+      const made = await api<NewLink>(path, { method: 'POST', body })
+      show(made.member)
+      return made
     } catch (e) {
-      return reason(e, "Couldn't add the Member.")
+      return { error: reason(e, fallback) }
     }
   }
 
-  async function setAdmin(id: number, admin: boolean): Promise<string | null> {
+  /** Add a Member. Gives the invite link to send them. */
+  function add(
+    username: string,
+    email: string,
+    admin: boolean,
+  ): Promise<NewLink | { error: string }> {
+    return forLink('/members', { username, email, admin }, "Couldn't add the Member.")
+  }
+
+  /** A new invite or reset link, in place of any they had. Nothing else
+   * changes until it is used, unless they are logged out everywhere now. */
+  function makeLink(id: number, logOut: boolean): Promise<NewLink | { error: string }> {
+    return forLink(`/members/${id}/link`, { log_out: logOut }, "Couldn't make a link.")
+  }
+
+  /** The other changes return null when done, or why they couldn't be. */
+  async function change(
+    id: number,
+    changes: { admin: boolean } | { email: string },
+  ): Promise<string | null> {
     try {
-      show(await api<MemberRow>(`/members/${id}`, { method: 'PATCH', body: { admin } }))
+      show(await api<MemberRow>(`/members/${id}`, { method: 'PATCH', body: changes }))
       return null
     } catch (e) {
       return reason(e, "Couldn't change that.")
     }
-  }
-
-  /** A new password, which logs them out everywhere and revokes their API keys. */
-  async function resetPassword(id: number, password: string): Promise<string | null> {
-    try {
-      await api(`/members/${id}/password`, { method: 'POST', body: { password } })
-    } catch (e) {
-      return reason(e, "Couldn't set the password.")
-    }
-    members.value = members.value.map((m) => (m.id === id ? { ...m, api_keys: 0 } : m))
-    return null
   }
 
   /** Revoke all of a Member's API keys, for a lost phone. */
@@ -125,8 +146,8 @@ export const useMembersStore = defineStore('members', () => {
     error,
     load,
     add,
-    setAdmin,
-    resetPassword,
+    makeLink,
+    change,
     revokeApiKeys,
     resetViews,
     remove,

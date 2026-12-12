@@ -47,6 +47,7 @@ describe('PhoneApps', () => {
       color: 'cobalt',
       theme: 'system',
       preferences: {},
+      email: null,
     }
     const wrapper = mount(PhoneApps, { attachTo: document.body })
     await flushPromises()

@@ -88,5 +88,13 @@ docker compose up --detach --no-build --wait >/dev/null 2>&1
 api "$url/api/me" | grep -q anna || fail "the data didn't survive a restart"
 say "a restart keeps the data"
 
+link=$(app songelier create-member bo | sed -n 's/.*set-password#//p')
+[ -n "$link" ] || fail "no invite link"
+curl -sS --fail -H 'Content-Type: application/json' -o /dev/null \
+  -d "{\"token\": \"$link\", \"password\": \"correct horse\"}" "$url/api/password-links/use" ||
+  fail "the invite link doesn't work"
+say "joining with an invite link"
+
+docker compose logs app | grep -q "$link" && fail "the invite link is in the log"
 docker compose logs app | grep -q "$key" && fail "the API key is in the log"
-say "no API key in the log"
+say "no API key or invite link in the log"

@@ -49,5 +49,13 @@ A person who logs in to the app and owns exactly one Library. A Member's ratings
 _Avoid_: User, account, profile
 
 **Admin**:
-A Member with the admin property, which allows creating and removing Members, granting or revoking the admin property, running Migrations, and deleting Tracks from the Collection. The first Member becomes an Admin, and there is always at least one.
+A Member with the admin property, which allows creating and removing Members, granting or revoking the admin property, running Migrations, and deleting Tracks from the Collection. The first Member becomes an Admin, and there is always at least one who can log in.
 _Avoid_: Owner, superuser
+
+**Invite link**:
+A one-time link an Admin makes for a new Member, with which they choose their password and log in. It works for 7 days. Until it is used, the Member is invited: they are on the Members page, but can't log in.
+_Avoid_: Signup link, activation, registration
+
+**Reset link**:
+A one-time link an Admin makes for a Member who has joined before, with which they choose a new password. It works for 1 day, and changes nothing until it is used.
+_Avoid_: Recovery link, password reset token

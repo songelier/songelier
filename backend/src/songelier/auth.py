@@ -18,11 +18,19 @@ from songelier.members import (
     MemberColor,
     MemberError,
     Theme,
+    clean_email,
     find_member,
     hash_password,
     password_matches,
 )
-from songelier.models import FailedLogin, LoginSession, Member, utcnow
+from songelier.models import (
+    ApiKey,
+    FailedLogin,
+    LoginSession,
+    Member,
+    PasswordLink,
+    utcnow,
+)
 from songelier.settings import Settings
 
 
@@ -45,7 +53,7 @@ def _settings(request: Request) -> Settings:
     return request.app.state.settings
 
 
-def _hash_token(token: str) -> str:
+def hash_token(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
 
@@ -63,7 +71,7 @@ def _set_cookie(response: Response, token: str, settings: Settings) -> None:
 def valid_session(request: Request, db: Session) -> tuple[str, LoginSession]:
     """The request's session and its token, or 401."""
     token = request.cookies.get(session_cookie(_settings(request)))
-    session = db.get(LoginSession, _hash_token(token)) if token else None
+    session = db.get(LoginSession, hash_token(token)) if token else None
     if token is None or session is None or session.expires_at <= utcnow():
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Not logged in.")
     return token, session
@@ -117,8 +125,11 @@ protected = APIRouter(prefix="/api", dependencies=[Depends(current_member)])
 
 
 class MemberOut(BaseModel):
+    """The Member, as only they themselves see it."""
+
     username: str
     admin: bool
+    email: str | None
     color: MemberColor
     theme: Theme
     preferences: dict[str, Any]
@@ -178,11 +189,20 @@ def log_in(
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Wrong username or password.")
 
     db.execute(delete(FailedLogin).where(FailedLogin.username == username))
+    start_session(db, request, response, member)
+    return MemberOut.model_validate(member, from_attributes=True)
+
+
+def start_session(
+    db: Session, request: Request, response: Response, member: Member
+) -> None:
+    """Log the Member in on this browser, and commit."""
+    now = utcnow()
     token = secrets.token_urlsafe(32)
     settings = _settings(request)
     db.add(
         LoginSession(
-            token_hash=_hash_token(token),
+            token_hash=hash_token(token),
             member_id=member.id,
             created_at=now,
             expires_at=now + settings.session_lifetime,
@@ -191,7 +211,13 @@ def log_in(
     _note_seen(member, now)
     db.commit()
     _set_cookie(response, token, settings)
-    return MemberOut.model_validate(member, from_attributes=True)
+
+
+def log_out_everywhere(db: Session, member: Member) -> None:
+    """End all the Member's sessions and revoke their API keys, for one who may
+    have lost control of their account or their phone (ADR-0007)."""
+    db.execute(delete(LoginSession).where(LoginSession.member_id == member.id))
+    db.execute(delete(ApiKey).where(ApiKey.member_id == member.id))
 
 
 @public.delete("/session", status_code=status.HTTP_204_NO_CONTENT)
@@ -201,7 +227,7 @@ def log_out(request: Request, response: Response, db: Db) -> None:
     token = request.cookies.get(session_cookie(settings))
     if token:
         db.execute(
-            delete(LoginSession).where(LoginSession.token_hash == _hash_token(token))
+            delete(LoginSession).where(LoginSession.token_hash == hash_token(token))
         )
         db.commit()
     response.delete_cookie(
@@ -288,18 +314,39 @@ class PasswordChange(BaseModel):
 def change_my_password(
     body: PasswordChange, request: Request, member: CurrentMember, db: Db
 ) -> None:
-    """Change the logged-in Member's password. Other devices are logged out."""
+    """Change the logged-in Member's password. Other devices are logged out,
+    and a reset link stops working."""
     if not password_matches(member, body.current_password):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Current password is wrong.")
     try:
         member.password_hash = hash_password(body.new_password)
     except MemberError as error:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, str(error)) from error
-    this_session = _hash_token(request.cookies[session_cookie(_settings(request))])
+    this_session = hash_token(request.cookies[session_cookie(_settings(request))])
     db.execute(
         delete(LoginSession).where(
             LoginSession.member_id == member.id,
             LoginSession.token_hash != this_session,
         )
     )
+    db.execute(delete(PasswordLink).where(PasswordLink.member_id == member.id))
     db.commit()
+
+
+class EmailChange(BaseModel):
+    current_password: str
+    email: str | None
+
+
+@protected.put("/me/email")
+def change_my_email(body: EmailChange, member: CurrentMember, db: Db) -> MemberOut:
+    """Change or remove the logged-in Member's email address. It takes their
+    password, as links into their account will be sent there (ADR-0009)."""
+    if not password_matches(member, body.current_password):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Current password is wrong.")
+    try:
+        member.email = clean_email(body.email)
+    except MemberError as error:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, str(error)) from error
+    db.commit()
+    return MemberOut.model_validate(member, from_attributes=True)

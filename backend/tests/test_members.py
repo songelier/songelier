@@ -3,14 +3,12 @@
 from datetime import timedelta
 
 from conftest import (
-    PASSWORD,
     WALK_OF_LIFE,
     AddMember,
     AudioFactory,
     add_all,
     files_under,
     library,
-    log_in,
     other_device,
     upload,
 )
@@ -79,55 +77,19 @@ def test_using_the_app_is_noted_as_last_seen(
     assert members(michael)["anna"]["last_seen_at"] > seen
 
 
-def test_an_admin_adds_a_member_who_can_log_in(michael: TestClient) -> None:
-    response = michael.post(
-        "/api/members", json={"username": "anna", "password": "first-password"}
-    )
-
-    assert response.status_code == 201, response.text
-    anna = response.json()
-    assert (anna["username"], anna["admin"], anna["songs"]) == ("anna", False, 0)
-    assert anna["color"] not in {
-        m["color"] for m in members(michael).values() if m["username"] != "anna"
-    }
-    log_in(
-        TestClient(michael.app, base_url="https://testserver"), "anna", "first-password"
-    )
-
-
-def test_adding_a_member_checks_name_and_password(michael: TestClient) -> None:
+def test_adding_a_member_checks_name_and_email(michael: TestClient) -> None:
     for body, detail in (
+        ({"username": "Mette"}, "A Member called Mette already exists."),
         (
-            {"username": "Mette", "password": PASSWORD},
-            "A Member called Mette already exists.",
-        ),
-        (
-            {"username": "two words", "password": PASSWORD},
+            {"username": "two words"},
             "Usernames are 1 to 40 letters, digits, dots, dashes or underscores.",
         ),
-        (
-            {"username": "anna", "password": "short"},
-            "Passwords need at least 8 characters.",
-        ),
+        ({"username": "anna", "email": "anna"}, "That isn't an email address."),
     ):
         response = michael.post("/api/members", json=body)
         assert response.status_code == 400, body
         assert response.json()["detail"] == detail
-
-
-def test_an_admin_resets_a_password_and_logs_them_out(michael: TestClient) -> None:
-    mette = other_device(michael, "mette")
-
-    response = michael.post(
-        f"/api/members/{member_id(michael, 'mette')}/password",
-        json={"password": "new-password"},
-    )
-
-    assert response.status_code == 204, response.text
-    assert mette.get("/api/me").status_code == 401
-    log_in(
-        TestClient(michael.app, base_url="https://testserver"), "mette", "new-password"
-    )
+    assert "anna" not in members(michael)
 
 
 def test_admin_is_granted_and_revoked_but_never_from_the_last_admin(
@@ -209,9 +171,9 @@ def test_only_admins_manage_members(michael: TestClient) -> None:
 
     for response in (
         mette.get("/api/members"),
-        mette.post("/api/members", json={"username": "anna", "password": PASSWORD}),
+        mette.post("/api/members", json={"username": "anna"}),
         mette.patch(f"/api/members/{michael_id}", json={"admin": False}),
-        mette.post(f"/api/members/{michael_id}/password", json={"password": PASSWORD}),
+        mette.post(f"/api/members/{michael_id}/link", json={}),
         mette.delete(f"/api/members/{michael_id}"),
     ):
         assert response.status_code == 403
@@ -221,7 +183,7 @@ def test_only_admins_manage_members(michael: TestClient) -> None:
 def test_unknown_members_are_404(michael: TestClient) -> None:
     for response in (
         michael.patch("/api/members/999", json={"admin": True}),
-        michael.post("/api/members/999/password", json={"password": PASSWORD}),
+        michael.post("/api/members/999/link", json={}),
         michael.delete("/api/members/999"),
     ):
         assert response.status_code == 404
