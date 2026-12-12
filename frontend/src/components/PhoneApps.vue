@@ -63,7 +63,6 @@ async function revoke() {
     <p class="text-[15px] text-muted">
       Play your music in an OpenSubsonic app on your phone, such as Nautiline or SubSonify. Log in
       to it with your username, and an API key as the password: your own password won't work there.
-      The phone needs the Tailscale app connected, just as for this site.
     </p>
 
     <div class="flex flex-col gap-1.5">
