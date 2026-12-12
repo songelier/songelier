@@ -14,14 +14,16 @@ from songelier.browse import add_browse_routes
 from songelier.deps import Db, StorageDep
 from songelier.jobs import JobContext, JobOut, WorkerDep, handles, job_out
 from songelier.models import LibraryEntry, Member, PlaylistEntry, Track
-from songelier.storage import EDITABLE, Storage
+from songelier.storage import Storage
 from songelier.tags import (
     TagEdit,
     TaggedTrack,
+    editable_tags,
     metadata_of,
     retag,
     start_set_artwork,
 )
+from songelier.tracks import collection_tracks, delete_tracks
 from songelier.uploads import MAX_COVER_UPLOAD, UploadRoute
 
 router = APIRouter(prefix="/api/collection", dependencies=[Depends(current_member)])
@@ -32,19 +34,6 @@ uploads = APIRouter(
     dependencies=[Depends(current_member)],
     route_class=UploadRoute,
 )
-
-
-def _collection_tracks(db: Session, ids: list[int]) -> list[Track]:
-    """The Tracks, in the order asked; all of them must be in the Collection."""
-    found = {
-        t.id: t
-        for t in db.scalars(
-            select(Track).where(Track.id.in_(ids), Track.in_inbox.is_(False))
-        )
-    }
-    if len(found) != len(set(ids)):
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Not in the Collection.")
-    return [found[i] for i in dict.fromkeys(ids)]
 
 
 class TrackIds(BaseModel):
@@ -60,12 +49,7 @@ def tags(body: TrackIds, db: Db) -> TaggedTracks:
     """Every editable tag of the Tracks asked for, for the editor."""
     return TaggedTracks(
         tracks=[
-            TaggedTrack(
-                id=t.id,
-                has_artwork=t.has_artwork,
-                **{field: getattr(t, field) for field in EDITABLE},
-            )
-            for t in _collection_tracks(db, body.ids)
+            TaggedTrack(**editable_tags(t)) for t in collection_tracks(db, body.ids)
         ]
     )
 
@@ -83,7 +67,7 @@ def edit(
     changes = body.changes.given()
     if not changes:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Nothing to change.")
-    tracks = _collection_tracks(db, body.track_ids)
+    tracks = collection_tracks(db, body.track_ids)
     payload = {"track_ids": [t.id for t in tracks], "changes": changes}
     return job_out(worker.submit(db, "edit_collection", payload, member_id=member.id))
 
@@ -103,7 +87,7 @@ def set_artwork(
 ) -> JobOut:
     """Make a JPEG or PNG the cover of Collection Tracks, such as a whole
     Album, in their files, for every Member."""
-    tracks = _collection_tracks(db, track_ids)
+    tracks = collection_tracks(db, track_ids)
     return job_out(
         start_set_artwork(db, worker, storage, member.id, tracks, image, inbox=False)
     )
@@ -176,7 +160,7 @@ class DeletionPreview(BaseModel):
 @router.post("/delete/preview", dependencies=[Depends(deleting)])
 def preview_deletion(body: Deletion, db: Db) -> DeletionPreview:
     """Whose Libraries, and how many of their Playlists, hold the songs."""
-    tracks = _collection_tracks(db, body.track_ids)
+    tracks = collection_tracks(db, body.track_ids)
     ids = [t.id for t in tracks]
     songs: dict[str, int] = {
         name: count
@@ -209,19 +193,9 @@ def preview_deletion(body: Deletion, db: Db) -> DeletionPreview:
 
 @router.post("/delete", dependencies=[Depends(deleting)])
 def delete_songs(body: Deletion, db: Db, storage: StorageDep) -> dict[str, int]:
-    """Delete songs from the Collection, for everyone: the Track, its Library
-    and Playlist entries and search entry (the database cascades), its file
-    and the folders that leaves empty, and its cached conversions.
-
-    Each song's row goes first: if the app stops midway, the worst left
-    behind is a file nothing points to, never a song whose file is gone."""
+    """Delete songs from the Collection, for everyone."""
     if not body.confirm:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Confirm the deletion first.")
-    tracks = _collection_tracks(db, body.track_ids)
-    for track in tracks:
-        track_id, path = track.id, track.path
-        db.delete(track)
-        db.commit()
-        storage.delete_from_music_folder(path)
-        storage.forget_conversions(track_id)
+    tracks = collection_tracks(db, body.track_ids)
+    delete_tracks(db, storage, tracks)
     return {"deleted": len(tracks)}

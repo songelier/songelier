@@ -1,18 +1,16 @@
 """Cover art and audio over OpenSubsonic (ADR-0007)."""
 
-import io
 import logging
 from pathlib import Path
 from typing import Any
 
-from fastapi import Response, status
-from PIL import Image
+from fastapi import Response
 
 from songelier.deps import get_storage
 from songelier.ffmpeg import TranscodeBusy, TranscodeError
 from songelier.models import Track
-from songelier.storage import CONVERSIONS, read_artwork
-from songelier.stream import audio_response, collection_track
+from songelier.storage import CONVERSIONS
+from songelier.stream import artwork_response, audio_response
 from songelier.subsonic.entries import keyed_id, list_scope, track_number
 from songelier.subsonic.protocol import (
     GENERIC,
@@ -23,6 +21,7 @@ from songelier.subsonic.protocol import (
     whole_number,
 )
 from songelier.track_lists import album_page
+from songelier.tracks import collection_track
 
 logger = logging.getLogger(__name__)
 
@@ -41,48 +40,17 @@ def _cover_track(call: Call, value: str) -> Track | None:
     return track if track and track.has_artwork else None
 
 
-def _resized(data: bytes, media_type: str, size: int) -> tuple[bytes, str]:
-    """The picture fitted within size x size, never made larger. JPEG stays
-    JPEG and PNG stays PNG; a picture Pillow can't read is left as it is."""
-    try:
-        with Image.open(io.BytesIO(data)) as image:
-            if max(image.size) <= size:
-                return data, media_type
-            png = image.format == "PNG"
-            image.thumbnail((size, size))
-            if not png and image.mode not in ("RGB", "L"):
-                image = image.convert("RGB")
-            out = io.BytesIO()
-            image.save(out, "PNG" if png else "JPEG", quality=85)
-    except OSError, Image.DecompressionBombError:
-        return data, media_type
-    return out.getvalue(), "image/png" if png else "image/jpeg"
-
-
 @method("getCoverArt")
 def get_cover_art(call: Call) -> dict[str, Any] | Response:
     """A song's or an Album's embedded artwork, at the size asked for, if
-    smaller. Phone apps keep it, checking back with the ETag, as the browser
-    does; the ETag comes from the file, so a new cover shows at once."""
+    smaller. Phone apps keep it and check back, as browsers do."""
     track = _cover_track(call, call.require("id"))
-    size = call.params.get("size", "")
-    if track is None:
-        raise SubsonicError(NOT_FOUND, "There's no cover art for this.")
-    path = get_storage(call.request).music_file(track.path)
-    info = path.stat()
-    headers = {
-        "Cache-Control": "private, no-cache",
-        "ETag": f'"{info.st_mtime_ns:x}-{info.st_size:x}-{size}"',
-    }
-    if call.request.headers.get("if-none-match") == headers["ETag"]:
-        return Response(status_code=status.HTTP_304_NOT_MODIFIED, headers=headers)
-    found = read_artwork(path)
-    if found is None:
-        raise SubsonicError(NOT_FOUND, "There's no cover art for this.")
-    data, media_type = found
-    if pixels := whole_number(size):
-        data, media_type = _resized(data, media_type, pixels)
-    return Response(data, media_type=media_type, headers=headers)
+    if track is not None:
+        path = get_storage(call.request).music_file(track.path)
+        size = whole_number(call.params.get("size", ""))
+        if answer := artwork_response(call.request, path, size):
+            return answer
+    raise SubsonicError(NOT_FOUND, "There's no cover art for this.")
 
 
 def _song_file(call: Call) -> tuple[Track, Path]:

@@ -32,7 +32,6 @@ from songelier.deps import Db, StorageDep
 from songelier.jobs import JobContext, JobOut, WorkerDep, handles, job_out
 from songelier.models import Job, LibraryEntry, Member, Track, utcnow
 from songelier.storage import (
-    EDITABLE,
     IMAGES,
     JUNK,
     OTHER_AUDIO,
@@ -54,10 +53,12 @@ from songelier.tag_warnings import (
 from songelier.tags import (
     TagEdit,
     TaggedTrack,
+    editable_tags,
     metadata_of,
     retag,
     start_set_artwork,
 )
+from songelier.tracks import delete_tracks
 from songelier.uploads import MAX_COVER_UPLOAD, UploadRoute, require_room
 
 log = logging.getLogger(__name__)
@@ -320,11 +321,9 @@ def get_inbox(member: CurrentMember, db: Db) -> Inbox:
                 ),
                 tracks=[
                     InboxTrack(
-                        id=t.id,
-                        **{field: getattr(t, field) for field in EDITABLE},
+                        **editable_tags(t),
                         seconds=t.seconds,
                         source_name=t.source_name,
-                        has_artwork=t.has_artwork,
                         warnings=track_warnings(metadata_of(t)),
                     )
                     for t in group
@@ -365,10 +364,7 @@ def discard(
 ) -> dict[str, int]:
     """Throw Tracks in the Inbox away, files and all."""
     tracks = _owned_inbox_tracks(db, member, body.track_ids)
-    for track in tracks:
-        storage.discard_from_inbox(track.path)
-        db.delete(track)
-    db.commit()
+    delete_tracks(db, storage, tracks)
     return {"discarded": len(tracks)}
 
 

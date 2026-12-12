@@ -19,6 +19,7 @@ from songelier.browse import add_browse_routes
 from songelier.deps import Db
 from songelier.models import LibraryEntry, Member, Track, utcnow
 from songelier.track_lists import Mark
+from songelier.tracks import collection_track
 
 router = APIRouter(prefix="/api/library", dependencies=[Depends(current_member)])
 add_browse_routes(router, library_only=True)
@@ -61,11 +62,9 @@ def own_entry(
     added first, as phone apps do when a song is rated or loved. None for a
     Track not in their Library (or not in the Collection). Not committed."""
     entry = db.get(LibraryEntry, (member.id, track_id))
-    if entry is None and add:
-        track = db.get(Track, track_id)
-        if track is not None and not track.in_inbox:
-            add_to_library(db, member, [track_id])
-            entry = db.get(LibraryEntry, (member.id, track_id))
+    if entry is None and add and collection_track(db, track_id) is not None:
+        add_to_library(db, member, [track_id])
+        entry = db.get(LibraryEntry, (member.id, track_id))
     return entry
 
 

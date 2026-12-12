@@ -10,15 +10,15 @@ app does. Playlist ids are `pl-<id>`.
 
 from typing import Any
 
-from sqlalchemy import func, select
-
 from songelier.members import is_called
-from songelier.models import Playlist, PlaylistEntry, Track
+from songelier.models import Playlist
 from songelier.playlists import (
     add_songs_to,
     new_playlist,
     own_playlist,
+    own_playlists,
     playlist_entries,
+    playlist_songs,
     remove_entries_from,
     rename,
 )
@@ -38,7 +38,6 @@ from songelier.subsonic.protocol import (
     method,
     whole_number,
 )
-from songelier.track_lists import tracks_by_id
 
 
 def playlist_number(value: str) -> int | None:
@@ -81,9 +80,7 @@ def _summary(
 
 def _with_songs(call: Call, playlist: Playlist) -> dict[str, Any]:
     """A Playlist and its songs in order, repeats included."""
-    numbers = [entry.track_id for entry in playlist_entries(call.db, playlist)]
-    rows = {row.id: row for row in tracks_by_id(call.db, call.me, list(set(numbers)))}
-    ordered = [rows[n] for n in numbers if n in rows]
+    ordered = [row for _, row in playlist_songs(call.db, call.me, playlist)]
     # As getPlaylists picks it: the earliest-added song with artwork.
     cover = min((row.id for row in ordered if row.has_artwork), default=None)
     seconds = sum(row.seconds for row in ordered)
@@ -99,20 +96,7 @@ def get_playlists(call: Call) -> dict[str, Any]:
     username = call.params.get("username")
     if username and not is_called(call.me, username):
         raise SubsonicError(NOT_AUTHORIZED, "Playlists are only seen by their owner.")
-    rows = call.db.execute(
-        select(
-            Playlist,
-            func.count(PlaylistEntry.id),
-            func.coalesce(func.sum(Track.seconds), 0.0),
-            func.min(Track.id).filter(Track.has_artwork),
-        )
-        .outerjoin(PlaylistEntry, PlaylistEntry.playlist_id == Playlist.id)
-        .outerjoin(Track, Track.id == PlaylistEntry.track_id)
-        .where(Playlist.member_id == call.me.id)
-        .group_by(Playlist.id)
-        .order_by(func.lower(Playlist.name), Playlist.id)
-    ).all()
-    found = [_summary(call, *row) for row in rows]
+    found = [_summary(call, *totals) for totals in own_playlists(call.db, call.me)]
     return {"playlists": {"playlist": found}}
 
 

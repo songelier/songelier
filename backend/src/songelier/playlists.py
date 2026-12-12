@@ -9,7 +9,7 @@ The changes are made here for the web app and phone apps alike
 (`subsonic.playlists`), and each notes when the Playlist changed.
 """
 
-from typing import Annotated
+from typing import Annotated, NamedTuple
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from pydantic import BaseModel, StringConstraints
@@ -91,6 +91,41 @@ def playlist_entries(db: Session, playlist: Playlist) -> list[PlaylistEntry]:
     )
 
 
+def playlist_songs(
+    db: Session, member: Member, playlist: Playlist
+) -> list[tuple[PlaylistEntry, TrackRow]]:
+    """A Playlist's entries with their songs, in order, repeats included."""
+    entries = playlist_entries(db, playlist)
+    ids = list({e.track_id for e in entries})
+    rows = {row.id: row for row in tracks_by_id(db, member, ids)}
+    return [(e, rows[e.track_id]) for e in entries]
+
+
+class PlaylistTotals(NamedTuple):
+    playlist: Playlist
+    songs: int
+    seconds: float
+    cover_track_id: int | None  # the earliest-added song with artwork
+
+
+def own_playlists(db: Session, member: Member) -> list[PlaylistTotals]:
+    """The Member's Playlists by name, case ignored."""
+    rows = db.execute(
+        select(
+            Playlist,
+            func.count(PlaylistEntry.id),
+            func.coalesce(func.sum(Track.seconds), 0.0),
+            func.min(Track.id).filter(Track.has_artwork),
+        )
+        .outerjoin(PlaylistEntry, PlaylistEntry.playlist_id == Playlist.id)
+        .outerjoin(Track, Track.id == PlaylistEntry.track_id)
+        .where(Playlist.member_id == member.id)
+        .group_by(Playlist.id)
+        .order_by(func.lower(Playlist.name), Playlist.id)
+    )
+    return [PlaylistTotals(*row) for row in rows]
+
+
 def _check_in(entries: list[PlaylistEntry], ids: list[int]) -> None:
     if not set(ids) <= {e.id for e in entries}:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Not in this Playlist.")
@@ -115,12 +150,10 @@ def _place(
 
 
 def _out(db: Session, member: Member, playlist: Playlist) -> PlaylistOut:
-    entries = playlist_entries(db, playlist)
-    rows = {
-        row.id: row
-        for row in tracks_by_id(db, member, list({e.track_id for e in entries}))
-    }
-    out = [EntryRow(**rows[e.track_id].model_dump(), entry_id=e.id) for e in entries]
+    out = [
+        EntryRow(**row.model_dump(), entry_id=entry.id)
+        for entry, row in playlist_songs(db, member, playlist)
+    ]
     return PlaylistOut(
         id=playlist.id,
         name=playlist.name,
@@ -185,23 +218,12 @@ def remove_entries_from(db: Session, playlist: Playlist, entry_ids: list[int]) -
 
 @router.get("")
 def list_playlists(member: CurrentMember, db: Db) -> Playlists:
-    """The Member's Playlists by name, case ignored."""
-    rows = db.execute(
-        select(
-            Playlist,
-            func.count(PlaylistEntry.id),
-            func.coalesce(func.sum(Track.seconds), 0.0),
-        )
-        .outerjoin(PlaylistEntry, PlaylistEntry.playlist_id == Playlist.id)
-        .outerjoin(Track, Track.id == PlaylistEntry.track_id)
-        .where(Playlist.member_id == member.id)
-        .group_by(Playlist.id)
-        .order_by(func.lower(Playlist.name), Playlist.id)
-    ).all()
     return Playlists(
         playlists=[
-            PlaylistSummary(id=p.id, name=p.name, songs=songs, seconds=seconds)
-            for p, songs, seconds in rows
+            PlaylistSummary(
+                id=p.playlist.id, name=p.playlist.name, songs=p.songs, seconds=p.seconds
+            )
+            for p in own_playlists(db, member)
         ]
     )
 

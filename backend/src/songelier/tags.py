@@ -78,6 +78,11 @@ class TaggedTrack(BaseModel):
     has_artwork: bool
 
 
+def editable_tags(track: Track) -> dict[str, Any]:
+    """A TaggedTrack's fields."""
+    return {name: getattr(track, name) for name in TaggedTrack.model_fields}
+
+
 def metadata_of(track: Track) -> TrackMetadata:
     return TrackMetadata(
         **{f.name: getattr(track, f.name) for f in dataclasses.fields(TrackMetadata)}

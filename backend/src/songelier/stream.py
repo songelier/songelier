@@ -1,12 +1,13 @@
 """Single Tracks of the Collection: looking them up and streaming their audio."""
 
+import io
 import logging
 from pathlib import Path
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from fastapi.responses import FileResponse, Response
-from sqlalchemy.orm import Session
+from PIL import Image
 
 from songelier.auth import CurrentMember, current_member
 from songelier.deps import Db, StorageDep
@@ -14,6 +15,7 @@ from songelier.ffmpeg import TranscodeBusy, TranscodeError
 from songelier.models import Track
 from songelier.storage import read_artwork
 from songelier.track_lists import Tracks, tracks_by_id
+from songelier.tracks import collection_tracks
 
 logger = logging.getLogger(__name__)
 
@@ -42,19 +44,6 @@ def look_up(
     return Tracks(tracks=tracks_by_id(db, member, ids))
 
 
-def collection_track(db: Session, track_id: int) -> Track | None:
-    """A Track of the Collection; None for an unknown id or an Inbox Track."""
-    track = db.get(Track, track_id)
-    return None if track is None or track.in_inbox else track
-
-
-def _collection_track(db: Db, track_id: int) -> Track:
-    track = collection_track(db, track_id)
-    if track is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Not in the Collection.")
-    return track
-
-
 def audio_response(path: Path) -> FileResponse:
     """An audio file, with its type. Starlette answers Range requests with
     206 Partial Content, so players can seek."""
@@ -68,7 +57,7 @@ def audio_response(path: Path) -> FileResponse:
 def stream(track_id: int, db: Db, storage: StorageDep) -> FileResponse:
     """The audio of any Track in the Collection: the original file, or for
     Apple Lossless a cached FLAC version, since only Safari plays ALAC."""
-    track = _collection_track(db, track_id)
+    (track,) = collection_tracks(db, [track_id])
     if track.codec == "alac":
         try:
             path = storage.flac_version(track.id, track.path)
@@ -89,28 +78,58 @@ def stream(track_id: int, db: Db, storage: StorageDep) -> FileResponse:
     return audio_response(path)
 
 
-@router.get("/{track_id}/artwork")
-def artwork(
-    track_id: int, request: Request, member: CurrentMember, db: Db, storage: StorageDep
-) -> Response:
-    """The picture embedded in the Track's file: one in the Collection, or in
-    the Member's own Inbox. Browsers keep it but check back each time; the
-    answer comes from the file's size and time, without reading it, and a
-    new cover (or any rewrite of the file) shows at once."""
-    track = db.get(Track, track_id)
-    if track is not None and track.in_inbox and track.imported_by_id == member.id:
-        path = storage.inbox_file(track.path)
-    else:
-        path = storage.music_file(_collection_track(db, track_id).path)
+def artwork_response(
+    request: Request, path: Path, fit: int | None = None
+) -> Response | None:
+    """The picture embedded in an audio file, fitted within a size if asked;
+    None when it has none. Whoever asked keeps it but checks back each time.
+    The answer to that comes from the file's size and time, without reading
+    it, and a new cover (or any rewrite of the file) shows at once."""
     info = path.stat()
     headers = {
         "Cache-Control": "private, no-cache",
-        "ETag": f'"{info.st_mtime_ns:x}-{info.st_size:x}"',
+        "ETag": f'"{info.st_mtime_ns:x}-{info.st_size:x}-{fit or ""}"',
     }
     if request.headers.get("if-none-match") == headers["ETag"]:
         return Response(status_code=status.HTTP_304_NOT_MODIFIED, headers=headers)
     found = read_artwork(path)
     if found is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "No artwork.")
-    data, media_type = found
+        return None
+    data, media_type = _resized(*found, fit) if fit else found
     return Response(data, media_type=media_type, headers=headers)
+
+
+def _resized(data: bytes, media_type: str, size: int) -> tuple[bytes, str]:
+    """The picture fitted within size x size, never made larger. JPEG stays
+    JPEG and PNG stays PNG; a picture Pillow can't read is left as it is."""
+    try:
+        with Image.open(io.BytesIO(data)) as image:
+            if max(image.size) <= size:
+                return data, media_type
+            png = image.format == "PNG"
+            image.thumbnail((size, size))
+            if not png and image.mode not in ("RGB", "L"):
+                image = image.convert("RGB")
+            out = io.BytesIO()
+            image.save(out, "PNG" if png else "JPEG", quality=85)
+    except OSError, Image.DecompressionBombError:
+        return data, media_type
+    return out.getvalue(), "image/png" if png else "image/jpeg"
+
+
+@router.get("/{track_id}/artwork")
+def artwork(
+    track_id: int, request: Request, member: CurrentMember, db: Db, storage: StorageDep
+) -> Response:
+    """The picture embedded in the Track's file: one in the Collection, or in
+    the Member's own Inbox."""
+    track = db.get(Track, track_id)
+    if track is not None and track.in_inbox and track.imported_by_id == member.id:
+        path = storage.inbox_file(track.path)
+    else:
+        (track,) = collection_tracks(db, [track_id])
+        path = storage.music_file(track.path)
+    answer = artwork_response(request, path)
+    if answer is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "No artwork.")
+    return answer

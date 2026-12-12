@@ -37,6 +37,7 @@ from songelier.models import (
     Playlist,
     Track,
 )
+from songelier.tracks import delete_tracks
 
 LAST_ADMIN = "There must always be at least one Admin."
 
@@ -220,9 +221,7 @@ def remove_member(
     waiting = db.scalars(
         select(Track).where(Track.imported_by_id == member.id, Track.in_inbox.is_(True))
     )
-    for track in waiting:
-        storage.discard_from_inbox(track.path)
-        db.delete(track)
+    delete_tracks(db, storage, waiting.all())
     db.delete(member)
     db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
