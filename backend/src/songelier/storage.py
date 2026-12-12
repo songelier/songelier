@@ -13,6 +13,7 @@ import subprocess
 import time
 import uuid
 import zipfile
+import zlib
 from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
@@ -42,6 +43,11 @@ IMAGES = {".jpg", ".jpeg", ".png"}
 COVER_NAMES = {"cover", "folder", "front", "album", "artwork"}
 # Files that operating systems leave behind; dropped without a mention.
 JUNK = {".DS_Store", "Thumbs.db", "desktop.ini"}
+MAX_IMAGE_BYTES = 20 * 1024 * 1024
+MAX_ZIP_FILES = 10_000
+# Uploads stop before the disk is full: the database, the transcode cache and
+# the rest of the server need room too.
+KEEP_FREE = 1_000_000_000
 
 
 @dataclass(frozen=True)
@@ -289,27 +295,73 @@ def embed_artwork(path: Path, data: bytes, mime: str) -> None:
 def pick_cover(images: list[Path]) -> tuple[bytes, str] | None:
     """The picture in a folder most likely to be the cover, and its media
     type: one named like a cover (cover.jpg, folder.png), otherwise the
-    largest. Files that aren't really pictures are passed over."""
+    largest. Files that aren't really pictures, or too big ones, are passed
+    over."""
 
     def likeliest(image: Path) -> tuple[bool, int]:
         return image.stem.lower() in COVER_NAMES, image.stat().st_size
 
     for image in sorted(images, key=likeliest, reverse=True):
+        if image.stat().st_size > MAX_IMAGE_BYTES:
+            continue
         data = image.read_bytes()
         if mime := image_type(data):
             return data, mime
     return None
 
 
-def unpack_zip(archive: Path, target: Path) -> None:
-    """Unpack a zip into a folder. Entry names can't reach outside it: the
-    zipfile module drops absolute paths and ".." parts."""
-    with zipfile.ZipFile(archive) as opened:
-        for entry in opened.infolist():
-            parts = Path(entry.filename).parts
-            if entry.is_dir() or "__MACOSX" in parts:
-                continue
-            opened.extract(entry, target)
+def has_room(folder: Path, needed: int = 0) -> bool:
+    """Whether the folder's disk can take this many bytes more and still have
+    some free."""
+    return shutil.disk_usage(folder).free - needed >= KEEP_FREE
+
+
+class UnpackError(Exception):
+    """A zip that wasn't unpacked; the message says why, to the Member."""
+
+
+def unpack_zip(archive: Path, target: Path, max_bytes: int) -> int:
+    """Unpack a zip into a folder; how many bytes that took. What comes out is
+    counted on the way, as a small zip can hold far more than it says.
+
+    Raises UnpackError for a zip that can't be read, or that is too much: then
+    nothing of it is left."""
+    unpacked = 0
+    target.mkdir(parents=True)
+    try:
+        with zipfile.ZipFile(archive) as opened:
+            entries = [e for e in opened.infolist() if not e.is_dir()]
+            if len(entries) > MAX_ZIP_FILES:
+                raise UnpackError("This zip holds too many files.")
+            for entry in entries:
+                # Names can't reach outside the folder.
+                parts = [p for p in entry.filename.split("/") if p not in _NOWHERE]
+                if not parts or "__MACOSX" in parts:
+                    continue
+                path = target.joinpath(*parts)
+                path.parent.mkdir(parents=True, exist_ok=True)
+                with opened.open(entry) as packed, path.open("wb") as out:
+                    while chunk := packed.read(1024 * 1024):
+                        unpacked += len(chunk)
+                        if unpacked > max_bytes:
+                            raise UnpackError("This zip is too big when unpacked.")
+                        if not has_room(target, len(chunk)):
+                            raise UnpackError(
+                                "The server has too little disk space left to"
+                                " unpack this zip."
+                            )
+                        out.write(chunk)
+    except UnpackError:
+        shutil.rmtree(target)
+        raise
+    # RuntimeError: encrypted, or packed in a way Python doesn't know.
+    except (zipfile.BadZipFile, zlib.error, EOFError, OSError, RuntimeError) as error:
+        raise UnpackError("Couldn't open this zip file.") from error
+    return unpacked
+
+
+# Parts of a name in a zip that lead nowhere, or out of the folder.
+_NOWHERE = ("", ".", "..")
 
 
 def safe_name(name: str) -> str:
@@ -360,6 +412,7 @@ class Storage:
         self.music_root = settings.music_root
         self.inbox_dir = settings.inbox_dir
         self.transcode_cache = settings.transcode_cache
+        self.max_import_bytes = settings.max_import_bytes
 
     def flac_version(self, track_id: int, relative: str) -> Path:
         """A FLAC copy of an Apple Lossless file, which most browsers can't

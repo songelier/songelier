@@ -1,7 +1,7 @@
 import { computed, ref, watch } from 'vue'
 import { defineStore } from 'pinia'
 
-import { api, ApiError } from '@/api'
+import { api, ApiError, uploadRefusal } from '@/api'
 import { useJobsStore, type Job } from './jobs'
 
 export interface InboxTrack extends Tags {
@@ -103,7 +103,7 @@ export const useInboxStore = defineStore('inbox', () => {
     try {
       jobs.follow(await api<Job>('/inbox', { method: 'POST', body: form }))
     } catch (error) {
-      importError.value = message(error, "Couldn't upload the files.")
+      importError.value = uploadRefusal(error) ?? message(error, "Couldn't upload the files.")
     } finally {
       uploading.value = 0
     }
@@ -144,9 +144,7 @@ export const useInboxStore = defineStore('inbox', () => {
       jobs.follow(await api<Job>('/inbox/artwork', { method: 'POST', body: form }))
       return null
     } catch (error) {
-      return error instanceof ApiError && error.status === 400
-        ? error.message
-        : message(error, "Couldn't save the cover.")
+      return uploadRefusal(error) ?? message(error, "Couldn't save the cover.")
     }
   }
 

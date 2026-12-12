@@ -21,9 +21,16 @@ from songelier.tags import (
     retag,
     start_set_artwork,
 )
+from songelier.uploads import MAX_COVER_UPLOAD, UploadRoute
 
 router = APIRouter(prefix="/api/collection", dependencies=[Depends(current_member)])
 add_browse_routes(router, library_only=False)
+# Routes that take files.
+uploads = APIRouter(
+    prefix="/api/collection",
+    dependencies=[Depends(current_member)],
+    route_class=UploadRoute,
+)
 
 
 def _collection_tracks(db: Session, ids: list[int]) -> list[Track]:
@@ -88,7 +95,11 @@ def get_storage(request: Request) -> Storage:
     return request.app.state.storage
 
 
-@router.post("/artwork", status_code=status.HTTP_202_ACCEPTED)
+@uploads.post(
+    "/artwork",
+    status_code=status.HTTP_202_ACCEPTED,
+    max_body_size=MAX_COVER_UPLOAD,
+)
 def set_artwork(
     track_ids: Annotated[list[int], Form()],
     image: UploadFile,

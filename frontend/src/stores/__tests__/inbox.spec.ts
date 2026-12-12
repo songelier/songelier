@@ -109,6 +109,19 @@ describe('inbox store', () => {
     expect(inbox.importJob).toBeNull()
   })
 
+  it.each([
+    [413, 'Content Too Large', 'That is too much to send at once. Try fewer or smaller files.'],
+    [507, 'The server has too little disk space left for this.', null],
+  ])('says why the server turned an upload away (%i)', async (status, detail, shown) => {
+    stubServer(() => apiError(status, detail))
+    const inbox = useInboxStore()
+
+    await inbox.importFiles([new File(['x'], 'a.mp3')])
+
+    expect(inbox.importError).toBe(shown ?? detail)
+    expect(await inbox.setArtwork([7], new File(['x'], 'cover.png'))).toBe(shown ?? detail)
+  })
+
   it('saves tag changes as a job and reloads the Inbox when it is done', async () => {
     vi.useFakeTimers()
     const posted: unknown[] = []

@@ -38,6 +38,9 @@ class Settings:
     # Login cookies are only sent over HTTPS. Browsers treat http://localhost
     # as secure, so this only needs turning off for plain HTTP on other hosts.
     secure_cookies: bool = True
+    # The most one Import may send, 10 GB unless set, and the most its zips
+    # may unpack to. Every other request is limited to far less (app.py).
+    max_import_bytes: int = 10_000_000_000
     # Run background jobs at once, inside the request that queues them. For
     # tests, so they see a job's result without waiting.
     run_jobs_inline: bool = False
@@ -60,6 +63,9 @@ class Settings:
             transcode_cache=path("TRANSCODE_CACHE", cls.transcode_cache),
             transcode_cache_max_bytes=(
                 int(cache_gb * 1_000_000_000) if cache_gb > 0 else None
+            ),
+            max_import_bytes=int(
+                float(os.environ.get(ENV_PREFIX + "MAX_IMPORT_GB", 10)) * 1_000_000_000
             ),
             backup_dir=path("BACKUP_DIR", cls.backup_dir),
             backup_keep=max(1, int(os.environ.get(ENV_PREFIX + "BACKUP_KEEP", 14))),

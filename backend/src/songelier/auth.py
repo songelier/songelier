@@ -61,13 +61,19 @@ def _set_cookie(response: Response, token: str, settings: Settings) -> None:
     )
 
 
-def current_member(request: Request, response: Response, db: Db) -> Member:
-    """The logged-in Member, or 401. Using a session extends its lifetime."""
+def valid_session(request: Request, db: Session) -> tuple[str, LoginSession]:
+    """The request's session and its token, or 401."""
     token = request.cookies.get(SESSION_COOKIE)
     session = db.get(LoginSession, _hash_token(token)) if token else None
-    now = utcnow()
-    if token is None or session is None or session.expires_at <= now:
+    if token is None or session is None or session.expires_at <= utcnow():
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Not logged in.")
+    return token, session
+
+
+def current_member(request: Request, response: Response, db: Db) -> Member:
+    """The logged-in Member, or 401. Using a session extends its lifetime."""
+    token, session = valid_session(request, db)
+    now = utcnow()
     settings = _settings(request)
     member = session.member
     changed = _note_seen(member, now)

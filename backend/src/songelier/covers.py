@@ -26,8 +26,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from pydantic import BaseModel, StringConstraints
 
 from songelier.auth import current_member
-from songelier.storage import image_type
-from songelier.tags import MAX_IMAGE_BYTES
+from songelier.storage import MAX_IMAGE_BYTES, image_type
 
 MUSICBRAINZ = "https://musicbrainz.org/ws/2/release/"
 COVER_ART_ARCHIVE = "https://coverartarchive.org"

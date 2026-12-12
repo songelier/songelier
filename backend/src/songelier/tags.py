@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 from songelier.jobs import JobContext, Worker, handles
 from songelier.models import Job, Track
 from songelier.storage import (
+    MAX_IMAGE_BYTES,
     Storage,
     TrackMetadata,
     embed_artwork,
@@ -94,9 +95,6 @@ def retag(path: Path, track: Track, changes: dict[str, Any]) -> None:
     for field in dataclasses.fields(TrackMetadata):
         setattr(track, field.name, getattr(written, field.name))
     track.album_key = written.album_key
-
-
-MAX_IMAGE_BYTES = 20 * 1024 * 1024
 
 
 def start_set_artwork(

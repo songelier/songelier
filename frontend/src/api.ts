@@ -12,6 +12,14 @@ export class ApiError extends Error {
   }
 }
 
+/**
+ * Why the server turned an upload away, when the Member can do something about
+ * it: the wrong kind of file, too much at once or a full disk. Null otherwise.
+ */
+export function uploadRefusal(error: unknown): string | null {
+  return error instanceof ApiError && [400, 413, 507].includes(error.status) ? error.message : null
+}
+
 let onUnauthorized: () => void = () => {}
 
 /** Called when the server says the session is gone (expired or logged out). */
@@ -38,7 +46,12 @@ export async function api<T = void>(
     return (response.status === 204 ? undefined : await response.json()) as T
   }
   const answer = await response.json().catch(() => null)
-  const detail = typeof answer?.detail === 'string' ? answer.detail : response.statusText
+  const detail =
+    response.status === 413
+      ? 'That is too much to send at once. Try fewer or smaller files.'
+      : typeof answer?.detail === 'string'
+        ? answer.detail
+        : response.statusText
   const retryAfter = Number(response.headers.get('Retry-After')) || null
   // A failed login is not a lost session.
   if (response.status === 401 && path !== '/session') onUnauthorized()

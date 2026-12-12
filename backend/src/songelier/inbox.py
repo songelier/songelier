@@ -8,7 +8,6 @@ ever deduplicated (ADR-0001); the Inbox only warns.
 import dataclasses
 import shutil
 import uuid
-import zipfile
 from collections import defaultdict
 from pathlib import Path
 from typing import Annotated, Any
@@ -37,6 +36,7 @@ from songelier.storage import (
     OTHER_AUDIO,
     READABLE_AUDIO,
     Storage,
+    UnpackError,
     embed_artwork,
     pick_cover,
     read_metadata,
@@ -55,8 +55,16 @@ from songelier.tags import (
     retag,
     start_set_artwork,
 )
+from songelier.uploads import MAX_COVER_UPLOAD, UploadRoute, require_room
 
 router = APIRouter(prefix="/api/inbox", dependencies=[Depends(current_member)])
+# Routes that take files. Importing may send much more than the others
+# (`Settings.max_import_bytes`), so its limit is set in app.py.
+uploads = APIRouter(
+    prefix="/api/inbox",
+    dependencies=[Depends(current_member)],
+    route_class=UploadRoute,
+)
 
 
 def get_storage(request: Request) -> Storage:
@@ -73,7 +81,7 @@ def get_worker(request: Request) -> Worker:
 WorkerDep = Annotated[Worker, Depends(get_worker)]
 
 
-@router.post("", status_code=status.HTTP_202_ACCEPTED)
+@uploads.post("", status_code=status.HTTP_202_ACCEPTED)
 def import_files(
     files: Annotated[list[UploadFile], File()],
     member: CurrentMember,
@@ -86,16 +94,21 @@ def import_files(
     staging = uuid.uuid4().hex
     loose = storage.staging(staging) / "files" / LOOSE
     zips = storage.staging(staging) / "zips"
-    for n, upload in enumerate(files):
-        name = safe_name(Path(upload.filename or "upload").name)
-        if name.lower().endswith(".zip"):
-            # Zips are unpacked by the job: a big one takes a while.
-            target = zips / f"{n:04d}" / name
-        else:
-            target = _free_name(loose / name)
-        target.parent.mkdir(parents=True, exist_ok=True)
-        with target.open("xb") as out:
-            shutil.copyfileobj(upload.file, out)
+    try:
+        for n, upload in enumerate(files):
+            name = safe_name(Path(upload.filename or "upload").name)
+            if name.lower().endswith(".zip"):
+                # Zips are unpacked by the job: a big one takes a while.
+                target = zips / f"{n:04d}" / name
+            else:
+                target = _free_name(loose / name)
+            require_room(storage.inbox_dir, upload.size or 0)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            with target.open("xb") as out:
+                shutil.copyfileobj(upload.file, out)
+    except Exception:
+        shutil.rmtree(storage.staging(staging), ignore_errors=True)
+        raise
     job = worker.submit(db, "import", {"staging": staging}, member_id=member.id)
     return job_out(job)
 
@@ -127,14 +140,15 @@ def run_import(context: JobContext) -> None:
     files = staged / "files"
     result: dict[str, Any] = job.result or {"added": 0, "skipped": [], "ignored": []}
 
+    left = storage.max_import_bytes
     for archive in sorted((staged / "zips").glob("*/*")):
         folder = files / archive.parent.name / archive.name
+        # A restart can leave it half unpacked.
+        shutil.rmtree(folder, ignore_errors=True)
         try:
-            unpack_zip(archive, folder)
-        except zipfile.BadZipFile, OSError:
-            result["skipped"].append(
-                {"name": archive.name, "reason": "Couldn't open this zip file."}
-            )
+            left -= unpack_zip(archive, folder, left)
+        except UnpackError as error:
+            result["skipped"].append({"name": archive.name, "reason": str(error)})
         shutil.rmtree(archive.parent)
         context.progress(0, 0, result)
 
@@ -371,7 +385,11 @@ def run_edit_tags(context: JobContext) -> None:
         context.progress(n, len(ids), {"edited": edited})
 
 
-@router.post("/artwork", status_code=status.HTTP_202_ACCEPTED)
+@uploads.post(
+    "/artwork",
+    status_code=status.HTTP_202_ACCEPTED,
+    max_body_size=MAX_COVER_UPLOAD,
+)
 def set_artwork(
     track_ids: Annotated[list[int], Form()],
     image: UploadFile,

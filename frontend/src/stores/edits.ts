@@ -1,7 +1,7 @@
 // Editing the shared metadata of Collection songs (ticket 15). The edit runs
 // as a job on the server; the jobs store follows it, and the lists reload
 // when it's done (see App.vue).
-import { api, ApiError } from '@/api'
+import { api, ApiError, uploadRefusal } from '@/api'
 import type { TagChanges, Tags } from './inbox'
 import { useJobsStore, type Job } from './jobs'
 
@@ -37,9 +37,7 @@ export async function setCollectionArtwork(ids: number[], image: File): Promise<
     useJobsStore().follow(await api<Job>('/collection/artwork', { method: 'POST', body: form }))
     return null
   } catch (error) {
-    return error instanceof ApiError && error.status === 400
-      ? error.message
-      : message(error, "Couldn't save the cover.")
+    return uploadRefusal(error) ?? message(error, "Couldn't save the cover.")
   }
 }
 
