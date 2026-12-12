@@ -45,7 +45,8 @@ def get_db(request: Request) -> Iterator[Session]:
         yield db
 
 
-Db = Annotated[Session, Depends(get_db)]
+# Given back before the answer is sent: sending a song can take minutes.
+Db = Annotated[Session, Depends(get_db, scope="function")]
 
 
 def _settings(request: Request) -> Settings:

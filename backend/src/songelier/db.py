@@ -15,7 +15,11 @@ SCHEMA_MIGRATIONS_DIR = Path(__file__).parent / "schema_migrations"
 def create_db_engine(settings: Settings) -> Engine:
     """Create an engine for the SQLite file, in WAL mode with foreign keys on."""
     # Errors end up in the log, and would name the values: API keys, hashes.
-    engine = create_engine(f"sqlite:///{settings.database_path}", hide_parameters=True)
+    # No limit on connections, as they cost SQLite next to nothing. The app has
+    # more threads than SQLAlchemy's usual 15, and some wait for a conversion.
+    engine = create_engine(
+        f"sqlite:///{settings.database_path}", hide_parameters=True, max_overflow=-1
+    )
 
     @event.listens_for(engine, "connect")
     def _configure_sqlite(dbapi_connection: Any, _record: Any) -> None:
