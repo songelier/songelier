@@ -124,8 +124,10 @@ def test_other_requests_are_small_too(client: TestClient) -> None:
 
 
 def test_a_long_list_of_songs_is_not_too_large(michael: TestClient) -> None:
-    """Selecting everything in a big Collection sends every id."""
-    ids = list(range(100_000, 150_000))
+    """Selecting everything in a big Collection sends every id. (Some builds of
+    SQLite, CI's among them, take at most 32,766 in a query; the image's takes
+    250,000.)"""
+    ids = list(range(100_000, 130_000))
 
     response = michael.post("/api/library/add", json={"track_ids": ids})
 
