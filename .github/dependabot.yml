@@ -9,7 +9,7 @@ updates:
       interval: monthly
     # A hijacked package is usually found within days.
     cooldown:
-      default-days: 1
+      default-days: 7
     # Major versions aren't in the group, so they get a pull request each.
     groups:
       python:
@@ -20,7 +20,7 @@ updates:
     schedule:
       interval: monthly
     cooldown:
-      default-days: 1
+      default-days: 7
     groups:
       npm:
         update-types: [minor, patch]
@@ -34,7 +34,7 @@ updates:
     schedule:
       interval: monthly
     cooldown:
-      default-days: 1
+      default-days: 7
     groups:
       actions:
         update-types: [minor, patch]
