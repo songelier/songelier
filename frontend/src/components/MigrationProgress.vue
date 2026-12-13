@@ -59,15 +59,15 @@ async function end(keep: boolean) {
       </p>
       <ProgressBar label="Music moved" :share="now.size ? now.size_done / now.size : 0" />
       <p class="text-sm text-muted">
-        {{ now.albums_done.toLocaleString() }} of {{ count(now.albums, 'Album') }} in the
-        Collection. {{ now.songs_done.toLocaleString() }} of {{ songCount(now.songs) }} sent,
+        {{ now.albums_done.toLocaleString() }} of {{ count(now.albums, 'Album') }} arrived.
+        {{ now.songs_done.toLocaleString() }} of {{ songCount(now.songs) }} sent,
         {{ fileSize(now.size_done) }} of {{ fileSize(now.size) }}.
       </p>
       <p v-if="now.problems" class="text-sm text-warning">
         {{ songCount(now.problems) }} couldn't be moved. The report tells which, and why.
       </p>
       <p v-if="now.error" class="text-sm text-danger">
-        An Album couldn't be put in the Collection: {{ now.error }}
+        An Album couldn't be put in place: {{ now.error }}
         <template v-if="canGoOn">Go on to try again.</template>
       </p>
     </div>
@@ -91,9 +91,9 @@ async function end(keep: boolean) {
 
   <AppDialog v-if="stopping" title="Stop the Migration?" @close="stopping = false">
     <p>
-      {{ count(now.albums_done, 'Album has', 'Albums have') }} arrived in the Collection. You can
-      keep what has arrived, or remove it again, also from the Libraries of Members who have added
-      it since. An Album that is only partly here isn't kept.
+      {{ count(now.albums_done, 'Album has', 'Albums have') }} arrived. You can keep what has
+      arrived, or remove it again, also from the Inbox and the Libraries of Members who added it
+      since. An Album that is only partly here isn't kept.
     </p>
     <p>
       The music on the computer stays as it is, and so does all that was in Songelier before. If you

@@ -481,11 +481,20 @@ class Storage:
 
     def move_to_inbox(self, member_id: int, source: Path) -> str:
         """Move a staged file into the Member's part of the Inbox folder."""
-        relative = Path(str(member_id)) / (uuid.uuid4().hex + source.suffix.lower())
-        target = self.inbox_file(str(relative))
-        target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.move(source, target)
-        return relative.as_posix()
+        relative = self.inbox_path(member_id, uuid.uuid4().hex + source.suffix.lower())
+        self._move(source, self.inbox_file(relative))
+        return relative
+
+    def inbox_path(self, member_id: int, file: str) -> str:
+        """Where a file of this name is in the Member's part of the Inbox folder."""
+        return f"{member_id}/{Path(file).name}"
+
+    def move_within_inbox(self, relative: str, target: str) -> None:
+        """Move a file that waited in the Inbox folder. Once it has moved, doing
+        it again changes nothing."""
+        source, destination = self.inbox_file(relative), self.inbox_file(target)
+        if source.exists() or not destination.exists():
+            self._move(source, destination)
 
     def staging(self, name: str) -> Path:
         """A folder where uploads wait for their Import job to run."""

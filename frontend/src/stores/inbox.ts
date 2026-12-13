@@ -33,6 +33,10 @@ export interface InboxAlbum {
   album: string
   artist: string
   compilation: boolean
+  /** By a Migration, for the Admin who ran it to put right. */
+  held_back: boolean
+  /** Whose Library a held-back one goes into; null for nobody's. */
+  for_member: string | null
   warnings: string[]
   tracks: InboxTrack[]
 }

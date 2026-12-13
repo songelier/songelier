@@ -81,15 +81,14 @@ const progress = computed(() => {
   }
 })
 
-const straightIn = computed(() => store.plan?.albums.filter((a) => !a.reasons.length) ?? [])
+const heldBack = computed(() => store.plan?.albums.filter((a) => a.reasons.length).length ?? 0)
 const canSend = computed(
   () =>
     !!store.migration?.mine &&
     !!store.migration.scanned_at &&
     supported &&
-    straightIn.value.length > 0,
+    !!store.plan?.albums.length,
 )
-const total = (key: 'songs' | 'size') => straightIn.value.reduce((sum, a) => sum + a[key], 0)
 
 const sending = ref(false)
 function send() {
@@ -294,19 +293,26 @@ async function discard() {
     </template>
   </div>
 
-  <AppDialog v-if="sending" title="Move the music in?" @close="sending = false">
+  <AppDialog v-if="sending && store.plan" title="Move the music in?" @close="sending = false">
     <p>
-      {{ count(straightIn.length, 'Album') }} with {{ songCount(total('songs')) }},
-      {{ fileSize(total('size')) }}, will be copied into the Collection. Songelier makes a backup of
-      its database first.
+      {{ count(store.plan.albums.length, 'Album') }} with {{ songCount(store.plan.songs) }},
+      {{ fileSize(store.plan.size) }}, will be copied into the Collection. Songelier makes a backup
+      of its database first.
     </p>
     <p>
       This can take hours. Keep this tab open and the computer awake. You can pause and go on
       another day, and until the last Album is in, you can stop and remove it all again.
     </p>
+    <p v-if="heldBack">
+      {{
+        heldBack === 1
+          ? '1 Album is held back: it goes'
+          : `${heldBack.toLocaleString()} Albums are held back: they go`
+      }}
+      into your Inbox instead, for you to put the tags right.
+    </p>
     <p class="text-muted">
-      Albums that are held back stay on the computer for now, and so do plays, ratings and
-      playlists: those come in a later version of Songelier.
+      Plays, ratings and playlists stay behind for now. They come in a later version of Songelier.
     </p>
     <div class="flex justify-end gap-2">
       <BaseButton @click="sending = false">Cancel</BaseButton>

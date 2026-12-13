@@ -9,6 +9,8 @@ const album: InboxAlbum = {
   album: 'Brothers in Arms',
   artist: 'Dire Straits',
   compilation: false,
+  held_back: false,
+  for_member: null,
   warnings: ['No artwork'],
   tracks: [
     {

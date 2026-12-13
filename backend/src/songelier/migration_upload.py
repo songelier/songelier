@@ -3,6 +3,7 @@
 The page sends one song at a time, with a checksum it made on the computer.
 Songs wait in the Inbox folder until all of their Album is here. A job then
 puts the Album in the music folder, and it appears in the Collection whole.
+Albums that the plan holds back come last, and go into the Admin's Inbox.
 
 What is still to be sent is kept in the database, so that the page can be
 closed, or the server restarted, at any moment.
@@ -117,12 +118,12 @@ def begin(
     """Start sending the music, or go on with it."""
     if migration.status == "scan":
         files, plan = work_out(db, migration)
-        albums = [a for a in plan.albums if not a.reasons]
+        albums = sorted(plan.albums, key=lambda a: bool(a.reasons))
         if migration.scanned_at is None:
             raise HTTPException(status.HTTP_409_CONFLICT, "Finish the scan first.")
         if not albums:
             raise HTTPException(
-                status.HTTP_409_CONFLICT, "There is no Album that can go straight in."
+                status.HTTP_409_CONFLICT, "There is no music to move in."
             )
         _require_room(storage, albums)
         try:
@@ -150,13 +151,14 @@ def begin(
 
 
 def _require_room(storage: Storage, albums: list[Album]) -> None:
-    """Room for all the music, and for an Album waiting to be whole, which may
-    be on another disk."""
-    sizes = [a.size for a in albums]
+    """Room for all the music, which may be on two disks: what goes into the
+    Inbox, and an Album waiting to be whole, are on the Inbox folder's."""
+    held = sum(a.size for a in albums if a.reasons)
+    straight_in = sum(a.size for a in albums if not a.reasons)
     needed: Counter[int] = Counter()
     for folder, size in (
-        (storage.music_root, sum(sizes)),
-        (storage.inbox_dir, max(sizes)),
+        (storage.music_root, straight_in),
+        (storage.inbox_dir, held + max(a.size for a in albums)),
     ):
         disk = folder.stat().st_dev
         needed[disk] += size
@@ -193,7 +195,10 @@ def _remember(
         raise HTTPException(status.HTTP_409_CONFLICT, BEGUN)
     for album in albums:
         row = MigrationAlbum(
-            migration_id=migration.id, title=album.title, artist=album.artist
+            migration_id=migration.id,
+            title=album.title,
+            artist=album.artist,
+            held=bool(album.reasons),
         )
         db.add(row)
         db.flush()
@@ -368,8 +373,9 @@ def _put_in_place(db: Session, worker: Worker, album_id: int) -> None:
 
 @handles("migration_album")
 def run_put_in_place(context: JobContext) -> None:
-    """Move an Album that is all here into the music folder, then add all its
-    songs to the Collection at once. The last Album ends the Migration.
+    """Move an Album that is all here into the music folder, or into the
+    Admin's Inbox if it is held back, then add all its songs to the Collection
+    or the Inbox at once. The last Album ends the Migration.
 
     It can run twice, after a restart or when the Admin tries again.
     """
@@ -390,7 +396,7 @@ def run_put_in_place(context: JobContext) -> None:
     )
     if album.arrived_at is None:
         try:
-            _move(db, storage, songs)
+            _move(db, storage, migration, album, songs)
             _add(db, migration, album, songs)
         except Exception as error:
             db.rollback()
@@ -407,11 +413,25 @@ def run_put_in_place(context: JobContext) -> None:
         finish(db, storage, migration)
 
 
-def _move(db: Session, storage: Storage, songs: list[MigrationSong]) -> None:
+def _move(
+    db: Session,
+    storage: Storage,
+    migration: Migration,
+    album: MigrationAlbum,
+    songs: list[MigrationSong],
+) -> None:
     """Each song's place is saved before its file moves, so that a move cut off
     by a restart is finished then."""
     for song in songs:
         assert song.inbox_path
+        if album.held:
+            if migration.started_by_id is None:
+                raise RuntimeError("The Inbox this goes into is gone.")
+            target = storage.inbox_path(migration.started_by_id, song.inbox_path)
+            song.target = target
+            db.commit()
+            storage.move_within_inbox(song.inbox_path, target)
+            continue
         if song.target is None:
             song.target = storage.new_path(
                 song.inbox_path,
@@ -442,14 +462,15 @@ def _add(
             album_key=metadata.album_key,
             path=song.target,
             source_name=PurePosixPath(song.path).name,
-            in_inbox=False,
+            in_inbox=album.held,
             imported_by_id=migration.started_by_id,
             imported_at=now,
+            migration_id=migration.id if album.held else None,
         )
         db.add(track)
         db.flush()
         song.track_id = track.id
-        if migration.member_id is not None:
+        if migration.member_id is not None and not album.held:
             db.add(LibraryEntry(member_id=migration.member_id, track_id=track.id))
     album.arrived_at, album.error = now, None
     db.commit()
@@ -481,7 +502,7 @@ def stop(
 @handles("migration_stop")
 def run_stop(context: JobContext) -> None:
     """Remove Albums that aren't whole, and unless they are kept, the songs this
-    Migration added to the Collection. Others are never touched."""
+    Migration added to the Collection and the Inbox. Others are never touched."""
     db, storage = context.db, context.storage
     migration = db.get_one(Migration, context.job.payload["migration_id"])
     if migration.status != "stopping":  # it had finished when the app stopped
@@ -493,12 +514,15 @@ def run_stop(context: JobContext) -> None:
             .join(MigrationAlbum, MigrationAlbum.id == MigrationSong.album_id)
             .where(MigrationAlbum.migration_id == migration.id)
         )
-        halfway = songs.where(
+        halfway = songs.add_columns(MigrationAlbum.held).where(
             MigrationAlbum.arrived_at.is_(None), MigrationSong.target.is_not(None)
         )
-        for song in db.scalars(halfway).all():
-            assert song.inbox_path and song.target
-            if not storage.inbox_file(song.inbox_path).exists():
+        for song, held in db.execute(halfway).all():
+            if storage.inbox_file(song.inbox_path).exists():
+                continue
+            if held:
+                storage.discard_from_inbox(song.target)
+            else:
                 storage.delete_from_music_folder(song.target)
         if not keep:
             added = select(Track).where(

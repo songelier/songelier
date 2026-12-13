@@ -31,7 +31,7 @@ A Member bringing new audio files into the app. The new Tracks land in that Memb
 _Avoid_: Upload, add, sync
 
 **Inbox**:
-One Member's private holding area for Tracks they have Imported but not yet added to the Collection, and for an Admin, the Albums a Migration held back. There the Member checks and fixes the tags, discards what they don't want, and adds the rest to the Collection. Tracks in an Inbox are not part of the Collection, and no other Member, not even an Admin, sees them.
+One Member's private holding area for Tracks they have Imported but not yet added to the Collection, and for an Admin, the Albums a Migration held back. There the Member checks and fixes the tags, discards what they don't want, and adds the rest to the Collection. Tracks in an Inbox are not part of the Collection, and no other Member, not even an Admin, sees them; only a Migration's report names the Albums it held back.
 _Avoid_: Staging, scratchpad, drafts, pending
 
 **Migration**:
@@ -43,7 +43,7 @@ The first part of a Migration: the browser looks through the folder and reads ev
 _Avoid_: Dry run, analysis
 
 **Held back**:
-Said of an Album in a Migration whose tags would put songs in the wrong place: a missing title, artist, album or track number, one number used for different songs, or an Album split over several album artists. It goes into the Admin's Inbox instead of straight into the Collection.
+Said of an Album in a Migration whose tags would put songs in the wrong place: a missing title, artist, album or track number, one number used for different songs, or an Album split over several album artists. It goes into the Admin's Inbox instead of straight into the Collection, and from there into the Library of the Member the Migration is for.
 _Avoid_: Rejected, quarantined, flagged
 
 **Migration report**:

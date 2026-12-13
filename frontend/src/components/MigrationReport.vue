@@ -30,13 +30,18 @@ const summary = computed(() => {
   const where = outcome.member
     ? `the Collection and the Library of ${outcome.member}`
     : 'the Collection'
-  return `${songCount(outcome.songs)} in ${count(outcome.albums.length, 'Album')} came into ${where}.`
+  const held = outcome.held_back.length
+  const inbox = held
+    ? ` ${count(held, 'Album')} held back went into the Inbox of ${outcome.started_by}.`
+    : ''
+  return `${songCount(outcome.songs)} in ${count(outcome.albums.length, 'Album')} came into ${where}.${inbox}`
 })
 
 const heldBack = computed(() => report.value!.plan.albums.filter((a) => a.reasons.length))
 const albumLists = computed(() => {
-  const { outcome, plan } = report.value!
+  const { outcome, plan, waiting } = report.value!
   return [
+    { title: `Still waiting in the Inbox of ${outcome.started_by}`, albums: waiting },
     { title: 'Came in', albums: outcome.albums },
     { title: 'Not moved, as it was stopped', albums: outcome.not_sent },
     { title: 'Left out', albums: plan.skipped_albums },
@@ -101,9 +106,9 @@ const nameLists = computed(() => {
         :note="count(list.albums.length, 'Album')"
       >
         <LongList :items="list.albums" v-slot="{ item }">
-          <span class="text-[15px] font-bold break-words">{{ item.title }}</span>
+          <span class="text-[15px] font-bold break-words">{{ item.title || 'No album' }}</span>
           <span class="ml-2 text-sm text-muted"
-            >{{ item.artist }}, {{ songCount(item.songs) }}</span
+            >{{ item.artist || 'No artist' }}, {{ songCount(item.songs) }}</span
           >
         </LongList>
       </FoldSection>

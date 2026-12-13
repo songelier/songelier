@@ -11,12 +11,16 @@ import mutagen
 import pytest
 from conftest import (
     AudioFactory,
+    add_all,
     add_songs,
     collection,
     files_under,
+    inbox,
+    inbox_ids,
     library,
     log_in,
     other_device,
+    upload,
 )
 from fastapi.testclient import TestClient
 from httpx2 import Response
@@ -322,7 +326,7 @@ def test_an_album_comes_in_without_a_song_that_cannot(
     ]
 
 
-def test_albums_that_are_held_back_or_there_already_are_not_sent(
+def test_albums_that_are_there_already_are_not_sent(
     admin: TestClient, music: Path, add: AddSong, make_audio: AudioFactory
 ) -> None:
     add_songs(
@@ -333,7 +337,6 @@ def test_albums_that_are_held_back_or_there_already_are_not_sent(
     )
     add("The Larks/Dawn/01 Sunrise.mp3")
     add("The Owls/Night/01 Moon.mp3")
-    add("The Wrens/Rain/01 Drops.mp3", tracknumber="")
     at = scan(admin, music)
 
     assert left(plan_of(admin, at)) == {
@@ -347,11 +350,138 @@ def test_albums_that_are_held_back_or_there_already_are_not_sent(
     ]
 
 
+# Held back
+
+
+def held_back(admin: TestClient, music: Path, add: AddSong, **options: object) -> str:
+    """A finished Migration of one Album straight in and one held back, as two
+    of its songs have the same number."""
+    add("The Larks/Dawn/01 Sunrise.mp3")
+    add("The Owls/Night/01 Moon.mp3")
+    add("The Owls/Night/01 Stars.mp3")
+    at = scan(admin, music, **options)
+    begin(admin, at)
+    # What is held back comes last.
+    assert [Path(s["path"]).stem for s in to_send(admin, at)][0] == "01 Sunrise"
+    send_all(admin, at, music)
+    assert current(admin) is None
+    return at
+
+
+def test_a_held_back_album_waits_in_the_admins_inbox(
+    admin: TestClient, settings: Settings, music: Path, add: AddSong
+) -> None:
+    at = held_back(admin, music, add, member_id=member_id(admin, "mette"))
+
+    assert titles(collection(admin)) == ["Sunrise"]
+    (album,) = inbox(admin)["albums"]
+    assert (album["album"], album["held_back"], album["for_member"]) == (
+        "Night",
+        True,
+        "mette",
+    )
+    assert "Track 1 is several songs: Moon, Stars" in album["warnings"]
+    assert [t["source_name"] for t in album["tracks"]] == [
+        "01 Moon.mp3",
+        "01 Stars.mp3",
+    ]
+    assert len(files_under(settings.inbox_dir)) == 2
+    for name in ("anna", "mette"):
+        assert inbox(other_device(admin, name))["albums"] == []
+
+    made = report(admin, at)
+    night = {"title": "Night", "artist": "The Owls", "songs": 2}
+    assert [a["title"] for a in made["outcome"]["albums"]] == ["Dawn"]
+    assert made["outcome"]["held_back"] == made["waiting"] == [night]
+
+
+def test_once_put_right_it_goes_into_the_library_it_is_for(
+    admin: TestClient, settings: Settings, music: Path, add: AddSong
+) -> None:
+    at = held_back(admin, music, add, member_id=member_id(admin, "mette"))
+    (moon, stars) = inbox_ids(admin)
+    edited = admin.post(
+        "/api/inbox/edit", json={"track_ids": [stars], "changes": {"track_number": 2}}
+    )
+    assert edited.status_code == 202
+    cover = admin.post(
+        "/api/inbox/artwork",
+        data={"track_ids": [moon, stars]},
+        files={"image": ("cover.jpg", JPEG)},
+    )
+    assert cover.status_code == 202
+    (album,) = inbox(admin)["albums"]
+    assert album["warnings"] == []
+    assert album["for_member"] == "mette"
+
+    add_all(admin)
+
+    assert files_under(settings.music_root) == [
+        "The Larks/Dawn/01 Sunrise.mp3",
+        "The Owls/Night/01 Moon.mp3",
+        "The Owls/Night/02 Stars.mp3",
+    ]
+    mette = other_device(admin, "mette")
+    assert titles(library(mette)) == ["Moon", "Stars", "Sunrise"]
+    assert library(admin)["tracks"] == []
+    made = report(admin, at)
+    assert (made["waiting"], len(made["outcome"]["held_back"])) == ([], 1)
+
+
+@pytest.mark.parametrize("chosen", [False, True])
+def test_a_held_back_album_for_nobody_goes_into_nobodys_library(
+    admin: TestClient, music: Path, add: AddSong, chosen: bool
+) -> None:
+    """Nobody was chosen, or they have been removed since."""
+    mette = member_id(admin, "mette")
+    held_back(admin, music, add, member_id=mette if chosen else None)
+    admin.delete(f"/api/members/{mette}")
+    (album,) = inbox(admin)["albums"]
+    assert (album["held_back"], album["for_member"]) == (True, None)
+
+    add_all(admin)
+
+    assert titles(collection(admin)) == ["Moon", "Stars", "Sunrise"]
+    assert library(admin)["tracks"] == []
+
+
+def test_a_held_back_album_can_be_discarded(
+    admin: TestClient, settings: Settings, music: Path, add: AddSong
+) -> None:
+    at = held_back(admin, music, add)
+
+    response = admin.post("/api/inbox/discard", json={"track_ids": inbox_ids(admin)})
+
+    assert response.json() == {"discarded": 2}
+    assert files_under(settings.inbox_dir) == []
+    assert report(admin, at)["waiting"] == []
+
+
+def test_it_is_not_mixed_with_the_same_album_imported(
+    admin: TestClient, music: Path, add: AddSong, make_audio: AudioFactory
+) -> None:
+    held_back(admin, music, add, member_id=member_id(admin, "mette"))
+    upload(
+        admin,
+        make_audio(
+            "mp3", title="Wind", artist="The Owls", album="Night", tracknumber="3"
+        ),
+    )
+
+    albums = inbox(admin)["albums"]
+    assert sorted((a["held_back"], len(a["tracks"])) for a in albums) == [
+        (False, 1),
+        (True, 2),
+    ]
+    add_all(admin)
+    assert titles(library(admin)) == ["Wind"]
+
+
 # Starting
 
 
 def test_it_needs_a_finished_scan_with_something_to_send(
-    admin: TestClient, music: Path, add: AddSong
+    admin: TestClient, music: Path
 ) -> None:
     at = start(admin)
     response = admin.post(f"{at}/upload")
@@ -361,11 +491,10 @@ def test_it_needs_a_finished_scan_with_something_to_send(
     )
     admin.delete(at)
 
-    add("The Wrens/Rain/01 Drops.mp3", tracknumber="")
     response = admin.post(f"{scan(admin, music)}/upload")
     assert (response.status_code, response.json()["detail"]) == (
         409,
-        "There is no Album that can go straight in.",
+        "There is no music to move in.",
     )
 
 
@@ -534,6 +663,32 @@ def test_an_album_that_could_not_be_put_in_place_is_tried_again(
     assert current(admin) is None
 
 
+def test_a_restart_finishes_putting_an_album_in_the_inbox(
+    admin: TestClient, settings: Settings, music: Path, add: AddSong
+) -> None:
+    add("The Owls/Night/01 Moon.mp3")
+    add("The Owls/Night/01 Stars.mp3")
+    at = scan(admin, music)
+    begin(admin, at)
+    worker = admin.app.state.worker  # type: ignore[attr-defined]
+    worker.paused = True
+    send_all(admin, at, music)
+    with Session(admin.app.state.engine) as db:  # type: ignore[attr-defined]
+        first = db.scalars(select(MigrationSong)).first()
+        assert first and first.inbox_path
+        admins = member_id(admin, "michael")
+        first.target = target = Storage(settings).inbox_path(admins, first.inbox_path)
+        Storage(settings).move_within_inbox(first.inbox_path, target)
+        db.commit()
+
+    worker.paused = False
+    worker.start()
+
+    (album,) = inbox(admin)["albums"]
+    assert [t["title"] for t in album["tracks"]] == ["Moon", "Stars"]
+    assert len(files_under(settings.inbox_dir)) == 2
+
+
 # Stopping
 
 
@@ -594,6 +749,27 @@ def test_stopping_can_remove_what_arrived_and_nothing_else(
     assert (outcome["removed"], outcome["songs"], outcome["albums"]) == (True, 0, [])
 
 
+@pytest.mark.parametrize("keep", [True, False])
+def test_stopping_keeps_or_removes_what_is_in_the_inbox_too(
+    admin: TestClient, settings: Settings, music: Path, add: AddSong, keep: bool
+) -> None:
+    add("The Owls/Night/01 Moon.mp3")
+    add("The Owls/Night/01 Stars.mp3")
+    add("The Wrens/Rain/01 Drops.mp3")
+    add("The Wrens/Rain/01 Puddles.mp3")
+    at = scan(admin, music)
+    begin(admin, at)
+    for song in to_send(admin, at)[:3]:
+        send_song(admin, at, music, song)
+
+    admin.post(f"{at}/stop", json={"keep": keep})
+
+    assert len(inbox_ids(admin)) == len(files_under(settings.inbox_dir))
+    assert [a["album"] for a in inbox(admin)["albums"]] == (["Night"] if keep else [])
+    made = report(admin, at)
+    assert len(made["waiting"]) == len(made["outcome"]["held_back"]) == int(keep)
+
+
 def test_stopping_leaves_no_half_album_in_the_music_folder(
     admin: TestClient,
     settings: Settings,
@@ -649,6 +825,7 @@ def test_every_admin_can_read_the_report_later(
     assert text.headers["content-disposition"].startswith("attachment; filename=")
     assert "2 songs in 2 Albums are in the Collection" in text.text
     assert "The Wrens: Rain, 1 song. No track number: Drops" in text.text
+    assert "Still waiting in the Inbox of michael (1)" in text.text
 
     mette = other_device(admin, "mette")
     for address in ("/api/migrations", f"{at}/report", f"{at}/report.txt"):

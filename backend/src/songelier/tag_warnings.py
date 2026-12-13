@@ -6,6 +6,8 @@ Warnings never block anything: they point at what is probably worth fixing.
 
 import re
 import unicodedata
+from collections import defaultdict
+from collections.abc import Iterable
 
 from songelier.storage import TrackMetadata
 
@@ -21,6 +23,28 @@ def track_warnings(metadata: TrackMetadata) -> list[str]:
             ("track number", metadata.track_number),
         )
         if not value
+    ]
+
+
+def some(names: Iterable[str]) -> str:
+    """The first few names, and how many more there are."""
+    names = list(names)
+    more = len(names) - 3
+    return ", ".join(names[:3]) + (f" and {more} more" if more > 0 else "")
+
+
+def shared_numbers(tracks: Iterable[TrackMetadata]) -> list[str]:
+    """Where an Album uses one track number for songs with different titles."""
+    titles: dict[tuple[int, int], set[str]] = defaultdict(set)
+    for track in tracks:
+        if track.track_number:
+            titles[track.disc_number or 1, track.track_number].add(track.title)
+    several_discs = len({disc for disc, _ in titles}) > 1
+    return [
+        (f"Disc {disc}, track {number}" if several_discs else f"Track {number}")
+        + f" is several songs: {some(sorted(names))}"
+        for (disc, number), names in sorted(titles.items())
+        if len(names) > 1
     ]
 
 
@@ -57,6 +81,8 @@ def album_warnings(
         warnings.append(
             f"Already in the Collection, Imported by {', '.join(imported_by)}"
         )
+    if first.album:
+        warnings += shared_numbers(tracks)
     if not any(t.has_artwork for t in tracks):
         warnings.append("No artwork")
     if not any(t.year for t in tracks):

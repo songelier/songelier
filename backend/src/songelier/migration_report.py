@@ -19,9 +19,11 @@ from songelier.models import (
     MigrationAlbum,
     MigrationFile,
     MigrationSong,
+    Track,
     utcnow,
 )
 from songelier.storage import Storage, TrackMetadata
+from songelier.tags import metadata_of
 
 NOBODY = "a former Member"
 
@@ -45,6 +47,7 @@ class Outcome(BaseModel):
     member: str | None  # whose Library it went into; None for nobody's
     albums: list[ArrivedAlbum]  # what is in the Collection now
     songs: int
+    held_back: list[ArrivedAlbum]  # what went into the Admin's Inbox
     not_sent: list[ArrivedAlbum]  # by being stopped
     removed: bool  # stopped, and what had arrived was removed
     problems: list[Problem]
@@ -60,6 +63,7 @@ class ReportOut(BaseModel):
     finished_at: datetime
     plan: PlanOut
     outcome: Outcome
+    waiting: list[ArrivedAlbum]  # held back, and still in the Admin's Inbox
 
 
 class FinishedMigration(BaseModel):
@@ -115,6 +119,7 @@ def _outcome(db: Session, migration: Migration, removed: bool) -> Outcome:
         member=member and member.username,
         albums=[],
         songs=0,
+        held_back=[],
         not_sent=[],
         removed=removed,
         problems=[],
@@ -131,6 +136,9 @@ def _outcome(db: Session, migration: Migration, removed: bool) -> Outcome:
         summary = ArrivedAlbum(title=album.title, artist=album.artist, songs=len(here))
         if removed or album.arrived_at is None:
             outcome.not_sent.append(summary)
+            continue
+        if album.held:
+            outcome.held_back.append(summary)
             continue
         outcome.albums.append(summary)
         outcome.songs += len(here)
@@ -164,7 +172,23 @@ def finished(db: Db) -> FinishedMigrations:
     )
 
 
-def _report(migration: AnyMigration) -> ReportOut:
+def _waiting(db: Session, migration: Migration) -> list[ArrivedAlbum]:
+    """Albums it held back that nobody has added or discarded yet, by the tags
+    they have now."""
+    tracks = db.scalars(
+        select(Track).where(Track.migration_id == migration.id, Track.in_inbox)
+    )
+    albums: dict[str, ArrivedAlbum] = {}
+    for track in tracks:
+        artist = metadata_of(track).grouping_artist
+        album = albums.setdefault(
+            track.album_key, ArrivedAlbum(title=track.album, artist=artist, songs=0)
+        )
+        album.songs += 1
+    return sorted(albums.values(), key=lambda a: (a.artist.lower(), a.title.lower()))
+
+
+def _report(migration: AnyMigration, db: Db) -> ReportOut:
     if migration.finished_at is None or not migration.plan or not migration.outcome:
         raise HTTPException(
             status.HTTP_404_NOT_FOUND, "There is a report once this Migration is done."
@@ -177,6 +201,7 @@ def _report(migration: AnyMigration) -> ReportOut:
         finished_at=migration.finished_at,
         plan=PlanOut.model_validate(migration.plan),
         outcome=Outcome.model_validate(migration.outcome),
+        waiting=_waiting(db, migration),
     )
 
 
@@ -208,7 +233,10 @@ def _lines(report: ReportOut) -> Iterator[str]:
             yield from ("", "", f"{title} ({len(lines)})", "-" * len(title), *lines)
 
     def albums(some: list[ArrivedAlbum]) -> list[str]:
-        return [f"{a.artist}: {a.title}, {_songs(a.songs)}" for a in some]
+        return [
+            f"{a.artist or 'No artist'}: {a.title or 'No album'}, {_songs(a.songs)}"
+            for a in some
+        ]
 
     yield f"Migration of the folder {report.folder}"
     yield f"Started by {outcome.started_by}, {report.started_at:%Y-%m-%d}"
@@ -228,6 +256,9 @@ def _lines(report: ReportOut) -> Iterator[str]:
         [f"{p.song}: {p.reason}" for p in outcome.problems],
     )
     yield from part("Albums that were not moved", albums(outcome.not_sent))
+    yield from part(
+        f"Still waiting in the Inbox of {outcome.started_by}", albums(report.waiting)
+    )
     yield from part(
         "Held back",
         [

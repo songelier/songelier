@@ -30,7 +30,7 @@ from sqlalchemy.orm import Session
 from songelier.auth import CurrentMember, current_member
 from songelier.deps import Db, StorageDep
 from songelier.jobs import JobContext, JobOut, WorkerDep, handles, job_out
-from songelier.models import Job, LibraryEntry, Member, Track, utcnow
+from songelier.models import Job, LibraryEntry, Member, Migration, Track, utcnow
 from songelier.storage import (
     IMAGES,
     JUNK,
@@ -250,6 +250,8 @@ class InboxAlbum(BaseModel):
     album: str
     artist: str
     compilation: bool
+    held_back: bool  # by a Migration
+    for_member: str | None  # whose Library a held-back one goes into, if any
     warnings: list[str]
     tracks: list[InboxTrack]
 
@@ -291,18 +293,27 @@ def collection_artists(db: Session) -> dict[str, str]:
 
 @router.get("")
 def get_inbox(member: CurrentMember, db: Db) -> Inbox:
-    """The Member's Inbox, grouped by Album, with warnings about likely junk."""
+    """The Member's Inbox, grouped by Album, with warnings about likely junk.
+    An Album held back by a Migration isn't mixed with one Imported."""
     tracks = _inbox_tracks(db, member)
-    groups: dict[str, list[Track]] = defaultdict(list)
+    groups: dict[tuple[str, int | None], list[Track]] = defaultdict(list)
     album_titles: dict[str, set[str]] = defaultdict(set)
     for track in tracks:
-        groups[track.album_key].append(track)
+        groups[track.album_key, track.migration_id].append(track)
         metadata = metadata_of(track)
         album_titles[metadata.album.strip().lower()].add(metadata.grouping_artist)
 
     known = collection_artists(db)
+    whose = {
+        migration_id: username
+        for migration_id, username in db.execute(
+            select(Migration.id, Member.username).join(
+                Member, Member.id == Migration.member_id
+            )
+        )
+    }
     albums = []
-    for key, group in groups.items():
+    for (key, migration_id), group in groups.items():
         group.sort(
             key=lambda t: (t.disc_number or 1, t.track_number or 0, t.title.lower())
         )
@@ -312,6 +323,8 @@ def get_inbox(member: CurrentMember, db: Db) -> Inbox:
                 album=first.album,
                 artist=first.grouping_artist,
                 compilation=first.compilation,
+                held_back=migration_id is not None,
+                for_member=whose.get(migration_id) if migration_id else None,
                 warnings=album_warnings(
                     [metadata_of(t) for t in group],
                     other_album_artists=album_titles[first.album.strip().lower()]
@@ -383,7 +396,8 @@ def add_to_collection(
 
 @handles("add_to_collection")
 def run_add_to_collection(context: JobContext) -> None:
-    """File each Track in the music folder and put it in the Library.
+    """File each Track in the music folder and put it in the Library: the
+    Member's own, or for one that a Migration held back, that of whom it is for.
 
     Where a file is going is saved in the job before it moves, and cleared
     once the Track is added, so a move cut off by a restart is finished then.
@@ -406,7 +420,11 @@ def run_add_to_collection(context: JobContext) -> None:
             track.path = target
             track.in_inbox = False
             track.imported_at = utcnow()
-            db.add(LibraryEntry(member_id=member_id, track_id=track.id))
+            goes_to = member_id
+            if track.migration_id is not None:
+                goes_to = db.get_one(Migration, track.migration_id).member_id
+            if goes_to is not None:
+                db.add(LibraryEntry(member_id=goes_to, track_id=track.id))
             result["added"] += 1
         target = None
         context.progress(n, len(ids), result)

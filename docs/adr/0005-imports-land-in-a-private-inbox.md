@@ -10,4 +10,6 @@ The Inbox warns about likely problems (missing tags, an Album already in the Col
 
 Real collections have Albums whose tags would break the promise above, so a Migration puts those in the Inbox of the Admin who runs it. Only tags that would put songs in the wrong place hold an Album back: a missing title, artist, album or track number, one number used for different songs, or an Album split over several album artists. Two Albums that share a title, such as two artists' "Greatest Hits", are not a split one: there, both have a track 1. And when a split is plainly an oversight, such as one song that isn't marked as part of a compilation like the rest, the Migration puts it right itself and says so: no album artist is given, the numbers fit together, and the songs agree on how many tracks there are.
 
+A held-back Album is the Admin's to put right, but not theirs to have: when they add it to the Collection, it goes into the Library of the Member the Migration is for, or into nobody's. The Inbox says which.
+
 A missing year or cover, or an artist spelled in several ways, holds nothing back. In a large collection that would put hundreds of Albums in the Inbox, for things that can be put right in the Collection just as well.

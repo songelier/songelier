@@ -8,6 +8,7 @@ import { api, ApiError, uploadRefusal } from '@/api'
 import { chooseFolder, mayRead, rememberedFolder, rememberFolder } from '@/migrate/folder'
 import { FolderError, scan, type FileVersion, type Progress } from '@/migrate/scan'
 import { sendSongs } from '@/migrate/send'
+import { useInboxStore } from './inbox'
 import { UNREACHABLE } from './trackList'
 
 /** How far the music has come, on the server. */
@@ -116,6 +117,8 @@ export interface Report {
     member: string | null
     albums: ArrivedAlbum[]
     songs: number
+    /** Albums that went into the Admin's Inbox. */
+    held_back: ArrivedAlbum[]
     /** Albums that didn't come in, as it was stopped. */
     not_sent: ArrivedAlbum[]
     /** Stopped, and what had arrived was removed again. */
@@ -124,6 +127,8 @@ export interface Report {
     no_cover: string[]
     no_year: string[]
   }
+  /** Held back, and still in the Admin's Inbox. */
+  waiting: ArrivedAlbum[]
 }
 
 export type Choices = Partial<Pick<Migration, 'member_id' | 'skip_folders' | 'skip_albums'>>
@@ -183,7 +188,11 @@ export const useMigrationStore = defineStore('migration', () => {
     migration.value = answer.migration
     if (before && before.status !== 'scan' && before.id !== answer.migration?.id) {
       justFinished.value = before.id
-      if (before.mine) await rememberFolder(null)
+      if (before.mine) {
+        await rememberFolder(null)
+        // Where the Albums that were held back are now.
+        void useInboxStore().load()
+      }
     }
   }
 

@@ -36,7 +36,7 @@ const confirming = ref<string | null>(null)
 
 const blocks = computed(() =>
   props.albums.map((album) => {
-    const key = `${album.artist}\u001f${album.album}`
+    const key = `${album.artist}\u001f${album.album}\u001f${album.held_back}`
     const ids = album.tracks.map((t) => t.id)
     const discs = [...new Set(album.tracks.map((t) => t.disc_number ?? 1))]
     const year = album.tracks.find((t) => t.year)?.year
@@ -137,6 +137,14 @@ function select(id: number, event: MouseEvent) {
           class="mt-1 text-sm leading-snug text-muted first-of-type:mt-3"
         >
           {{ line }}
+        </p>
+        <p v-if="block.album.held_back" class="mt-3 text-sm leading-snug">
+          Held back by a Migration.
+          {{
+            block.album.for_member
+              ? `It goes into the Library of ${block.album.for_member}.`
+              : "It goes into nobody's Library."
+          }}
         </p>
         <ul v-if="block.album.warnings.length" class="mt-3 flex flex-col gap-1">
           <li

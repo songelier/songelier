@@ -209,6 +209,11 @@ class Track(Base):
         ForeignKey("members.id", ondelete="SET NULL"), index=True
     )
     imported_at: Mapped[datetime] = mapped_column(default=utcnow)
+    # The Migration that held it back. From the Inbox it goes into the Library
+    # of that Migration's Member, if there is one, and not the importer's.
+    migration_id: Mapped[int | None] = mapped_column(
+        ForeignKey("migrations.id"), index=True
+    )
 
     imported_by: Mapped[Member | None] = relationship()
 
@@ -375,7 +380,9 @@ class MigrationAlbum(Base):
     )
     title: Mapped[str]
     artist: Mapped[str]
-    # When it joined the Collection, with all its songs at once.
+    # Whether it goes into the Admin's Inbox instead of the Collection.
+    held: Mapped[bool] = mapped_column(default=False)
+    # When it joined the Collection or the Inbox, with all its songs at once.
     arrived_at: Mapped[datetime | None]
     # Why it couldn't, if it has been tried. It is tried again.
     error: Mapped[str | None]
@@ -401,7 +408,8 @@ class MigrationSong(Base):
     inbox_path: Mapped[str | None]
     # Why it doesn't come along after all.
     problem: Mapped[str | None]
-    # Where it goes in the music folder, saved before the file moves.
+    # Where it goes in the music folder, or for a held-back Album in the Inbox
+    # folder, saved before the file moves.
     target: Mapped[str | None]
     track_id: Mapped[int | None] = mapped_column(
         ForeignKey("tracks.id", ondelete="SET NULL"), index=True

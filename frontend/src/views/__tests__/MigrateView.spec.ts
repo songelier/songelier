@@ -83,12 +83,14 @@ const REPORT: Report = {
     member: 'mette',
     albums: [{ title: 'Gold', artist: 'ABBA', songs: 2 }],
     songs: 2,
+    held_back: [{ title: 'Arrival', artist: 'ABBA', songs: 2 }],
     not_sent: [],
     removed: false,
     problems: [{ song: 'Music/1.mp3', reason: 'It is no longer in the folder.' }],
     no_cover: [],
     no_year: ['ABBA: Gold'],
   },
+  waiting: [{ title: 'Arrival', artist: 'ABBA', songs: 2 }],
 }
 const { id, folder, finished_at } = REPORT
 const FINISHED: FinishedMigration[] = [
@@ -214,8 +216,8 @@ describe('MigrateView', () => {
 
     await button(page, 'Move the music in')!.trigger('click')
 
-    // Without what is held back.
-    expect(page.get('dialog').text()).toContain('1 Album with 2 songs, 10 MB')
+    expect(page.get('dialog').text()).toContain('2 Albums with 4 songs, 20 MB')
+    expect(page.get('dialog').text()).toContain('1 Album is held back: it goes into your Inbox')
     expect(requests).toEqual([])
   })
 
@@ -254,12 +256,11 @@ describe('MigrateView', () => {
     expect(page.text()).toContain('Earlier Migrations')
   })
 
-  it('cannot start without a finished scan, or an Album that goes straight in', async () => {
+  it('cannot start without a finished scan, or music to move', async () => {
     const unfinished = await open({ ...MIGRATION, scanned_at: null })
     expect(button(unfinished, 'Move the music in')).toBeUndefined()
 
-    const plan = { ...PLAN, albums: [album('Arrival', ['No track number: Tiger'])] }
-    const page = await open(MIGRATION, { plan })
+    const page = await open(MIGRATION, { plan: { ...PLAN, albums: [] } })
     expect(button(page, 'Move the music in')).toBeUndefined()
   })
 
@@ -267,7 +268,7 @@ describe('MigrateView', () => {
     const page = await open(SENDING)
 
     expect(page.text()).toContain('Paused')
-    expect(page.text()).toContain('2 of 5 Albums in the Collection')
+    expect(page.text()).toContain('2 of 5 Albums arrived')
     expect(page.text()).toContain('20 of 40 songs sent, 2.0 GB of 4.0 GB')
     expect(page.text()).toContain("1 song couldn't be moved")
     expect(page.get('[role=progressbar]').attributes('aria-valuenow')).toBe('50')
@@ -311,6 +312,8 @@ describe('MigrateView', () => {
     expect(earlier.text()).toContain(
       '2 songs in 1 Album came into the Collection and the Library of mette.',
     )
+    expect(earlier.text()).toContain('1 Album held back went into the Inbox of michael.')
+    expect(earlier.text()).toContain('Still waiting in the Inbox of michael')
     expect(earlier.text()).toContain('It is no longer in the folder.')
     expect(earlier.get('a').attributes('href')).toBe('/api/migrations/3/report.txt')
     expect(button(page, 'Choose folder')).toBeDefined()

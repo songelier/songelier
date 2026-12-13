@@ -15,6 +15,7 @@ from typing import Any
 
 from songelier.itunes_library import find_files, location, metadata_from
 from songelier.storage import IMAGES, READABLE_AUDIO, TrackMetadata
+from songelier.tag_warnings import shared_numbers, some
 
 PODCAST = "Podcasts"
 VIDEO = "Videos"
@@ -280,13 +281,6 @@ def _keep_best(album: Album) -> list[Song]:
     return others
 
 
-def _some(names: Iterable[str]) -> str:
-    """The first few names, and how many more there are."""
-    names = list(names)
-    more = len(names) - 3
-    return ", ".join(names[:3]) + (f" and {more} more" if more > 0 else "")
-
-
 def _reasons(album: Album, same_title: list[Album]) -> list[str]:
     """What would put songs of this Album in the wrong place. A missing year or
     cover doesn't."""
@@ -299,31 +293,23 @@ def _reasons(album: Album, same_title: list[Album]) -> list[str]:
     ):
         missing = [s.describe() for s in album.songs if not getattr(s.metadata, name)]
         if missing:
-            reasons.append(f"No {label}: {_some(missing)}")
+            reasons.append(f"No {label}: {some(missing)}")
 
-    titles: dict[tuple[int, int | None], set[str]] = defaultdict(set)
-    for song in album.songs:
-        if song.metadata.track_number:
-            titles[song.place].add(song.metadata.title)
-    several_discs = len({disc for disc, _ in titles}) > 1
-    for (disc, number), names in sorted(titles.items(), key=lambda item: str(item[0])):
-        if len(names) > 1 and album.title:
-            where = (
-                f"Disc {disc}, track {number}" if several_discs else f"Track {number}"
-            )
-            reasons.append(f"{where} is several songs: {_some(sorted(names))}")
+    if album.title:
+        reasons += shared_numbers(s.metadata for s in album.songs)
 
     # Two artists can both have a "Greatest Hits". When both have a track 1
     # they are two Albums; when their numbers fit together, they are one.
+    numbers = {s.place for s in album.songs if s.metadata.track_number}
     others = {
         other.artist
         for other in same_title
-        if other is not album and not titles.keys() & {s.place for s in other.songs}
+        if other is not album and not numbers & {s.place for s in other.songs}
     }
     if album.title and others:
         reasons.append(
             f"Other songs of this Album have another album artist: "
-            f"{_some(sorted(others))}"
+            f"{some(sorted(others))}"
         )
     return reasons
 
@@ -396,8 +382,8 @@ def make_plan(
     for album in plan.albums:
         album.reasons = _reasons(album, by_title[album.title.strip().lower()])
 
-    for some in (plan.albums, plan.left_out):
-        some.sort(key=lambda a: (a.artist.lower(), a.title.lower()))
+    for albums_shown in (plan.albums, plan.left_out):
+        albums_shown.sort(key=lambda a: (a.artist.lower(), a.title.lower()))
     plan.left_behind = {
         reason: sorted(left[reason], key=str.lower)
         for reason in (
