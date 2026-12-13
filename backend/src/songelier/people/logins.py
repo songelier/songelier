@@ -10,19 +10,19 @@ from sqlalchemy import delete
 from sqlalchemy.orm import Session
 
 from songelier.errors import NotAllowed, NotLoggedIn
-from songelier.limits import (
+from songelier.mail import Mailer, MailError
+from songelier.models import Member, PasswordLink
+from songelier.people.limits import (
     forget_failures,
     limit_mail_requests,
     log_failure,
     start_attempt,
 )
-from songelier.mail import Mailer, MailError
-from songelier.mailed_codes import CodeSent, TypedCode, send_code, use_code
-from songelier.members import check_own_password, find_member, password_matches
-from songelier.models import Member, PasswordLink
-from songelier.passwords import hash_password
-from songelier.sessions import log_out_elsewhere
-from songelier.visitors import Visitor
+from songelier.people.mailed_codes import CodeSent, TypedCode, send_code, use_code
+from songelier.people.members import check_own_password, find_member, password_matches
+from songelier.people.passwords import hash_password
+from songelier.people.sessions import log_out_elsewhere
+from songelier.people.visitors import Visitor
 
 
 def check_login(db: Session, visitor: Visitor, username: str, password: str) -> Member:

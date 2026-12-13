@@ -12,8 +12,8 @@ from httpx2 import Response
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
-from songelier.members import create_member, find_member
 from songelier.models import FailedLogin, KnownBrowser, utcnow
+from songelier.people.members import create_member, find_member
 
 KNOWN = "__Host-browser"
 
@@ -306,7 +306,9 @@ def test_failed_logins_are_logged_without_what_was_typed(
     tries(stranger)
     tries(stranger, "my-secret-typed-as-a-name")
 
-    ours = [r.getMessage() for r in caplog.records if r.name == "songelier.limits"]
+    ours = [
+        r.getMessage() for r in caplog.records if r.name == "songelier.people.limits"
+    ]
 
     assert ours == [
         *["Failed login: mette, from 2001:db8::7"] * 5,

@@ -16,7 +16,7 @@ from subsonic_schema import call, failure, make_key
 from songelier.app import create_app
 from songelier.backup import take_backup
 from songelier.db import create_db_engine, upgrade_schema
-from songelier.members import create_member
+from songelier.people.members import create_member
 from songelier.settings import Settings, SettingsError
 
 OLD_KEY = "an-api-key-from-before-they-were-encrypted"

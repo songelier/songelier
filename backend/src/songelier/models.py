@@ -34,18 +34,18 @@ class Member(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     username: Mapped[str] = mapped_column(String(40, collation="NOCASE"), unique=True)
-    # None until they choose one with the link an Admin made (password_links.py).
+    # None until they choose one with the link an Admin made (people/password_links.py).
     password_hash: Mapped[str | None]
     # Only they and Admins see it.
     email: Mapped[str | None] = mapped_column(String(254))
-    # Whether mail sent there has reached them (email_addresses.py).
+    # Whether mail sent there has reached them (people/email_addresses.py).
     email_confirmed: Mapped[bool] = mapped_column(default=False)
     admin: Mapped[bool] = mapped_column(default=False)
     # Settings the Member chooses for themselves: see members.MemberColor/Theme.
     color: Mapped[str] = mapped_column(String(20))
     theme: Mapped[str] = mapped_column(String(10), default="system")
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
-    # When they last used the app, to the nearest few minutes (see sessions.py).
+    # When they last used the app, to the nearest few minutes (see people/sessions.py).
     last_seen_at: Mapped[datetime | None]
     # Their choices in the app, such as song list columns, sort orders and the
     # view last chosen: a JSON object the app reads and writes.
@@ -63,9 +63,9 @@ class LoginSession(Base):
     )
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
     expires_at: Mapped[datetime]
-    # For the Member to know it by (sessions.py). None from before these were
+    # For the Member to know it by (people/sessions.py). None from before these were
     # kept, until it is used again.
-    device: Mapped[str | None] = mapped_column(String(60))  # devices.py
+    device: Mapped[str | None] = mapped_column(String(60))  # people/devices.py
     last_used_at: Mapped[datetime | None]  # to the nearest few minutes
 
     member: Mapped[Member] = relationship()
@@ -89,7 +89,7 @@ class PasswordLink(Base):
 
 class MailedCode(Base):
     """A code mailed to a Member, to log in or to confirm an address
-    (mailed_codes.py). It works with the token of the browser it is for."""
+    (people/mailed_codes.py). It works with the token of the browser it is for."""
 
     __tablename__ = "mailed_codes"
 
@@ -117,7 +117,7 @@ class ApiKey(Base):
         ForeignKey("members.id", ondelete="CASCADE"), index=True
     )
     name: Mapped[str] = mapped_column(String(60))
-    encrypted_key: Mapped[str | None] = mapped_column(String(255))  # vault.py
+    encrypted_key: Mapped[str | None] = mapped_column(String(255))  # people/vault.py
     # Only for keys from before they were encrypted, until the app starts with
     # a secret key.
     readable_key: Mapped[str | None] = mapped_column(String(64), unique=True)
@@ -129,7 +129,7 @@ class ApiKey(Base):
 
 
 class FailedLogin(Base):
-    """A failed login, kept for a day for rate-limiting (limits.py)."""
+    """A failed login, kept for a day for rate-limiting (people/limits.py)."""
 
     __tablename__ = "failed_logins"
 
@@ -143,7 +143,7 @@ class FailedLogin(Base):
 
 class KnownBrowser(Base):
     """A browser where a Member has logged in, which others can't lock them out
-    of (limits.py). Several Members may share one. Only a hash of its cookie's
+    of (people/limits.py). Several Members may share one. Only a hash of its cookie's
     token is stored."""
 
     __tablename__ = "known_browsers"

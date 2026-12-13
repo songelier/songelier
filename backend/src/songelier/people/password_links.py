@@ -22,14 +22,14 @@ from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session
 
 from songelier.errors import NotFound, Refused
-from songelier.limits import limit_mail_requests
 from songelier.mail import Mailer
-from songelier.members import find_member, has_joined
 from songelier.models import FailedLogin, Member, PasswordLink, utcnow
-from songelier.passwords import hash_password
-from songelier.sessions import log_out_everywhere
-from songelier.tokens import hash_token
-from songelier.visitors import Visitor
+from songelier.people.limits import limit_mail_requests
+from songelier.people.members import find_member, has_joined
+from songelier.people.passwords import hash_password
+from songelier.people.sessions import log_out_everywhere
+from songelier.people.tokens import hash_token
+from songelier.people.visitors import Visitor
 
 PAGE = "/set-password"
 INVITE_LASTS = timedelta(days=7)

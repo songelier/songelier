@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from songelier.errors import Refused
 from songelier.models import Member
-from songelier.passwords import hash_password, verify
+from songelier.people.passwords import hash_password, verify
 
 MAX_EMAIL_LENGTH = 254
 # Only a mail to it can tell whether an address is right.

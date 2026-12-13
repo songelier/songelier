@@ -6,9 +6,9 @@ from datetime import datetime
 from fastapi import APIRouter, Depends, Response, status
 from pydantic import BaseModel
 
-from songelier import sessions
 from songelier.api.auth import CurrentMember, VisitorDep, current_member
 from songelier.deps import Db
+from songelier.people import sessions
 
 router = APIRouter(prefix="/api/me/logins", dependencies=[Depends(current_member)])
 

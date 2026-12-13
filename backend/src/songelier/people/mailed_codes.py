@@ -18,7 +18,7 @@ from sqlalchemy.orm import Session
 from songelier.errors import NotFound, Refused
 from songelier.mail import Mailer
 from songelier.models import MailedCode, Member, utcnow
-from songelier.tokens import hash_token
+from songelier.people.tokens import hash_token
 
 CodeKind = Literal["login", "confirm"]
 CODE_LASTS = timedelta(minutes=10)

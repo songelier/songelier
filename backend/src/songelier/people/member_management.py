@@ -19,11 +19,9 @@ from pydantic import BaseModel
 from sqlalchemy import Select, delete, func, select
 from sqlalchemy.orm import Session
 
-from songelier.email_addresses import change_email, check_email, unconfirm
 from songelier.errors import Conflict, NotFound, Refused
 from songelier.jobs import UNDER_WAY
 from songelier.mail import Mailer, MailError
-from songelier.members import MemberColor, create_member, has_joined
 from songelier.models import (
     ApiKey,
     Job,
@@ -33,8 +31,10 @@ from songelier.models import (
     Playlist,
     Track,
 )
-from songelier.password_links import NewLink, can_mail, mail_link, make_link
-from songelier.sessions import log_out_everywhere
+from songelier.people.email_addresses import change_email, check_email, unconfirm
+from songelier.people.members import MemberColor, create_member, has_joined
+from songelier.people.password_links import NewLink, can_mail, mail_link, make_link
+from songelier.people.sessions import log_out_everywhere
 from songelier.storage import Storage
 from songelier.tracks import delete_tracks
 

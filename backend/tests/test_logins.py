@@ -9,8 +9,8 @@ from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 from subsonic_schema import call, make_key
 
-from songelier.devices import describe
 from songelier.models import KnownBrowser, LoginSession, utcnow
+from songelier.people.devices import describe
 
 APPLE = "AppleWebKit/605.1.15 (KHTML, like Gecko)"
 CHROME = "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0"

@@ -92,7 +92,7 @@ const routes: RouteRecordRaw[] = [
   { path: '/members', name: 'members', component: MembersView, meta: { admin: true } },
   { path: '/migrate', name: 'migrate', component: MigrateView, meta: { admin: true } },
   { path: '/login', name: 'login', component: LoginView, meta: { bare: true, public: true } },
-  // Where invite and reset links lead (password_links.py in the backend).
+  // Where invite and reset links lead (people/password_links.py in the backend).
   {
     path: '/set-password',
     name: 'set-password',

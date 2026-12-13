@@ -6,8 +6,8 @@ from pydantic import BaseModel
 from songelier.api.auth import CurrentMember, VisitorDep, current_member
 from songelier.api.me import MemberOut, member_out
 from songelier.deps import Db, MailerDep
-from songelier.email_addresses import change_own_email, confirm_own_email
-from songelier.mailed_codes import CodeSent, TypedCode
+from songelier.people.email_addresses import change_own_email, confirm_own_email
+from songelier.people.mailed_codes import CodeSent, TypedCode
 
 router = APIRouter(prefix="/api/me/email", dependencies=[Depends(current_member)])
 

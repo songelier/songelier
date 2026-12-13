@@ -9,9 +9,9 @@ from sqlalchemy.orm import Session
 
 from songelier.jobs import Worker
 from songelier.mail import Mailer
+from songelier.people.vault import Vault
 from songelier.settings import Settings
 from songelier.storage import Storage
-from songelier.vault import Vault
 
 
 def get_db(request: Request) -> Iterator[Session]:

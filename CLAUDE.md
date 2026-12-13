@@ -23,7 +23,7 @@ Songelier: Music without Noise. A self-hosted music app for a family.
 | Storage | Music on the NAS through an NFS-backed Docker volume (a local folder in dev); the FLAC transcode cache on the NAS, outside the organized music folder |
 | Playback | Originals streamed with HTTP Range support; ALAC to FLAC on first play, cached |
 | Background work | A jobs table in SQLite with an in-process worker; no Redis or Celery |
-| Auth | The app's own login: server-side sessions in SQLite, HttpOnly + Secure + SameSite=Lax cookie, argon2 password hashing, login rate-limiting that can't lock a Member out of a browser they have used (`limits.py`). With a mail server, also a code sent by email (ADR-0009). No JWTs |
+| Auth | The app's own login: server-side sessions in SQLite, HttpOnly + Secure + SameSite=Lax cookie, argon2 password hashing, login rate-limiting that can't lock a Member out of a browser they have used (`people/limits.py`). With a mail server, also a code sent by email (ADR-0009). No JWTs |
 | Deployment | One multi-stage Docker image (Node builds the SPA, Python serves `/api` and the SPA), meant for a home server behind a reverse proxy and reachable only on a private network such as a tailnet. One instance is one household (ADR-0008); what hosting needs is in `docs/hosting.md`. Any particular household's deployment is kept outside this repo |
 
 ### Design
@@ -32,7 +32,7 @@ The UI follows the Household Classic style. Read `docs/design.md` before buildin
 
 ### Repo layout
 
-- `backend/`: uv project, Python package `songelier` (API, CLI, domain). Three layers (ADR-0011): entrances (`api/` for the web app's routes, `subsonic/` for phone apps, `cli.py`; what routes depend on is in `deps.py`, and the audio and pictures both APIs answer with in `responses.py`), domain modules by subject, and storage (database, files). Nothing below the entrances imports FastAPI or routes; `tests/test_layers.py` guards that. New routes go into `api/`. The Migration is a package of its own in the domain, `migration/`
+- `backend/`: uv project, Python package `songelier` (API, CLI, domain). Three layers (ADR-0011): entrances (`api/` for the web app's routes, `subsonic/` for phone apps, `cli.py`; what routes depend on is in `deps.py`, and the audio and pictures both APIs answer with in `responses.py`), domain modules by subject, and storage (database, files). Nothing below the entrances imports FastAPI or routes; `tests/test_layers.py` guards that. New routes go into `api/`. In the domain, what is about Members and their logins is in `people/`, and the Migration in `migration/`
 - `frontend/`: Vue app
 - `instances/`: for servers: the script that creates, updates and removes isolated instances, and the locked-down Compose file, which the root's `compose.yaml` extends
 - Root: multi-stage `Dockerfile`, `compose.yaml`, docs; `.github/workflows/ci.yml` runs the checks below on every push to main, builds the image, runs it locked down (`.github/check-image.sh`) and runs instances (`.github/check-instances.sh`). `image-fixes.yml` checks the published image every week (`.github/check-fixes.sh`), and Dependabot proposes new package versions (`docs/agents/issue-tracker.md`)

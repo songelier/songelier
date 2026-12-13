@@ -121,7 +121,7 @@ class Settings:
     # Where mails are sent through. With it, logging in takes a mailed code, and
     # Members need an email address. Without it, Admins pass links on themselves.
     mail: MailSettings | None = None
-    # What the API keys in the database are encrypted with (vault.py). Without
+    # What the API keys in the database are encrypted with (people/vault.py). Without
     # it, phone apps are off.
     secret_key: str | None = field(default=None, repr=False)
     # Serve the API's documentation at /docs, for development.

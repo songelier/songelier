@@ -10,8 +10,8 @@ app does. Playlist ids are `pl-<id>`.
 
 from typing import Any
 
-from songelier.members import is_called
 from songelier.models import Playlist
+from songelier.people.members import is_called
 from songelier.playlists import (
     LONGEST_NAME,
     add_songs_to,

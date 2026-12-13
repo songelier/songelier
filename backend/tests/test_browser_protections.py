@@ -20,7 +20,7 @@ from sqlalchemy.orm import Session
 from subsonic_schema import make_key
 
 from songelier.app import create_app
-from songelier.members import create_member
+from songelier.people.members import create_member
 from songelier.settings import Settings
 
 

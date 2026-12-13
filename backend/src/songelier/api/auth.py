@@ -1,5 +1,5 @@
 """Who is logged in, for the routes: the cookies, and what they say about whoever
-makes a request. The rules are in `sessions.py` and `limits.py`."""
+makes a request. The rules are in `people/sessions.py` and `people/limits.py`."""
 
 from collections.abc import Callable
 from datetime import timedelta
@@ -7,13 +7,13 @@ from typing import Annotated
 
 from fastapi import Depends, Request, Response
 
-from songelier import sessions
 from songelier.deps import Db, SettingsDep
 from songelier.errors import NotAllowed
-from songelier.limits import BROWSER_KEPT
 from songelier.models import Member
+from songelier.people import sessions
+from songelier.people.limits import BROWSER_KEPT
+from songelier.people.visitors import Visitor
 from songelier.settings import Settings
-from songelier.visitors import Visitor
 
 
 def session_cookie(settings: Settings) -> str:

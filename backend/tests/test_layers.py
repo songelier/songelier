@@ -22,7 +22,6 @@ STORAGE = {
     "models",
     "settings",
     "storage",
-    "tokens",
     "transcode_cache",
 }
 WEB = {"fastapi", "starlette"}

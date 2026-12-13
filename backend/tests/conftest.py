@@ -18,7 +18,7 @@ from sqlalchemy.orm import Session
 
 from songelier.app import create_app
 from songelier.db import SCHEMA_MIGRATIONS_DIR
-from songelier.members import create_member
+from songelier.people.members import create_member
 from songelier.settings import ENV_PREFIX, MailSettings, Settings
 
 # The newest schema migration, which startup and schema-upgrade must reach.

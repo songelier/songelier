@@ -6,12 +6,18 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Response, status
 from pydantic import BaseModel
 
-from songelier import member_management
 from songelier.api.auth import require_admin
 from songelier.deps import Db, MailerDep, StorageDep
-from songelier.member_management import MemberRow, MemberWithLink, find, row, rows
-from songelier.members import reset_views
 from songelier.models import Member
+from songelier.people import member_management
+from songelier.people.member_management import (
+    MemberRow,
+    MemberWithLink,
+    find,
+    row,
+    rows,
+)
+from songelier.people.members import reset_views
 
 current_admin = require_admin("Only Admins can manage Members.")
 CurrentAdmin = Annotated[Member, Depends(current_admin)]

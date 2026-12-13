@@ -5,11 +5,11 @@ from typing import Any
 from fastapi import APIRouter, Depends, status
 from pydantic import BaseModel
 
-from songelier import logins
 from songelier.api.auth import CurrentMember, VisitorDep, current_member
 from songelier.deps import Db
-from songelier.members import MemberColor, Theme, reset_views, save_preferences
 from songelier.models import Member
+from songelier.people import logins
+from songelier.people.members import MemberColor, Theme, reset_views, save_preferences
 
 router = APIRouter(prefix="/api/me", dependencies=[Depends(current_member)])
 

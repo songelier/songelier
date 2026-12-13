@@ -11,13 +11,13 @@ from typing import NamedTuple
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
-from songelier.devices import describe
 from songelier.errors import NotFound, NotLoggedIn
-from songelier.limits import forget_browsers, remember_browser
-from songelier.mailed_codes import cancel_codes
 from songelier.models import ApiKey, LoginSession, Member, utcnow
-from songelier.tokens import hash_token
-from songelier.visitors import Visitor
+from songelier.people.devices import describe
+from songelier.people.limits import forget_browsers, remember_browser
+from songelier.people.mailed_codes import cancel_codes
+from songelier.people.tokens import hash_token
+from songelier.people.visitors import Visitor
 
 SEEN_EVERY = timedelta(minutes=5)
 

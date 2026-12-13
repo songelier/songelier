@@ -11,10 +11,15 @@ from sqlalchemy.orm import Session
 from songelier import transcode_cache
 from songelier.backup import take_backup
 from songelier.db import create_db_engine, upgrade_schema
-from songelier.email_addresses import check_email
-from songelier.members import MemberColor, MemberError, create_member, find_member
-from songelier.password_links import NewLink, make_link
-from songelier.passwords import PasswordError
+from songelier.people.email_addresses import check_email
+from songelier.people.members import (
+    MemberColor,
+    MemberError,
+    create_member,
+    find_member,
+)
+from songelier.people.password_links import NewLink, make_link
+from songelier.people.passwords import PasswordError
 from songelier.settings import Settings
 
 app = typer.Typer(no_args_is_help=True)

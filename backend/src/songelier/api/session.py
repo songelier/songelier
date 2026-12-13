@@ -3,11 +3,11 @@
 from fastapi import APIRouter, Response, status
 from pydantic import BaseModel, Field
 
-from songelier import logins, sessions
 from songelier.api.auth import VisitorDep, forget_session_cookie, start_session
 from songelier.api.me import MemberOut, member_out
 from songelier.deps import Db, MailerDep, SettingsDep
-from songelier.mailed_codes import CodeSent, TypedCode
+from songelier.people import logins, sessions
+from songelier.people.mailed_codes import CodeSent, TypedCode
 
 # Anyone can reach these.
 router = APIRouter(prefix="/api/session")

@@ -20,10 +20,10 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select, text, update
 from sqlalchemy.orm import Session
 
-from songelier import password_links
 from songelier.db import create_db_engine, upgrade_schema
-from songelier.members import find_member
 from songelier.models import LoginSession, PasswordLink, utcnow
+from songelier.people import password_links
+from songelier.people.members import find_member
 from songelier.settings import Settings
 
 NO_LONGER_WORKS = "This link no longer works. Ask an Admin for a new one."

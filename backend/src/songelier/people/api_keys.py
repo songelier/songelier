@@ -17,9 +17,9 @@ from sqlalchemy import Engine, select, text
 from sqlalchemy.orm import Session
 
 from songelier.errors import NotFound, Refused
-from songelier.members import find_member
 from songelier.models import ApiKey, Member, utcnow
-from songelier.vault import Vault
+from songelier.people.members import find_member
+from songelier.people.vault import Vault
 
 logger = logging.getLogger(__name__)
 

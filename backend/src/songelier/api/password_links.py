@@ -4,11 +4,11 @@ the link is what lets them in."""
 from fastapi import APIRouter, Response, status
 from pydantic import BaseModel, Field
 
-from songelier import password_links
 from songelier.api.auth import VisitorDep, start_session
 from songelier.api.me import MemberOut, member_out
 from songelier.deps import Db, MailerDep, SettingsDep
-from songelier.members import has_joined
+from songelier.people import password_links
+from songelier.people.members import has_joined
 
 router = APIRouter(prefix="/api/password-links")
 

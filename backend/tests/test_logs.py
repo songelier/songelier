@@ -22,7 +22,7 @@ from sqlalchemy.orm import Session
 from typer.testing import CliRunner
 
 from songelier import cli
-from songelier.api_keys import member_for_key
+from songelier.people.api_keys import member_for_key
 from songelier.settings import Settings
 
 KEY = "not-a-real-key-but-secret"

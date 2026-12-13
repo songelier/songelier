@@ -5,11 +5,11 @@ from datetime import datetime
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from pydantic import BaseModel, Field
 
-from songelier import api_keys
 from songelier.api.auth import CurrentMember, current_member
 from songelier.deps import Db, VaultDep
 from songelier.models import ApiKey
-from songelier.vault import Vault
+from songelier.people import api_keys
+from songelier.people.vault import Vault
 
 router = APIRouter(prefix="/api/me/api-keys", dependencies=[Depends(current_member)])
 

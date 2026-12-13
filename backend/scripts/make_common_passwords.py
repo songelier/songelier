@@ -12,7 +12,7 @@ behind. Email addresses are left out.
 import gzip
 import urllib.request
 
-from songelier.passwords import COMMON_PASSWORDS, MAX_ENDING, MIN_LENGTH
+from songelier.people.passwords import COMMON_PASSWORDS, MAX_ENDING, MIN_LENGTH
 
 COMMIT = "91d72945791b7f544a88b0a2a96f702fcc9abe79"
 SOURCE = (

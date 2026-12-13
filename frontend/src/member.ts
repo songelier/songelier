@@ -6,7 +6,7 @@ export type MemberColor = (typeof MEMBER_COLORS)[number]
 export const THEMES = ['system', 'light', 'dark'] as const
 export type Theme = (typeof THEMES)[number]
 
-// The server also refuses passwords that many people use (passwords.py).
+// The server also refuses passwords that many people use (people/passwords.py).
 export const MIN_PASSWORD_LENGTH = 10
 export const PASSWORD_HINT = `At least ${MIN_PASSWORD_LENGTH} characters. Three or four words that don't belong together work well.`
 

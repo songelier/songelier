@@ -2,7 +2,7 @@
 
 from typing import Any
 
-from songelier.members import find_member, is_called
+from songelier.people.members import find_member, is_called
 from songelier.subsonic.protocol import (
     NOT_AUTHORIZED,
     NOT_FOUND,

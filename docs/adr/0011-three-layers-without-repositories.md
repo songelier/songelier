@@ -5,7 +5,7 @@ The backend began as one module for each subject, with its routes, rules, querie
 There are now three layers, and each may only use the ones below:
 
 - **Entrances:** the web app's routes (`api/`), the phone API (`subsonic/`) and the command line (`cli.py`). They say what may be asked, by whom, and what the answer looks like.
-- **Domain:** rules, queries and background jobs, in modules by subject. It raises plain errors (`errors.py`), which each entrance turns into an answer of its own.
+- **Domain:** rules, queries and background jobs, in modules by subject. Members and their logins are together in `people/`, the Migration in `migration/`. It raises plain errors (`errors.py`), which each entrance turns into an answer of its own.
 - **Storage:** the database's tables, audio files, folders and ffmpeg. It knows nothing of the domain.
 
 The rule that matters most is that nothing below the entrances knows about the web: no FastAPI, no routes, no logins. `backend/tests/test_layers.py` guards it.

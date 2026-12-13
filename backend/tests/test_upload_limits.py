@@ -27,7 +27,7 @@ from subsonic_schema import make_key
 
 from songelier import storage
 from songelier.app import create_app
-from songelier.members import create_member
+from songelier.people.members import create_member
 from songelier.settings import Settings
 
 MB = 1_000_000

@@ -10,7 +10,7 @@ from typer.testing import CliRunner
 
 from songelier.cli import app
 from songelier.models import Member
-from songelier.passwords import PasswordError, check_password
+from songelier.people.passwords import PasswordError, check_password
 from songelier.settings import Settings
 
 COMMON = "Many people use that password."

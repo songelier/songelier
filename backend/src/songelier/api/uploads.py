@@ -23,7 +23,7 @@ from starlette.types import Message
 from songelier.api.auth import visitor_of
 from songelier.audio_files import MAX_IMAGE_BYTES
 from songelier.errors import NO_ROOM
-from songelier.sessions import valid_session
+from songelier.people.sessions import valid_session
 from songelier.storage import has_room
 
 # For the routes that take one cover: the picture, and the form around it.

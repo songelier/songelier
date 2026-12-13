@@ -7,8 +7,8 @@ import pytest
 from conftest import BASE_URL, PASSWORD, AddMember, log_in
 from fastapi.testclient import TestClient
 
-from songelier import members, passwords
 from songelier.models import utcnow
+from songelier.people import members, passwords
 from songelier.settings import Settings
 
 
