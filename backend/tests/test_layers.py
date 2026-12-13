@@ -12,7 +12,7 @@ from songelier.errors import DomainError
 ROOT = Path(songelier.__file__).parent
 
 # How requests and commands come in. What's in the packages belongs to them.
-ENTRANCES = {"app", "cli", "deps", "api", "subsonic"}
+ENTRANCES = {"app", "cli", "deps", "responses", "api", "subsonic"}
 # Where things are kept. These know nothing of the domain either.
 STORAGE = {
     "audio_files",
@@ -32,8 +32,6 @@ WEB = {"fastapi", "starlette"}
 EXCEPTIONS = {
     "api_keys",
     "auth",
-    "collection",
-    "covers",
     "email_addresses",
     "limits",
     "logins",
@@ -42,7 +40,6 @@ EXCEPTIONS = {
     "migration_report",
     "migration_upload",
     "password_links",
-    "stream",
 }
 
 

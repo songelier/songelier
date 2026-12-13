@@ -20,9 +20,19 @@ from mutagen.oggvorbis import OggVorbis
 
 SUPPORTED_FORMATS = (MP3, MP4, FLAC, OggVorbis, OggOpus)
 COMPILATIONS = "Compilations"
+# By file name, because the browser needs the container type.
+AUDIO_TYPES = {
+    ".mp3": "audio/mpeg",
+    ".m4a": "audio/mp4",
+    ".mp4": "audio/mp4",
+    ".flac": "audio/flac",
+    ".ogg": "audio/ogg",
+    ".oga": "audio/ogg",
+    ".opus": "audio/ogg",
+}
 # File types an Import recognises. Audio it can't read is reported; anything
 # that is neither audio nor a cover image (PDFs, cue sheets) is ignored.
-READABLE_AUDIO = {".mp3", ".m4a", ".mp4", ".flac", ".ogg", ".oga", ".opus"}
+READABLE_AUDIO = set(AUDIO_TYPES)
 OTHER_AUDIO = {".aac", ".wav", ".aif", ".aiff", ".wma", ".ape", ".alac", ".m4p", ".mka"}
 LOSSLESS = {"alac", "flac"}  # as TrackMetadata.codec
 IMAGES = {".jpg", ".jpeg", ".png"}

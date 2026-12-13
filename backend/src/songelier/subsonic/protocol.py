@@ -22,7 +22,7 @@ from dataclasses import dataclass
 from importlib.metadata import version
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from fastapi import APIRouter, Depends, Request, Response, status
 from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 
@@ -230,11 +230,6 @@ def call_method(
     except DomainError as error:
         code = NOT_FOUND if isinstance(error, NotFound) else GENERIC
         return _answer(call, _failed(SubsonicError(code, str(error))))
-    except HTTPException as error:
-        # From functions that the web's routes share and that aren't in the
-        # domain yet, such as streaming a song.
-        code = NOT_FOUND if error.status_code == 404 else GENERIC
-        return _answer(call, _failed(SubsonicError(code, str(error.detail))))
 
 
 def _failed(error: SubsonicError) -> dict[str, Any]:

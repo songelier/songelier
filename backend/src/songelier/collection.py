@@ -1,89 +1,30 @@
-"""The Collection: every Track the family has, for any Member to browse by
-song, Album or artist, and to fix the shared metadata of (ADR-0003)."""
+"""The Collection: every Track the household has. Any Member may fix its shared
+metadata (ADR-0003), which moves the files to where the new tags put them. Lists of its
+songs are in `track_lists.py`."""
 
 from pathlib import Path
-from typing import Annotated, Any
+from typing import Any
 
-from fastapi import APIRouter, Depends, Form, HTTPException, UploadFile, status
 from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from songelier.api.browse import add_browse_routes
-from songelier.api.uploads import MAX_COVER_UPLOAD, UploadRoute, cover_bytes
-from songelier.auth import CurrentMember, current_member, require_admin
-from songelier.deps import Db, StorageDep, WorkerDep
-from songelier.jobs import JobContext, JobOut, handles, job_out
-from songelier.models import LibraryEntry, Member, PlaylistEntry, Track
+from songelier.jobs import JobContext, Worker, handles
+from songelier.models import Job, LibraryEntry, Member, PlaylistEntry, Track
 from songelier.storage import Storage
-from songelier.tags import TagEdit, TaggedTrack, editable_tags, retag, start_set_artwork
-from songelier.tracks import collection_tracks, delete_tracks, metadata_of
-
-router = APIRouter(prefix="/api/collection", dependencies=[Depends(current_member)])
-add_browse_routes(router, library_only=False)
-# Routes that take files.
-uploads = APIRouter(
-    prefix="/api/collection",
-    dependencies=[Depends(current_member)],
-    route_class=UploadRoute,
-)
+from songelier.tags import TagChanges, retag
+from songelier.tracks import collection_ids, collection_tracks, metadata_of
 
 
-class TrackIds(BaseModel):
-    ids: list[int]
-
-
-class TaggedTracks(BaseModel):
-    tracks: list[TaggedTrack]
-
-
-@router.post("/tags")
-def tags(body: TrackIds, db: Db) -> TaggedTracks:
-    """Every editable tag of the Tracks asked for, for the editor."""
-    return TaggedTracks(
-        tracks=[
-            TaggedTrack(**editable_tags(t)) for t in collection_tracks(db, body.ids)
-        ]
-    )
-
-
-@router.post("/edit", status_code=status.HTTP_202_ACCEPTED)
-def edit(
-    body: TagEdit,
-    member: CurrentMember,
-    db: Db,
-    worker: WorkerDep,
-) -> JobOut:
-    """Fix the shared metadata of Collection Tracks, for every Member: one,
-    or several at once (such as a whole Album). Any Member may. A job
-    rewrites the files' tags and moves them to where the new tags put them."""
-    changes = body.changes.given()
-    tracks = collection_tracks(db, body.track_ids)
-    payload = {"track_ids": [t.id for t in tracks], "changes": changes}
-    return job_out(worker.submit(db, "edit_collection", payload, member_id=member.id))
-
-
-@uploads.post(
-    "/artwork",
-    status_code=status.HTTP_202_ACCEPTED,
-    max_body_size=MAX_COVER_UPLOAD,
-)
-def set_artwork(
-    track_ids: Annotated[list[int], Form()],
-    image: UploadFile,
-    member: CurrentMember,
-    db: Db,
-    storage: StorageDep,
-    worker: WorkerDep,
-) -> JobOut:
-    """Make a JPEG or PNG the cover of Collection Tracks, such as a whole
-    Album, in their files, for every Member."""
-    tracks = collection_tracks(db, track_ids)
-    return job_out(
-        start_set_artwork(
-            db, worker, storage, member.id, tracks, cover_bytes(image), inbox=False
-        )
-    )
+def start_edit(
+    db: Session, worker: Worker, member: Member, ids: list[int], changes: TagChanges
+) -> Job:
+    """Fix the shared metadata of Collection Tracks, for every Member. A job
+    does the work."""
+    given = changes.given()
+    tracks = collection_tracks(db, ids)
+    payload = {"track_ids": [t.id for t in tracks], "changes": given}
+    return worker.submit(db, "edit_collection", payload, member_id=member.id)
 
 
 @handles("edit_collection")
@@ -128,15 +69,6 @@ def _finish_move(db: Session, storage: Storage, moving: dict[str, Any]) -> None:
         track.path = target
 
 
-# Deleting songs from the Collection: Admins only, after a preview.
-deleting = require_admin("Only Admins can delete songs from the Collection.")
-
-
-class Deletion(BaseModel):
-    track_ids: list[int]
-    confirm: bool = False
-
-
 class Holder(BaseModel):
     """A Member whose Library holds some of the songs."""
 
@@ -150,17 +82,15 @@ class DeletionPreview(BaseModel):
     members: list[Holder]
 
 
-@router.post("/delete/preview", dependencies=[Depends(deleting)])
-def preview_deletion(body: Deletion, db: Db) -> DeletionPreview:
+def deletion_preview(db: Session, ids: list[int]) -> DeletionPreview:
     """Whose Libraries, and how many of their Playlists, hold the songs."""
-    tracks = collection_tracks(db, body.track_ids)
-    ids = [t.id for t in tracks]
+    found = collection_ids(db, ids)
     songs: dict[str, int] = {
         name: count
         for name, count in db.execute(
             select(Member.username, func.count())
             .join(LibraryEntry, LibraryEntry.member_id == Member.id)
-            .where(LibraryEntry.track_id.in_(ids))
+            .where(LibraryEntry.track_id.in_(found))
             .group_by(Member.id)
         )
     }
@@ -171,24 +101,14 @@ def preview_deletion(body: Deletion, db: Db) -> DeletionPreview:
                 Member.username, func.count(func.distinct(PlaylistEntry.playlist_id))
             )
             .join(PlaylistEntry, PlaylistEntry.member_id == Member.id)
-            .where(PlaylistEntry.track_id.in_(ids))
+            .where(PlaylistEntry.track_id.in_(found))
             .group_by(Member.id)
         )
     }
     return DeletionPreview(
-        songs=len(tracks),
+        songs=len(found),
         members=[
             Holder(username=name, songs=count, playlists=playlists.get(name, 0))
             for name, count in sorted(songs.items(), key=lambda s: s[0].lower())
         ],
     )
-
-
-@router.post("/delete", dependencies=[Depends(deleting)])
-def delete_songs(body: Deletion, db: Db, storage: StorageDep) -> dict[str, int]:
-    """Delete songs from the Collection, for everyone."""
-    if not body.confirm:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Confirm the deletion first.")
-    tracks = collection_tracks(db, body.track_ids)
-    delete_tracks(db, storage, tracks)
-    return {"deleted": len(tracks)}

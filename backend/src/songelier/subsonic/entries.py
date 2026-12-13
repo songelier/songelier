@@ -16,8 +16,8 @@ from typing import Any
 
 from sqlalchemy import select
 
+from songelier.audio_files import AUDIO_TYPES
 from songelier.models import Track
-from songelier.stream import AUDIO_TYPES
 from songelier.subsonic.protocol import (
     GENERIC,
     NOT_FOUND,

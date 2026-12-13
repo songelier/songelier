@@ -13,7 +13,6 @@ from songelier import (
     api_keys,
     auth,
     backup,
-    collection,
     covers,
     email_addresses,
     logins,
@@ -21,13 +20,15 @@ from songelier import (
     migrate,
     migration_upload,
     password_links,
-    stream,
     subsonic,
 )
+from songelier.api import collection as api_collection
+from songelier.api import covers as api_covers
 from songelier.api import inbox as api_inbox
 from songelier.api import jobs as api_jobs
 from songelier.api import library as api_library
 from songelier.api import playlists as api_playlists
+from songelier.api import tracks as api_tracks
 from songelier.api.browser import BrowserProtections
 from songelier.api.errors import answer_domain_errors
 from songelier.db import create_db_engine, upgrade_schema
@@ -116,16 +117,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(api_inbox.router)
     app.include_router(api_inbox.uploads, max_body_size=settings.max_import_bytes)
     app.include_router(api_library.router)
-    app.include_router(stream.router)
-    app.include_router(collection.router)
-    app.include_router(collection.uploads)
+    app.include_router(api_tracks.router)
+    app.include_router(api_collection.router)
+    app.include_router(api_collection.uploads)
     app.include_router(api_jobs.router)
     app.include_router(api_playlists.router)
     app.include_router(member_management.router)
     app.include_router(password_links.router)
     app.include_router(email_addresses.router)
     app.include_router(logins.router)
-    app.include_router(covers.router)
+    app.include_router(api_covers.router)
     app.include_router(migrate.router)
     app.include_router(migrate.uploads, max_body_size=migrate.MAX_LIBRARY_BYTES)
     app.include_router(
