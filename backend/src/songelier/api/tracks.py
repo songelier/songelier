@@ -36,9 +36,10 @@ def stream(track_id: int, db: Db, storage: StorageDep) -> FileResponse:
     """The audio of any Track in the Collection: the original file, or for
     Apple Lossless a cached FLAC version, since only Safari plays ALAC."""
     (track,) = collection_tracks(db, [track_id])
+    path = storage.music_file(track.path)
     if track.codec == "alac":
         try:
-            path = storage.flac_version(track.id, track.path)
+            path = storage.transcode_cache.flac_version(track.id, path)
         except TranscodeBusy as error:
             raise HTTPException(
                 status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -51,8 +52,6 @@ def stream(track_id: int, db: Db, storage: StorageDep) -> FileResponse:
                 status.HTTP_500_INTERNAL_SERVER_ERROR,
                 "Couldn't convert this song for playing.",
             ) from error
-    else:
-        path = storage.music_file(track.path)
     return audio_response(path)
 
 

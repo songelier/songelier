@@ -11,8 +11,8 @@ from songelier.music.track_lists import album_page
 from songelier.music.tracks import collection_track
 from songelier.responses import artwork_response, audio_response
 from songelier.storage.ffmpeg import TranscodeBusy, TranscodeError
-from songelier.storage.files import CONVERSIONS
 from songelier.storage.models import Track
+from songelier.storage.transcode_cache import CONVERSIONS
 from songelier.subsonic.entries import keyed_id, list_scope, track_number
 from songelier.subsonic.protocol import (
     GENERIC,
@@ -99,9 +99,9 @@ def stream(call: Call) -> dict[str, Any] | Response:
     track, path = _song_file(call)
     smaller = _smaller(call, track, path)
     if smaller is not None:
-        storage = get_storage(call.request)
+        cache = get_storage(call.request).transcode_cache
         try:
-            path = storage.smaller_version(track.id, track.path, track.codec, *smaller)
+            path = cache.smaller_version(track.id, path, track.codec, *smaller)
         except TranscodeBusy as error:
             raise SubsonicError(
                 GENERIC, "The server is busy converting songs. Try again in a moment."

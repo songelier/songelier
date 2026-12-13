@@ -18,9 +18,9 @@ from songelier.people.members import (
 from songelier.people.password_links import NewLink, make_link
 from songelier.people.passwords import PasswordError
 from songelier.settings import Settings
-from songelier.storage import transcode_cache
 from songelier.storage.backup import take_backup
 from songelier.storage.db import create_db_engine, upgrade_schema
+from songelier.storage.transcode_cache import TranscodeCache
 
 app = typer.Typer(no_args_is_help=True)
 
@@ -68,7 +68,7 @@ def clear_transcode_cache() -> None:
     Safe while the app runs. The cache is also tidied every night."""
     settings = Settings.from_env()
     settings.ensure_dirs()
-    cleared = transcode_cache.clear(settings)
+    cleared = TranscodeCache(settings).clear()
     typer.echo(
         f"Cleared the transcode cache: {cleared.removed} copies, "
         f"{cleared.freed / 1_000_000:.1f} MB"

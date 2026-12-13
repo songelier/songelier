@@ -23,7 +23,7 @@ from typer.testing import CliRunner
 from songelier.app import create_app
 from songelier.cli import app
 from songelier.settings import ENV_PREFIX, Settings
-from songelier.storage import transcode_cache
+from songelier.storage.transcode_cache import Tidied, TranscodeCache
 
 runner = CliRunner()
 DAY = 24 * 60 * 60
@@ -60,9 +60,9 @@ def used(path: Path, seconds_ago: float) -> None:
     os.utime(path, (then, then))
 
 
-def tidy(client: TestClient, settings: Settings) -> transcode_cache.Tidied:
+def tidy(client: TestClient, settings: Settings) -> Tidied:
     engine = client.app.state.engine  # type: ignore[attr-defined]
-    return transcode_cache.tidy(settings, engine)
+    return TranscodeCache(settings).tidy(engine)
 
 
 def test_copies_of_tracks_that_no_longer_exist_are_removed(

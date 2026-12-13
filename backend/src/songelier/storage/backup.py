@@ -17,7 +17,7 @@ from pathlib import Path
 from sqlalchemy import Engine
 
 from songelier.settings import Settings
-from songelier.storage import transcode_cache
+from songelier.storage.transcode_cache import TranscodeCache
 
 log = logging.getLogger(__name__)
 
@@ -86,9 +86,12 @@ class NightlyBackup:
     tried again the next night. It also tidies the transcode cache, at
     startup and after each backup."""
 
-    def __init__(self, settings: Settings, engine: Engine) -> None:
+    def __init__(
+        self, settings: Settings, engine: Engine, transcode_cache: TranscodeCache
+    ) -> None:
         self._settings = settings
         self._engine = engine
+        self._transcode_cache = transcode_cache
         self._stop = threading.Event()
         self._thread = threading.Thread(target=self._run, daemon=True)
 
@@ -117,7 +120,7 @@ class NightlyBackup:
 
     def _tidy(self) -> None:
         try:
-            tidied = transcode_cache.tidy(self._settings, self._engine)
+            tidied = self._transcode_cache.tidy(self._engine)
             if tidied.removed:
                 log.info(
                     "Tidied the transcode cache: removed %s copies, %s MB",

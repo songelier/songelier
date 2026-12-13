@@ -56,7 +56,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.worker.start()
         app.state.mailer = Mailer(settings)
         nightly = (
-            backup.NightlyBackup(settings, engine) if settings.nightly_backup else None
+            backup.NightlyBackup(settings, engine, app.state.storage.transcode_cache)
+            if settings.nightly_backup
+            else None
         )
         if nightly:
             nightly.start()

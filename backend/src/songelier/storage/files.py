@@ -1,15 +1,14 @@
-"""Where files go: the music folder, the Inbox folder and the transcode cache, with
-zips and disk space. What is inside audio files is in `audio_files.py`.
+"""Where files go: the music folder and the Inbox folder, with zips and disk space.
+What is inside audio files is in `audio_files.py`, and converted copies of them are
+in `transcode_cache.py`.
 
 The music folder is laid out by album artist and Album, a clean, correctly tagged
 library at all times (ADR-0002, ADR-0003). Files wait in the Inbox folder,
 outside it, until they are added to the Collection (ADR-0005).
 """
 
-import os
 import re
 import shutil
-import time
 import uuid
 import zipfile
 import zlib
@@ -17,7 +16,7 @@ from pathlib import Path
 
 from songelier.settings import Settings
 from songelier.storage.audio_files import COMPILATIONS, TrackMetadata
-from songelier.storage.ffmpeg import Conversions
+from songelier.storage.transcode_cache import TranscodeCache
 
 UNKNOWN_ARTIST = "Unknown Artist"
 UNKNOWN_ALBUM = "Unknown Album"
@@ -126,61 +125,15 @@ def canonical_path(metadata: TrackMetadata, fallback_title: str, suffix: str) ->
     )
 
 
-# The formats phone apps may ask for a smaller copy in, named as Track.codec
-# names the codec: ffmpeg's encoder, container and the file extension.
-CONVERSIONS = {
-    "mp3": ("libmp3lame", "mp3", "mp3"),
-    "aac": ("aac", "ipod", "m4a"),
-    "opus": ("libopus", "ogg", "opus"),
-}
-
-
 class Storage:
-    """Files in the Inbox folder and the music folder, for one installation."""
+    """Files in the Inbox folder and the music folder, for one installation, and
+    the transcode cache that goes with them."""
 
     def __init__(self, settings: Settings) -> None:
         self.music_root = settings.music_root
         self.inbox_dir = settings.inbox_dir
-        self.transcode_cache = settings.transcode_cache
         self.max_import_bytes = settings.max_import_bytes
-        self._conversions = Conversions()
-
-    def flac_version(self, track_id: int, relative: str) -> Path:
-        """A FLAC copy of an Apple Lossless file, which most browsers can't
-        play. Made with ffmpeg on first use and kept in the transcode cache.
-
-        Raises TranscodeError when ffmpeg can't convert the file."""
-        target = self.transcode_cache / "flac" / f"{track_id}.flac"
-        return self._converted(relative, "alac", target, ["-c:a", "flac"])
-
-    def smaller_version(
-        self, track_id: int, relative: str, codec: str, format: str, kbps: int
-    ) -> Path:
-        """A copy of a Track at a lower bitrate or in another format, for a
-        phone on mobile data (`CONVERSIONS`). Made with ffmpeg on first use
-        and kept in the transcode cache, one folder per format and bitrate.
-
-        Raises TranscodeError when ffmpeg can't convert the file."""
-        encoder, muxer, extension = CONVERSIONS[format]
-        target = self.transcode_cache / f"{format}-{kbps}" / f"{track_id}.{extension}"
-        options = ["-c:a", encoder, "-b:a", f"{kbps}k", "-f", muxer]
-        if muxer == "ipod":  # MP4: the index first, so playing starts at once
-            options[-2:-2] = ["-movflags", "+faststart"]
-        return self._converted(relative, codec, target, options)
-
-    def _converted(
-        self, relative: str, codec: str, target: Path, options: list[str]
-    ) -> Path:
-        """The cached conversion of a music file, made with ffmpeg's options
-        if it isn't there yet. The cache has one folder per output format, a
-        file per Track named by its id, and can be wiped at any time."""
-        if target.exists():
-            # Its access time records when it was last used, for the
-            # housekeeping's size cap; set here, as the NAS may not.
-            os.utime(target, ns=(time.time_ns(), target.stat().st_mtime_ns))
-        else:
-            self._conversions.make(self.music_file(relative), codec, target, options)
-        return target
+        self.transcode_cache = TranscodeCache(settings)
 
     def inbox_file(self, relative: str) -> Path:
         return self.inbox_dir / relative
@@ -278,11 +231,6 @@ class Storage:
         path = self.music_file(relative)
         path.unlink(missing_ok=True)
         self._remove_empty_folders(path.parent)
-
-    def forget_conversions(self, track_id: int) -> None:
-        """Delete a Track's copies in the transcode cache, in every format."""
-        for copy in self.transcode_cache.glob(f"*/{track_id}.*"):
-            copy.unlink(missing_ok=True)
 
     def _remove_empty_folders(self, folder: Path) -> None:
         """Remove the folder and its parents up to the music folder while
