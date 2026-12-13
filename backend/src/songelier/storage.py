@@ -7,6 +7,7 @@ outside it, until they are added to the Collection (ADR-0005).
 """
 
 import base64
+import errno
 import os
 import re
 import shutil
@@ -100,12 +101,27 @@ def _number_pair(value: str) -> tuple[int | None, int | None]:
     return numbers[0], numbers[1] if len(numbers) > 1 else None
 
 
+def disk_error(error: BaseException | None) -> OSError | None:
+    """The trouble with the disk behind an error, such as a full one or a NAS
+    that is away. mutagen reports that in the same way as a damaged file."""
+    while error is not None:
+        # Looking for something before the start of a file is an OSError too, but
+        # that is the file's own fault.
+        if isinstance(error, OSError) and error.errno not in (None, errno.EINVAL):
+            return error
+        error = error.__cause__ or error.__context__
+    return None
+
+
 def read_metadata(path: Path) -> TrackMetadata | None:
-    """Read tags and duration; None when it isn't supported audio."""
+    """Read tags and duration; None when it isn't supported audio. Raises an
+    OSError when the disk is in trouble."""
     try:
         audio = mutagen.File(path)
         easy = mutagen.File(path, easy=True)
-    except mutagen.MutagenError:
+    except mutagen.MutagenError as error:
+        if trouble := disk_error(error):
+            raise trouble from error
         return None
     if not isinstance(audio, SUPPORTED_FORMATS) or easy is None:
         return None

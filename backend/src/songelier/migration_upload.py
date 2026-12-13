@@ -60,6 +60,7 @@ from songelier.storage import (
     Storage,
     TrackMetadata,
     cover_likeliness,
+    disk_error,
     embed_artwork,
     image_type,
     read_metadata,
@@ -332,10 +333,13 @@ def _make_ready(
     path: Path, wanted: TrackMetadata, picture: bytes
 ) -> tuple[TrackMetadata | None, str | None]:
     """Give the copy the tags of the plan, and a cover if it has none. What it
-    says then, or why it can't be used."""
+    says then, or why it can't be used. Trouble with the disk isn't the song's
+    fault: that is raised, so that the song is sent again."""
     try:
         found = read_metadata(path)
-    except Exception:
+    except Exception as error:
+        if trouble := disk_error(error):
+            raise trouble from error
         log.exception("Reading a migrated song failed")
         found = None
     if found is None:
@@ -348,9 +352,9 @@ def _make_ready(
         if mime and not found.has_artwork:
             embed_artwork(path, picture, mime)
         written = read_metadata(path)
-    except OSError:  # the server's trouble, not the song's
-        raise
-    except Exception:
+    except Exception as error:
+        if trouble := disk_error(error):
+            raise trouble from error
         log.exception("Writing a migrated song's tags failed")
         written = None
     return written, None if written else NOT_TAGGED

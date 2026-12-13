@@ -1,6 +1,7 @@
 """Migration: sending the music, stopping, and the report."""
 
 import errno
+import io
 import shutil
 from pathlib import Path
 from typing import Any
@@ -154,6 +155,51 @@ def test_the_copy_gets_the_tags_of_the_plan_and_the_folders_picture(
     assert read_artwork(stars) == (JPEG, "image/jpeg")
     assert all(t["has_artwork"] for t in collection(admin)["tracks"])
     assert {name: (music / name).read_bytes() for name in before} == before
+
+
+@pytest.mark.parametrize("fmt", ["mp3", "aac", "flac"])
+@pytest.mark.parametrize("trouble", ["reading", "writing"])
+def test_a_song_is_not_blamed_for_trouble_with_the_disk(
+    admin: TestClient,
+    settings: Settings,
+    music: Path,
+    make_audio: AudioFactory,
+    monkeypatch: pytest.MonkeyPatch,
+    fmt: str,
+    trouble: str,
+) -> None:
+    # The stray space is put right on the way, so the file is written to.
+    audio = make_audio(
+        fmt, title="Moon", artist="The  Owls", album="Night", tracknumber="1"
+    )
+    folder = music / "The Owls/Night"
+    folder.mkdir(parents=True)
+    audio.rename(folder / f"01 Moon{audio.suffix}")
+    at = scan(admin, music)
+    begin(admin, at)
+    (song,) = to_send(admin, at)
+
+    class FullDisk(io.BufferedRandom):
+        def write(self, data: Any) -> int:
+            if not data:  # how mutagen finds out whether it may write
+                return 0
+            raise OSError(errno.ENOSPC, "No space left on device")
+
+    def failing(path: Any, mode: str) -> Any:
+        if trouble == "reading":
+            raise OSError(errno.EIO, "Input/output error")
+        raw = io.FileIO(path, mode)
+        return FullDisk(raw) if "+" in mode else io.BufferedReader(raw)
+
+    with monkeypatch.context() as patched:
+        patched.setattr("mutagen._util.open", failing, raising=False)
+        with pytest.raises(OSError):
+            send_song(admin, at, music, song)
+
+    assert to_send(admin, at) == [song]
+    assert files_under(settings.inbox_dir) == []
+    send_all(admin, at, music)
+    assert titles(collection(admin)) == ["Moon"]
 
 
 def test_a_song_damaged_on_the_way_is_sent_again(
