@@ -27,6 +27,7 @@ from sqlalchemy.orm import Session
 from songelier.auth import require_admin
 from songelier.deps import Db
 from songelier.itunes_library import LibraryFileError, read_library
+from songelier.listening_history import history_of
 from songelier.migration_plan import Album, Plan, ScannedFile, make_plan
 from songelier.models import (
     Member,
@@ -501,17 +502,12 @@ def _folders(files: list[ScannedFile]) -> list[FolderOut]:
 
 
 def _history(library: dict[str, Any], made: Plan) -> History:
-    entries = [e for s in made.songs for e in s.entries]
+    songs = [history_of(s.entries) for s in made.songs]
     playlists = library["playlists"]
     return History(
-        played=sum(bool(e.get("Play Count")) for e in entries),
-        # iTunes also makes ratings up, from those of the rest of the Album.
-        rated=sum(
-            bool(e.get("Rating") and not e.get("Rating Computed")) for e in entries
-        ),
-        marked=sum(
-            any(e.get(k) for k in ("Loved", "Favorited", "Disliked")) for e in entries
-        ),
+        played=sum(bool(s.plays) for s in songs),
+        rated=sum(bool(s.rating) for s in songs),
+        marked=sum(bool(s.mark) for s in songs),
         playlists=[p["name"] for p in playlists if p["songs"] and not p["smart"]],
         smart_playlists=[p["name"] for p in playlists if p["smart"]],
     )

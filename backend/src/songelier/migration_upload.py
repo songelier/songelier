@@ -26,6 +26,7 @@ from sqlalchemy.orm import Session
 from songelier.backup import take_backup
 from songelier.deps import Db, SettingsDep, StorageDep
 from songelier.jobs import JobContext, Worker, WorkerDep, handles
+from songelier.listening_history import SongHistory, add_with_history, history_of
 from songelier.migrate import (
     BEGUN,
     AnyMigration,
@@ -42,11 +43,11 @@ from songelier.migrate import (
 from songelier.migration_plan import Album, ScannedFile
 from songelier.migration_report import finish, staging_name
 from songelier.models import (
-    LibraryEntry,
     Migration,
     MigrationAlbum,
     MigrationSong,
     Track,
+    WaitingHistory,
     utcnow,
 )
 from songelier.storage import (
@@ -214,6 +215,7 @@ def _remember(
                     size=song.file.size,
                     cover=cover and cover.path,
                     tags=dataclasses.asdict(song.metadata),
+                    history=history_of(song.entries).model_dump(mode="json"),
                 )
             )
     db.commit()
@@ -457,6 +459,7 @@ def _add(
     for song in songs:
         assert song.target
         metadata = TrackMetadata(**song.tags)
+        history = SongHistory(**song.history)
         track = Track(
             **dataclasses.asdict(metadata),
             album_key=metadata.album_key,
@@ -464,14 +467,16 @@ def _add(
             source_name=PurePosixPath(song.path).name,
             in_inbox=album.held,
             imported_by_id=migration.started_by_id,
-            imported_at=now,
+            imported_at=now if album.held else history.added_at or now,
             migration_id=migration.id if album.held else None,
         )
         db.add(track)
         db.flush()
         song.track_id = track.id
-        if migration.member_id is not None and not album.held:
-            db.add(LibraryEntry(member_id=migration.member_id, track_id=track.id))
+        if album.held:
+            db.add(WaitingHistory(track_id=track.id, history=song.history))
+        elif migration.member_id is not None:
+            add_with_history(db, migration.member_id, track, history)
     album.arrived_at, album.error = now, None
     db.commit()
 

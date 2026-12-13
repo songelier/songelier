@@ -267,17 +267,22 @@ def _fill_years(album: Album, fixes: Fixes) -> None:
 
 def _keep_best(album: Album) -> list[Song]:
     """Keep the best file of each song the Album has more than once: the same
-    number and the same title. Returns the others."""
+    number and the same title. It gets what the library file knows about all of
+    them. Returns the others."""
     if not album.title:
         return []
-    best: dict[tuple[Any, ...], Song] = {}
+    same: dict[tuple[Any, ...], list[Song]] = defaultdict(list)
     for song in album.songs:
-        same = (*song.place, song.metadata.title.casefold() or song.file.path)
-        if same not in best or song.quality > best[same].quality:
-            best[same] = song
-    kept = {id(s) for s in best.values()}
-    others = [s for s in album.songs if id(s) not in kept]
-    album.songs = [s for s in album.songs if id(s) in kept]
+        title = song.metadata.title.casefold() or song.file.path
+        same[*song.place, title].append(song)
+    others = []
+    album.songs = []
+    for songs in same.values():
+        best = max(songs, key=lambda s: s.quality)
+        rest = [s for s in songs if s is not best]
+        best.entries = best.entries + [e for s in rest for e in s.entries]
+        album.songs.append(best)
+        others += rest
     return others
 
 

@@ -27,7 +27,7 @@ _Avoid_: Mix, list
 ## Getting music in
 
 **Import**:
-A Member bringing new audio files into the app. The new Tracks land in that Member's Inbox first, and join the Collection and that Member's Library only when the Member adds them to the Collection. Every Track records who Imported it and when it was added to the Collection.
+A Member bringing new audio files into the app. The new Tracks land in that Member's Inbox first, and join the Collection and that Member's Library only when the Member adds them to the Collection. Every Track records who Imported it and when it was added to the Collection, which for one that came with a Migration is the date its library file gives.
 _Avoid_: Upload, add, sync
 
 **Inbox**:
@@ -35,7 +35,7 @@ One Member's private holding area for Tracks they have Imported but not yet adde
 _Avoid_: Staging, scratchpad, drafts, pending
 
 **Migration**:
-The move of a whole music collection into the app from a folder on an Admin's computer, run by that Admin on the Migrate page. With an iTunes or Music library file in the folder it also brings playlists, ratings and play counts, to the Member the Admin chooses; without a Member, the music only joins the Collection. It merges Albums already in the Collection instead of duplicating them. There is one Migration at a time.
+The move of a whole music collection into the app from a folder on an Admin's computer, run by that Admin on the Migrate page. With an iTunes or Music library file in the folder it also brings playlists, ratings and play counts, to the Member the Admin chooses, and the dates the songs were got; without a Member, the music only joins the Collection, with those dates. It merges Albums already in the Collection instead of duplicating them. There is one Migration at a time.
 _Avoid_: Initial import, sync. Database schema changes are always "schema migrations", never bare "migrations".
 
 **Scan**:

@@ -218,6 +218,7 @@ describe('MigrateView', () => {
 
     expect(page.get('dialog').text()).toContain('2 Albums with 4 songs, 20 MB')
     expect(page.get('dialog').text()).toContain('1 Album is held back: it goes into your Inbox')
+    expect(page.get('dialog').text()).toContain('Playlists stay behind for now')
     expect(requests).toEqual([])
   })
 

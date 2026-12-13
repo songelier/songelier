@@ -175,7 +175,8 @@ class Track(Base):
     Text fields are empty strings when the tag is missing. While ``in_inbox``
     the Track is only in its importer's Inbox and ``path`` is relative to the
     Inbox folder; afterwards it is in the Collection, ``path`` is relative to
-    the music root and ``imported_at`` is when it was added to the Collection.
+    the music root and ``imported_at`` is when it was added to the Collection,
+    or for one that came with a Migration, when its owner got it.
     """
 
     __tablename__ = "tracks"
@@ -236,6 +237,39 @@ class LibraryEntry(Base):
     added_at: Mapped[datetime] = mapped_column(default=utcnow)
 
     track: Mapped[Track] = relationship()
+
+
+class MigratedPlays(Base):
+    """How many plays of a song in someone's iTunes or Music library a Library
+    entry has had already, so that another Migration of that library adds only
+    the newer ones. Forgotten with the entry."""
+
+    __tablename__ = "migrated_plays"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["member_id", "track_id"],
+            ["library_entries.member_id", "library_entries.track_id"],
+            ondelete="CASCADE",
+        ),
+    )
+
+    member_id: Mapped[int] = mapped_column(primary_key=True)
+    track_id: Mapped[int] = mapped_column(primary_key=True)
+    song: Mapped[str] = mapped_column(primary_key=True)  # its id in the library
+    plays: Mapped[int]
+
+
+class WaitingHistory(Base):
+    """The listening history of a Track that a Migration held back, until it is
+    added from the Inbox to the Collection."""
+
+    __tablename__ = "waiting_history"
+
+    track_id: Mapped[int] = mapped_column(
+        ForeignKey("tracks.id", ondelete="CASCADE"), primary_key=True
+    )
+    # As listening_history.SongHistory.
+    history: Mapped[dict[str, Any]] = mapped_column(JSON)
 
 
 class Playlist(Base):
@@ -404,6 +438,8 @@ class MigrationSong(Base):
     cover: Mapped[str | None]
     # The tags it is to have, then those it has here, as storage.TrackMetadata.
     tags: Mapped[dict[str, Any]] = mapped_column(JSON)
+    # What the library file knows, as listening_history.SongHistory.
+    history: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
     # Where it waits for the rest of the Album, in the Inbox folder.
     inbox_path: Mapped[str | None]
     # Why it doesn't come along after all.

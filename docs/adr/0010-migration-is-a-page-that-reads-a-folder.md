@@ -28,3 +28,12 @@ It takes hours, so it has to survive a closed page, a lost network and a restart
 - **A song that can't come doesn't hold up its Album.** If it has gone or can't be read, the Album comes in without it, and the report says so.
 - **The plan is kept as it was** when the sending began. The Collection changes meanwhile, and the report has to tell what the Admin agreed to.
 - **Until the last Album is in, it can all be removed again**, by any Admin. Afterwards it can't: people have begun to use the music, and the plan's details are gone. Only the report stays.
+
+## The listening history
+
+Plays, dates, ratings and marks come from the library file, and go to the chosen Member. They are kept with each song while it is sent, and while it waits in the Inbox when its Album is held back.
+
+- **A library can be moved in again**, after a Migration that was stopped or because the person went on using iTunes. Plays are therefore remembered by the song's id in that library, and only those that are new are added. This is forgotten when the song leaves the Member's Library, as its plays are then gone too.
+- **Where the Member has the song already**, plays are added up, the latest "last played" and the earliest "date added" count, and a rating or mark given here wins.
+- **The date added belongs to the song** as much as to the person. It also becomes the date the song was added to the Collection, with or without a Member, so that thousands of old songs don't all look new.
+- **What can't be true is left out**: ratings that iTunes made up from the rest of the Album, and dates before iTunes or in the future.

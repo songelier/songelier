@@ -311,8 +311,8 @@ async function discard() {
       }}
       into your Inbox instead, for you to put the tags right.
     </p>
-    <p class="text-muted">
-      Plays, ratings and playlists stay behind for now. They come in a later version of Songelier.
+    <p v-if="store.plan.history?.playlists.length" class="text-muted">
+      Playlists stay behind for now. They come in a later version of Songelier.
     </p>
     <div class="flex justify-end gap-2">
       <BaseButton @click="sending = false">Cancel</BaseButton>

@@ -30,7 +30,8 @@ from sqlalchemy.orm import Session
 from songelier.auth import CurrentMember, current_member
 from songelier.deps import Db, StorageDep
 from songelier.jobs import JobContext, JobOut, WorkerDep, handles, job_out
-from songelier.models import Job, LibraryEntry, Member, Migration, Track, utcnow
+from songelier.listening_history import SongHistory, add_with_history
+from songelier.models import Job, Member, Migration, Track, WaitingHistory, utcnow
 from songelier.storage import (
     IMAGES,
     JUNK,
@@ -419,12 +420,16 @@ def run_add_to_collection(context: JobContext) -> None:
             storage.move_to_music_folder(track.path, target)
             track.path = target
             track.in_inbox = False
-            track.imported_at = utcnow()
             goes_to = member_id
+            history = SongHistory()
             if track.migration_id is not None:
                 goes_to = db.get_one(Migration, track.migration_id).member_id
+                if waiting := db.get(WaitingHistory, track.id):
+                    history = SongHistory(**waiting.history)
+                    db.delete(waiting)
+            track.imported_at = history.added_at or utcnow()
             if goes_to is not None:
-                db.add(LibraryEntry(member_id=goes_to, track_id=track.id))
+                add_with_history(db, goes_to, track, history)
             result["added"] += 1
         target = None
         context.progress(n, len(ids), result)
