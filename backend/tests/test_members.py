@@ -16,8 +16,8 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
-from songelier.models import Job, LoginSession, Member, utcnow
 from songelier.settings import Settings
+from songelier.storage.models import Job, LoginSession, Member, utcnow
 
 
 def members(client: TestClient) -> dict[str, dict]:

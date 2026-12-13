@@ -6,7 +6,7 @@ There are now three layers, and each may only use the ones below:
 
 - **Entrances:** the web app's routes (`api/`), the phone API (`subsonic/`) and the command line (`cli.py`). They say what may be asked, by whom, and what the answer looks like.
 - **Domain:** rules, queries and background jobs, in modules by subject. Members and their logins are together in `people/`, the Collection, Libraries, Playlists and the Inbox in `music/`, and the Migration in `migration/`. `music/` knows nothing of the other two, and those two nothing of each other; the same test guards that. It raises plain errors (`errors.py`), which each entrance turns into an answer of its own.
-- **Storage:** the database's tables, audio files, folders and ffmpeg. It knows nothing of the domain.
+- **Storage** (`storage/`): the database's tables, audio files, folders and ffmpeg. It knows nothing of the domain.
 
 The rule that matters most is that nothing below the entrances knows about the web: no FastAPI, no routes, no logins. `backend/tests/test_layers.py` guards it.
 

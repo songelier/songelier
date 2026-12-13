@@ -9,7 +9,7 @@ from sqlalchemy import Engine, create_engine, event
 
 from songelier.settings import Settings
 
-SCHEMA_MIGRATIONS_DIR = Path(__file__).parent / "schema_migrations"
+SCHEMA_MIGRATIONS_DIR = Path(__file__).parents[1] / "schema_migrations"
 
 
 def create_db_engine(settings: Settings) -> Engine:

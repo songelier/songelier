@@ -16,9 +16,16 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from songelier.errors import NotFound, Refused
-from songelier.models import Member, Playlist, PlaylistEntry, PlaylistGap, Track, utcnow
 from songelier.music.library import add_to_library
 from songelier.music.track_lists import TrackRow, tracks_by_id
+from songelier.storage.models import (
+    Member,
+    Playlist,
+    PlaylistEntry,
+    PlaylistGap,
+    Track,
+    utcnow,
+)
 
 LONGEST_NAME = 200
 

@@ -23,13 +23,13 @@ from sqlalchemy.orm import Session
 
 from songelier.errors import NotFound, Refused
 from songelier.mail import Mailer
-from songelier.models import FailedLogin, Member, PasswordLink, utcnow
 from songelier.people.limits import limit_mail_requests
 from songelier.people.members import find_member, has_joined
 from songelier.people.passwords import hash_password
 from songelier.people.sessions import log_out_everywhere
 from songelier.people.tokens import hash_token
 from songelier.people.visitors import Visitor
+from songelier.storage.models import FailedLogin, Member, PasswordLink, utcnow
 
 PAGE = "/set-password"
 INVITE_LASTS = timedelta(days=7)

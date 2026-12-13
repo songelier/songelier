@@ -26,11 +26,11 @@ from sqlalchemy.orm import Session
 
 from songelier import mail
 from songelier.app import create_app
-from songelier.models import Job, MailedCode, MailRequest, PasswordLink, utcnow
 from songelier.people.limits import DAY
 from songelier.people.members import create_member
 from songelier.people.tokens import hash_token
 from songelier.settings import MailSettings, Settings
+from songelier.storage.models import Job, MailedCode, MailRequest, PasswordLink, utcnow
 
 
 @pytest.fixture

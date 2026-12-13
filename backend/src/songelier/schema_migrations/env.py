@@ -8,9 +8,9 @@ built from the app settings instead.
 from alembic import context
 from sqlalchemy import Connection
 
-from songelier.db import create_db_engine
-from songelier.models import Base
 from songelier.settings import Settings
+from songelier.storage.db import create_db_engine
+from songelier.storage.models import Base
 
 config = context.config
 

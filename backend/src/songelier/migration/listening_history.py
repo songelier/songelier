@@ -6,8 +6,8 @@ from datetime import UTC, datetime
 from typing import Any
 
 from songelier.migration.itunes_library import song_id
-from songelier.models import utcnow
 from songelier.music.listening_history import SongHistory, latest
+from songelier.storage.models import utcnow
 
 # Nothing is older than iTunes itself. An earlier date is a clock that was wrong.
 EARLIEST = datetime(2001, 1, 1)

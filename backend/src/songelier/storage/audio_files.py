@@ -1,5 +1,5 @@
 """What is inside audio files: their tags and pictures, read and written in the way
-each format keeps them. Where the files go is in `storage.py`.
+each format keeps them. Where the files go is in `files.py`.
 """
 
 import base64

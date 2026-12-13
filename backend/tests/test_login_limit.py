@@ -12,8 +12,8 @@ from httpx2 import Response
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
-from songelier.models import FailedLogin, KnownBrowser, utcnow
 from songelier.people.members import create_member, find_member
+from songelier.storage.models import FailedLogin, KnownBrowser, utcnow
 
 KNOWN = "__Host-browser"
 

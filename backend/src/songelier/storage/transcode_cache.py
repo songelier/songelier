@@ -16,8 +16,8 @@ from pathlib import Path
 from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session
 
-from songelier.models import Track
 from songelier.settings import Settings
+from songelier.storage.models import Track
 
 # A conversion that crashed can leave its temporary file behind.
 LEFTOVER_AFTER = 24 * 60 * 60  # seconds

@@ -1,6 +1,6 @@
 // What a song says about itself, read in the browser. It has to be just what
-// the server reads (storage.py in the backend), as a Migration is planned from
-// this. The songs in __tests__/songs keep the two together.
+// the server reads (storage/audio_files.py in the backend), as a Migration is
+// planned from this. The songs in __tests__/songs keep the two together.
 import { parseBlob, type IAudioMetadata } from 'music-metadata'
 
 import { readAhead } from './readAhead'

@@ -25,10 +25,10 @@ from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 from subsonic_schema import make_key
 
-from songelier import storage
 from songelier.app import create_app
 from songelier.people.members import create_member
 from songelier.settings import Settings
+from songelier.storage import files
 
 MB = 1_000_000
 UPLOADS = ["/api/inbox", "/api/inbox/artwork", "/api/collection/artwork"]
@@ -98,7 +98,7 @@ def zip_of(entries: dict[str, bytes]) -> bytes:
 
 def free_space(monkeypatch: pytest.MonkeyPatch, free: int) -> None:
     usage = shutil.disk_usage("/")._replace(free=free)
-    monkeypatch.setattr(storage.shutil, "disk_usage", lambda path: usage)
+    monkeypatch.setattr(files.shutil, "disk_usage", lambda path: usage)
 
 
 @pytest.mark.parametrize("path", UPLOADS)
@@ -205,7 +205,7 @@ def test_several_zips_share_the_limit(small: TestClient) -> None:
 def test_a_zip_with_too_many_files_is_skipped(
     michael: TestClient, monkeypatch: pytest.MonkeyPatch, settings: Settings
 ) -> None:
-    monkeypatch.setattr(storage, "MAX_ZIP_FILES", 3)
+    monkeypatch.setattr(files, "MAX_ZIP_FILES", 3)
     crowd = zip_of({f"{n}.txt": b"x" for n in range(4)})
 
     job = michael.post("/api/inbox", files={"files": ("crowd.zip", crowd)}).json()
@@ -236,10 +236,10 @@ def test_an_upload_is_refused_when_the_disk_is_nearly_full(
 ) -> None:
     cookie = f"__Host-session={michael.cookies['__Host-session']}"
     # Room for itself, but not for what must stay free.
-    free_space(monkeypatch, storage.KEEP_FREE + 100)
+    free_space(monkeypatch, files.KEEP_FREE + 100)
 
     response = michael.post("/api/inbox", files={"files": ("a.mp3", b"\0" * 1000)})
-    free_space(monkeypatch, storage.KEEP_FREE - 1)
+    free_space(monkeypatch, files.KEEP_FREE - 1)
     unstated, read = send_chunks(michael, "/api/inbox", 1000, cookie=cookie)
 
     assert response.status_code == unstated == 507
@@ -252,7 +252,7 @@ def test_a_zip_is_skipped_when_the_disk_gets_nearly_full(
     michael: TestClient, monkeypatch: pytest.MonkeyPatch, settings: Settings
 ) -> None:
     roomy = zip_of({"big.bin": b"\0" * 4 * MB})
-    free_space(monkeypatch, storage.KEEP_FREE + MB)
+    free_space(monkeypatch, files.KEEP_FREE + MB)
 
     job = michael.post("/api/inbox", files={"files": ("big.zip", roomy)}).json()
 

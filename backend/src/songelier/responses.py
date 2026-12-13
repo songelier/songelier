@@ -5,8 +5,8 @@ from pathlib import Path
 from fastapi import Request, status
 from fastapi.responses import FileResponse, Response
 
-from songelier.audio_files import AUDIO_TYPES, read_artwork
 from songelier.music.pictures import fitted
+from songelier.storage.audio_files import AUDIO_TYPES, read_artwork
 
 
 def audio_response(path: Path) -> FileResponse:

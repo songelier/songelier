@@ -8,7 +8,6 @@ from sqlalchemy.orm import Session
 
 from songelier.api.auth import CurrentMember, current_member
 from songelier.deps import Db
-from songelier.models import Member, Playlist
 from songelier.music.playlists import (
     LONGEST_NAME,
     add_songs_to,
@@ -21,6 +20,7 @@ from songelier.music.playlists import (
     rename,
 )
 from songelier.music.track_lists import TrackRow
+from songelier.storage.models import Member, Playlist
 
 router = APIRouter(prefix="/api/playlists", dependencies=[Depends(current_member)])
 

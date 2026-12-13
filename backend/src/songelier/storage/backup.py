@@ -16,8 +16,8 @@ from pathlib import Path
 
 from sqlalchemy import Engine
 
-from songelier import transcode_cache
 from songelier.settings import Settings
+from songelier.storage import transcode_cache
 
 log = logging.getLogger(__name__)
 

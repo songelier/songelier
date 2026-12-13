@@ -29,8 +29,8 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Session
 
-from songelier.audio_files import COMPILATIONS
-from songelier.models import LibraryEntry, Member, Track
+from songelier.storage.audio_files import COMPILATIONS
+from songelier.storage.models import LibraryEntry, Member, Track
 
 SortKey = Literal[
     "title",

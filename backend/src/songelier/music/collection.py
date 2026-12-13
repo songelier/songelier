@@ -10,10 +10,10 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from songelier.jobs import JobContext, Worker, handles
-from songelier.models import Job, LibraryEntry, Member, PlaylistEntry, Track
 from songelier.music.tags import TagChanges, retag
 from songelier.music.tracks import collection_ids, collection_tracks, metadata_of
-from songelier.storage import Storage
+from songelier.storage.files import Storage
+from songelier.storage.models import Job, LibraryEntry, Member, PlaylistEntry, Track
 
 
 def start_edit(

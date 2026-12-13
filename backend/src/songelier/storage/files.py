@@ -15,9 +15,9 @@ import zipfile
 import zlib
 from pathlib import Path
 
-from songelier.audio_files import COMPILATIONS, TrackMetadata
-from songelier.ffmpeg import Conversions
 from songelier.settings import Settings
+from songelier.storage.audio_files import COMPILATIONS, TrackMetadata
+from songelier.storage.ffmpeg import Conversions
 
 UNKNOWN_ARTIST = "Unknown Artist"
 UNKNOWN_ALBUM = "Unknown Album"

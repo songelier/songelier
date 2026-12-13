@@ -8,7 +8,7 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from songelier.models import LibraryEntry, MigratedPlays, Track, utcnow
+from songelier.storage.models import LibraryEntry, MigratedPlays, Track, utcnow
 
 
 class SongHistory(BaseModel):

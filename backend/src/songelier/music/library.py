@@ -12,8 +12,8 @@ from datetime import datetime
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
-from songelier.models import LibraryEntry, Member
 from songelier.music.tracks import collection_ids, collection_track
+from songelier.storage.models import LibraryEntry, Member
 
 
 def add_to_library(db: Session, member: Member, track_ids: Iterable[int]) -> int:

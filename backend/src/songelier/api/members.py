@@ -8,7 +8,6 @@ from pydantic import BaseModel
 
 from songelier.api.auth import require_admin
 from songelier.deps import Db, MailerDep, StorageDep
-from songelier.models import Member
 from songelier.people import member_management
 from songelier.people.member_management import (
     MemberRow,
@@ -18,6 +17,7 @@ from songelier.people.member_management import (
     rows,
 )
 from songelier.people.members import reset_views
+from songelier.storage.models import Member
 
 current_admin = require_admin("Only Admins can manage Members.")
 CurrentAdmin = Annotated[Member, Depends(current_admin)]

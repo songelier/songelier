@@ -7,9 +7,9 @@ from pydantic import BaseModel
 
 from songelier.api.auth import CurrentMember, VisitorDep, current_member
 from songelier.deps import Db
-from songelier.models import Member
 from songelier.people import logins
 from songelier.people.members import MemberColor, Theme, reset_views, save_preferences
+from songelier.storage.models import Member
 
 router = APIRouter(prefix="/api/me", dependencies=[Depends(current_member)])
 

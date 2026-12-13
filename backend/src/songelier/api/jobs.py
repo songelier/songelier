@@ -8,7 +8,7 @@ from songelier.api.auth import CurrentMember, current_member
 from songelier.deps import Db
 from songelier.errors import NotFound
 from songelier.jobs import UNDER_WAY, JobOut, job_out
-from songelier.models import Job
+from songelier.storage.models import Job
 
 
 class Jobs(BaseModel):

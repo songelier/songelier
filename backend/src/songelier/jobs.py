@@ -24,8 +24,8 @@ from pydantic import BaseModel
 from sqlalchemy import Engine, select, update
 from sqlalchemy.orm import Session
 
-from songelier.models import Job, utcnow
-from songelier.storage import Storage
+from songelier.storage.files import Storage
+from songelier.storage.models import Job, utcnow
 
 log = logging.getLogger(__name__)
 

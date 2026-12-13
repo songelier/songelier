@@ -25,8 +25,8 @@ from sqlalchemy.orm import Session
 
 from songelier.app import create_app
 from songelier.jobs import Worker
-from songelier.models import Job, Track
 from songelier.settings import Settings
+from songelier.storage.models import Job, Track
 
 SONG = "Dire Straits/Brothers in Arms/03 Walk of Life.mp3"
 BEING_ADDED = "These songs are being added to the Collection."
@@ -107,7 +107,7 @@ def test_a_song_that_could_not_be_moved_stays_in_the_inbox(
         raise OSError("No space left on device")
 
     with monkeypatch.context() as patch:
-        patch.setattr("songelier.storage.shutil.move", full)
+        patch.setattr("songelier.storage.files.shutil.move", full)
         job = add(michael, ids)
 
     assert (job["status"], job["error"]) == ("failed", "No space left on device")

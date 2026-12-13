@@ -9,7 +9,6 @@ from pydantic import BaseModel
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
-from songelier.audio_files import TrackMetadata
 from songelier.errors import NotFound
 from songelier.migration.playlists import (
     BroughtPlaylist,
@@ -18,7 +17,10 @@ from songelier.migration.playlists import (
 )
 from songelier.migration.review import PlanOut
 from songelier.migration.songs_there import BetterFile, join_songs_there
-from songelier.models import (
+from songelier.music.tracks import metadata_of
+from songelier.storage.audio_files import TrackMetadata
+from songelier.storage.files import Storage
+from songelier.storage.models import (
     Member,
     Migration,
     MigrationAlbum,
@@ -28,8 +30,6 @@ from songelier.models import (
     Track,
     utcnow,
 )
-from songelier.music.tracks import metadata_of
-from songelier.storage import Storage
 
 NOBODY = "a former Member"
 

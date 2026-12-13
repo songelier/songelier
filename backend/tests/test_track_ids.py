@@ -10,8 +10,8 @@ from conftest import WALK_OF_LIFE, AudioFactory, inbox_ids, upload
 from fastapi.testclient import TestClient
 from sqlalchemy import text
 
-from songelier.db import create_db_engine, upgrade_schema
 from songelier.settings import Settings
+from songelier.storage.db import create_db_engine, upgrade_schema
 
 
 def test_a_discarded_tracks_id_is_never_used_again(

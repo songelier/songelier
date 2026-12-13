@@ -19,9 +19,15 @@ from sqlalchemy import ColumnElement, delete, select
 from sqlalchemy.orm import Session
 
 from songelier.errors import TooMany
-from songelier.models import FailedLogin, KnownBrowser, MailRequest, Member, utcnow
 from songelier.people.tokens import hash_token
 from songelier.people.visitors import Visitor
+from songelier.storage.models import (
+    FailedLogin,
+    KnownBrowser,
+    MailRequest,
+    Member,
+    utcnow,
+)
 
 logger = logging.getLogger(__name__)
 

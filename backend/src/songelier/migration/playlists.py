@@ -15,7 +15,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, aliased
 
 from songelier.migration.itunes_library import described, song_id
-from songelier.models import (
+from songelier.music.playlists import LONGEST_NAME, fill_gaps, playlist_entries
+from songelier.storage.models import (
     LibraryEntry,
     Migration,
     MigrationAlbum,
@@ -26,7 +27,6 @@ from songelier.models import (
     PlaylistGap,
     Track,
 )
-from songelier.music.playlists import LONGEST_NAME, fill_gaps, playlist_entries
 
 
 class MissingSong(BaseModel):

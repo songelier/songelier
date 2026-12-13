@@ -10,7 +10,6 @@ app does. Playlist ids are `pl-<id>`.
 
 from typing import Any
 
-from songelier.models import Playlist
 from songelier.music.playlists import (
     LONGEST_NAME,
     add_songs_to,
@@ -23,6 +22,7 @@ from songelier.music.playlists import (
     rename,
 )
 from songelier.people.members import is_called
+from songelier.storage.models import Playlist
 from songelier.subsonic.entries import (
     MY_LIBRARY,
     song_entries,

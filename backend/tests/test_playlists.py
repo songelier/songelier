@@ -13,7 +13,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import delete, text
 from sqlalchemy.orm import Session
 
-from songelier.models import Member
+from songelier.storage.models import Member
 
 
 def songs(client: TestClient, make_audio: AudioFactory, *titles: str) -> list[int]:

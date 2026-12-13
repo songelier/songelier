@@ -9,9 +9,9 @@ from sqlalchemy.orm import Session
 from typer.testing import CliRunner
 
 from songelier.cli import app
-from songelier.models import Member
 from songelier.people.passwords import PasswordError, check_password
 from songelier.settings import Settings
+from songelier.storage.models import Member
 
 COMMON = "Many people use that password."
 GUESSED = "That password is easy to guess."

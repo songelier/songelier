@@ -9,11 +9,11 @@ from fastapi import Depends, Request, Response
 
 from songelier.deps import Db, SettingsDep
 from songelier.errors import NotAllowed
-from songelier.models import Member
 from songelier.people import sessions
 from songelier.people.limits import BROWSER_KEPT
 from songelier.people.visitors import Visitor
 from songelier.settings import Settings
+from songelier.storage.models import Member
 
 
 def session_cookie(settings: Settings) -> str:

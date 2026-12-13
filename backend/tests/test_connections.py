@@ -8,8 +8,8 @@ from conftest import WALK_OF_LIFE, AudioFactory, add_all, library, upload
 from fastapi.testclient import TestClient
 from sqlalchemy import text
 
-from songelier.db import create_db_engine
 from songelier.settings import Settings
+from songelier.storage.db import create_db_engine
 
 Message = MutableMapping[str, Any]
 

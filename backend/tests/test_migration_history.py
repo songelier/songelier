@@ -35,8 +35,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from songelier.migration.listening_history import history_of
-from songelier.models import Track, WaitingHistory
 from songelier.music.listening_history import SongHistory, add_with_history
+from songelier.storage.models import Track, WaitingHistory
 
 
 def test_the_listening_history_comes_along(

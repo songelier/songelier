@@ -7,12 +7,12 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from songelier.audio_files import TrackMetadata
 from songelier.migration.listening_history import history_of
 from songelier.migration.plan import Album, Plan, ScannedFile, make_plan
 from songelier.migration.playlists import own_lists
 from songelier.migration.songs_there import songs_there
-from songelier.models import Migration, MigrationFile
+from songelier.storage.audio_files import TrackMetadata
+from songelier.storage.models import Migration, MigrationFile
 
 
 class AlbumOut(BaseModel):

@@ -11,9 +11,9 @@ Albums and artists can't be loved, so starring one is refused.
 from datetime import UTC, datetime
 from typing import Any
 
-from songelier.models import LibraryEntry, utcnow
 from songelier.music.library import own_entry, record_play
 from songelier.music.track_lists import Mark, track_page
+from songelier.storage.models import LibraryEntry, utcnow
 from songelier.subsonic.entries import (
     EVERYTHING,
     list_scope,

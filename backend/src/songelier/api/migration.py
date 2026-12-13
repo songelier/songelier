@@ -19,7 +19,13 @@ from songelier.migration.report import FinishedMigration, ReportOut
 from songelier.migration.review import PlanOut, plan_out, work_out
 from songelier.migration.scan import check_scanning, under_way
 from songelier.migration.sending import Sending, Skipped, SongToSend, progress
-from songelier.models import Member, Migration, MigrationFile, MigrationSong, utcnow
+from songelier.storage.models import (
+    Member,
+    Migration,
+    MigrationFile,
+    MigrationSong,
+    utcnow,
+)
 
 # Room for a library file of about 50,000 songs.
 MAX_LIBRARY_BYTES = 100_000_000

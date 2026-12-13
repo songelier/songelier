@@ -1,6 +1,7 @@
-"""Makes the songs both sides read in their tests: the server (audio_files.py) and
-the page that scans a folder (frontend/src/migrate/songTags.ts). They must
-agree on what a song says, as the page decides what a Migration will do.
+"""Makes the songs both sides read in their tests: the server
+(storage/audio_files.py) and the page that scans a folder
+(frontend/src/migrate/songTags.ts). They must agree on what a song says, as the
+page decides what a Migration will do.
 
     uv run python tests/make_tag_samples.py
 
@@ -25,7 +26,7 @@ from mutagen.mp4 import MP4, MP4Cover, MP4FreeForm
 from mutagen.oggopus import OggOpus
 from mutagen.oggvorbis import OggVorbis
 
-from songelier.audio_files import read_metadata
+from songelier.storage.audio_files import read_metadata
 
 SAMPLES = Path(__file__).parents[2] / "frontend/src/migrate/__tests__/songs.json"
 # Where they are made.

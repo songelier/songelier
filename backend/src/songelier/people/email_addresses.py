@@ -11,7 +11,6 @@ from sqlalchemy.orm import Session
 
 from songelier.errors import NotFound
 from songelier.mail import Mailer
-from songelier.models import Member
 from songelier.people.limits import limit_mail_requests
 from songelier.people.mailed_codes import (
     CodeSent,
@@ -22,6 +21,7 @@ from songelier.people.mailed_codes import (
 )
 from songelier.people.members import MemberError, check_own_password, clean_email
 from songelier.people.visitors import Visitor
+from songelier.storage.models import Member
 
 
 def check_email(email: str | None, *, needed: bool) -> str | None:

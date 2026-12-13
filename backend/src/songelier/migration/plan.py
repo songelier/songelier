@@ -13,7 +13,6 @@ from dataclasses import dataclass, field
 from pathlib import PurePosixPath
 from typing import Any
 
-from songelier.audio_files import IMAGES, LOSSLESS, READABLE_AUDIO, TrackMetadata
 from songelier.migration.itunes_library import (
     described,
     find_files,
@@ -23,6 +22,12 @@ from songelier.migration.itunes_library import (
 from songelier.migration.songs_there import SongsThere, SongThere
 from songelier.music.artist_names import ArtistNames
 from songelier.music.tag_warnings import shared_numbers, some
+from songelier.storage.audio_files import (
+    IMAGES,
+    LOSSLESS,
+    READABLE_AUDIO,
+    TrackMetadata,
+)
 
 PODCAST = "Podcasts"
 VIDEO = "Videos"

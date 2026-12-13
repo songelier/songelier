@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 from songelier.errors import Conflict, Refused
 from songelier.migration.itunes_library import read_library
 from songelier.migration.review import work_out
-from songelier.models import Member, Migration, MigrationFile
+from songelier.storage.models import Member, Migration, MigrationFile
 
 BEGUN = "The music of this Migration is being sent already."
 

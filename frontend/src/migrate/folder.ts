@@ -35,7 +35,7 @@ export interface Listing {
   lost: string[]
 }
 
-// As in the server's audio_files.py and migration/plan.py.
+// As in the server's storage/audio_files.py and migration/plan.py.
 const SONGS = ['mp3', 'm4a', 'mp4', 'flac', 'ogg', 'oga', 'opus']
 const OTHERS = [
   'aac',

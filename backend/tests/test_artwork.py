@@ -20,7 +20,7 @@ from sqlalchemy import update
 from sqlalchemy.orm import Session
 from subsonic_schema import failure, make_key
 
-from songelier.models import Track
+from songelier.storage.models import Track
 
 HTML = b"<!doctype html><script>alert(1)</script>"
 

@@ -17,9 +17,9 @@ from mutagen.mp4 import MP4Cover
 from sqlalchemy.orm import Session
 
 from songelier.app import create_app
-from songelier.db import SCHEMA_MIGRATIONS_DIR
 from songelier.people.members import create_member
 from songelier.settings import ENV_PREFIX, MailSettings, Settings
+from songelier.storage.db import SCHEMA_MIGRATIONS_DIR
 
 # The newest schema migration, which startup and schema-upgrade must reach.
 SCHEMA_HEAD = ScriptDirectory(str(SCHEMA_MIGRATIONS_DIR)).get_current_head()

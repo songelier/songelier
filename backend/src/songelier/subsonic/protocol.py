@@ -28,9 +28,9 @@ from sqlalchemy.orm import Session
 
 from songelier.deps import Db
 from songelier.errors import DomainError, NotFound
-from songelier.models import Member
 from songelier.people.api_keys import PHONE_APPS_OFF, member_for_key, member_for_login
 from songelier.people.vault import Vault
+from songelier.storage.models import Member
 
 API_VERSION = "1.16.1"
 SERVER_NAME = "songelier"

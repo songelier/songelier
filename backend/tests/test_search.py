@@ -5,7 +5,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import update
 from sqlalchemy.orm import Session
 
-from songelier.models import Track
+from songelier.storage.models import Track
 
 
 def titles(client: TestClient, path: str, q: str, **params: object) -> list[str]:

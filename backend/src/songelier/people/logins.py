@@ -11,7 +11,6 @@ from sqlalchemy.orm import Session
 
 from songelier.errors import NotAllowed, NotLoggedIn
 from songelier.mail import Mailer, MailError
-from songelier.models import Member, PasswordLink
 from songelier.people.limits import (
     forget_failures,
     limit_mail_requests,
@@ -23,6 +22,7 @@ from songelier.people.members import check_own_password, find_member, password_m
 from songelier.people.passwords import hash_password
 from songelier.people.sessions import log_out_elsewhere
 from songelier.people.visitors import Visitor
+from songelier.storage.models import Member, PasswordLink
 
 
 def check_login(db: Session, visitor: Visitor, username: str, password: str) -> Member:

@@ -24,8 +24,8 @@ from conftest import (
 from fastapi.testclient import TestClient
 from subsonic_schema import make_key
 
-from songelier import ffmpeg
 from songelier.settings import Settings
+from songelier.storage import ffmpeg
 
 Slow = Callable[[float], Path]
 

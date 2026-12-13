@@ -14,10 +14,10 @@ from sqlalchemy.orm import Session
 from subsonic_schema import call, failure, make_key
 
 from songelier.app import create_app
-from songelier.backup import take_backup
-from songelier.db import create_db_engine, upgrade_schema
 from songelier.people.members import create_member
 from songelier.settings import Settings, SettingsError
+from songelier.storage.backup import take_backup
+from songelier.storage.db import create_db_engine, upgrade_schema
 
 OLD_KEY = "an-api-key-from-before-they-were-encrypted"
 OFF = "Phone apps are turned off on this Songelier."

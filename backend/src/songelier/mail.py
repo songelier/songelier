@@ -16,8 +16,8 @@ from email.message import EmailMessage
 from email.utils import format_datetime, make_msgid
 
 from songelier.errors import DomainError
-from songelier.models import utcnow
 from songelier.settings import MailSettings, Settings
+from songelier.storage.models import utcnow
 
 logger = logging.getLogger(__name__)
 

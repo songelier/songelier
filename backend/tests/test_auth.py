@@ -7,9 +7,9 @@ import pytest
 from conftest import BASE_URL, PASSWORD, AddMember, log_in
 from fastapi.testclient import TestClient
 
-from songelier.models import utcnow
 from songelier.people import members, passwords
 from songelier.settings import Settings
+from songelier.storage.models import utcnow
 
 
 def session_cookie(response_or_client) -> str:  # noqa: ANN001

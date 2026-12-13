@@ -21,7 +21,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from importlib.metadata import version
 
-from songelier.audio_files import MAX_IMAGE_BYTES, image_type
+from songelier.storage.audio_files import MAX_IMAGE_BYTES, image_type
 
 MUSICBRAINZ = "https://musicbrainz.org/ws/2/release/"
 COVER_ART_ARCHIVE = "https://coverartarchive.org"
@@ -90,7 +90,7 @@ def image_size(data: bytes) -> tuple[int, int] | None:
 
 def shrink(data: bytes, mime: str) -> bytes:
     """A JPEG of the JPEG or PNG image, scaled to fit within MAX_PIXELS. As
-    for songs (ffmpeg.py), ffmpeg is told what it reads and opens nothing
+    for songs (storage/ffmpeg.py), ffmpeg is told what it reads and opens nothing
     else."""
     reader = "png_pipe" if mime == "image/png" else "jpeg_pipe"
     fit = f"scale={MAX_PIXELS}:{MAX_PIXELS}:force_original_aspect_ratio=decrease"

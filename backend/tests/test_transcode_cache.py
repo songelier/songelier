@@ -20,10 +20,10 @@ from fastapi.testclient import TestClient
 from subsonic_schema import make_key
 from typer.testing import CliRunner
 
-from songelier import transcode_cache
 from songelier.app import create_app
 from songelier.cli import app
 from songelier.settings import ENV_PREFIX, Settings
+from songelier.storage import transcode_cache
 
 runner = CliRunner()
 DAY = 24 * 60 * 60

@@ -39,12 +39,12 @@ from migrating import (
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from songelier import storage
-from songelier.audio_files import embed_artwork, read_artwork, read_metadata
 from songelier.migration import sending
-from songelier.models import Job, MigrationSong, Track
 from songelier.settings import Settings
-from songelier.storage import Storage
+from songelier.storage import files
+from songelier.storage.audio_files import embed_artwork, read_artwork, read_metadata
+from songelier.storage.files import Storage
+from songelier.storage.models import Job, MigrationSong, Track
 
 JPEG = b"\xff\xd8\xff" + b"cover" * 10
 OTHER_JPEG = b"\xff\xd8\xff" + b"other" * 50
@@ -437,8 +437,8 @@ def test_it_does_not_start_without_room_for_everything(
 ) -> None:
     add("The Owls/Night/01 Moon.mp3")
     at = scan(admin, music)
-    usage = shutil.disk_usage("/")._replace(free=storage.KEEP_FREE + 100)
-    monkeypatch.setattr(storage.shutil, "disk_usage", lambda path: usage)
+    usage = shutil.disk_usage("/")._replace(free=files.KEEP_FREE + 100)
+    monkeypatch.setattr(files.shutil, "disk_usage", lambda path: usage)
 
     response = admin.post(f"{at}/upload")
 

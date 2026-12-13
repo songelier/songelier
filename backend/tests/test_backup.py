@@ -15,9 +15,9 @@ from fastapi.testclient import TestClient
 from typer.testing import CliRunner
 
 from songelier.app import create_app
-from songelier.backup import backup_due, next_backup, take_backup
 from songelier.cli import app
 from songelier.settings import Settings
+from songelier.storage.backup import backup_due, next_backup, take_backup
 
 runner = CliRunner()
 

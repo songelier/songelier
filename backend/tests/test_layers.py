@@ -14,16 +14,7 @@ ROOT = Path(songelier.__file__).parent
 # How requests and commands come in. What's in the packages belongs to them.
 ENTRANCES = {"app", "cli", "deps", "responses", "api", "subsonic"}
 # Where things are kept. These know nothing of the domain either.
-STORAGE = {
-    "audio_files",
-    "backup",
-    "db",
-    "ffmpeg",
-    "models",
-    "settings",
-    "storage",
-    "transcode_cache",
-}
+STORAGE = {"settings", "storage"}
 # Subjects of the domain, and those that each does without.
 APART = {
     "music": {"people", "migration"},
@@ -78,8 +69,9 @@ def test_the_command_line_does_without_the_web() -> None:
 
 def test_what_keeps_things_knows_nothing_of_the_domain() -> None:
     assert imports().keys() >= STORAGE
-    for module in STORAGE:
-        assert imports()[module] <= STORAGE, module
+    for module, used in imports().items():
+        if package(module) in STORAGE:
+            assert {package(name) for name in used} <= STORAGE, module
 
 
 def test_subjects_of_the_domain_stay_apart() -> None:

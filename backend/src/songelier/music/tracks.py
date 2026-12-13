@@ -8,10 +8,10 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from songelier.audio_files import TrackMetadata
 from songelier.errors import NotFound
-from songelier.models import Track
-from songelier.storage import Storage
+from songelier.storage.audio_files import TrackMetadata
+from songelier.storage.files import Storage
+from songelier.storage.models import Track
 
 
 def metadata_of(track: Track) -> TrackMetadata:
