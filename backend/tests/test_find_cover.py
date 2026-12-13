@@ -14,7 +14,7 @@ from urllib.parse import parse_qs, urlsplit
 import pytest
 from fastapi.testclient import TestClient
 
-from songelier.covers import (
+from songelier.music.covers import (
     CoverFinder,
     NotFound,
     Unavailable,

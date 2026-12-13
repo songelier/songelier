@@ -12,13 +12,13 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from songelier.artist_names import ArtistNames
 from songelier.audio_files import LOSSLESS, TrackMetadata
-from songelier.migration.listening_history import SongHistory, add_with_history
 from songelier.models import Migration, MigrationMatch, Track
+from songelier.music.artist_names import ArtistNames
+from songelier.music.listening_history import SongHistory, add_with_history
+from songelier.music.tag_warnings import spelling_key
+from songelier.music.tracks import metadata_of
 from songelier.storage import Storage
-from songelier.tag_warnings import spelling_key
-from songelier.tracks import metadata_of
 
 log = logging.getLogger(__name__)
 

@@ -261,7 +261,7 @@ class MigrationMatch(Base):
     size: Mapped[int] = mapped_column(BigInteger)
     seconds: Mapped[float]
     codec: Mapped[str] = mapped_column(String(20))
-    # What the library file knows, as migration.listening_history.SongHistory.
+    # What the library file knows, as music.listening_history.SongHistory.
     history: Mapped[dict[str, Any]] = mapped_column(JSON)
 
 
@@ -294,7 +294,7 @@ class WaitingHistory(Base):
     track_id: Mapped[int] = mapped_column(
         ForeignKey("tracks.id", ondelete="CASCADE"), primary_key=True
     )
-    # As migration.listening_history.SongHistory.
+    # As music.listening_history.SongHistory.
     history: Mapped[dict[str, Any]] = mapped_column(JSON)
 
 
@@ -487,7 +487,7 @@ class MigrationSong(Base):
     cover: Mapped[str | None]
     # The tags it is to have, then those it has here, as storage.TrackMetadata.
     tags: Mapped[dict[str, Any]] = mapped_column(JSON)
-    # What the library file knows, as migration.listening_history.SongHistory.
+    # What the library file knows, as music.listening_history.SongHistory.
     history: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
     # Where it waits for the rest of the Album, in the Inbox folder.
     inbox_path: Mapped[str | None]

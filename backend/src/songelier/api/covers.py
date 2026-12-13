@@ -7,8 +7,8 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from pydantic import BaseModel, StringConstraints
 
 from songelier.api.auth import current_member
-from songelier.covers import CoverFinder, Unavailable
 from songelier.errors import NotFound
+from songelier.music.covers import CoverFinder, Unavailable
 
 router = APIRouter(prefix="/api/covers", dependencies=[Depends(current_member)])
 

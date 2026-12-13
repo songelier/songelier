@@ -9,6 +9,8 @@ from fastapi import Response
 from songelier.deps import get_storage
 from songelier.ffmpeg import TranscodeBusy, TranscodeError
 from songelier.models import Track
+from songelier.music.track_lists import album_page
+from songelier.music.tracks import collection_track
 from songelier.responses import artwork_response, audio_response
 from songelier.storage import CONVERSIONS
 from songelier.subsonic.entries import keyed_id, list_scope, track_number
@@ -20,8 +22,6 @@ from songelier.subsonic.protocol import (
     method,
     whole_number,
 )
-from songelier.track_lists import album_page
-from songelier.tracks import collection_track
 
 logger = logging.getLogger(__name__)
 

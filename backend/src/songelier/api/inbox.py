@@ -4,15 +4,15 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, File, Form, UploadFile, status
 
-from songelier import inbox
 from songelier.api.auth import CurrentMember, current_member
 from songelier.api.library import TrackSelection
 from songelier.api.uploads import MAX_COVER_UPLOAD, UploadRoute, cover_bytes
 from songelier.deps import Db, StorageDep, WorkerDep
-from songelier.imports import SentFile, start_import
-from songelier.inbox import Inbox
 from songelier.jobs import JobOut, job_out
-from songelier.tags import TagEdit, start_set_artwork
+from songelier.music import inbox
+from songelier.music.imports import SentFile, start_import
+from songelier.music.inbox import Inbox
+from songelier.music.tags import TagEdit, start_set_artwork
 
 router = APIRouter(prefix="/api/inbox", dependencies=[Depends(current_member)])
 # Routes that take files. Importing may send much more than the others

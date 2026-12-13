@@ -4,6 +4,17 @@ songs, lists and search, from the same lists as the web app."""
 import time
 from typing import Any
 
+from songelier.music.track_lists import (
+    AlbumOrder,
+    AlbumRow,
+    TrackRow,
+    album_page,
+    artist_page,
+    genres,
+    random_tracks,
+    track_page,
+    tracks_by_id,
+)
 from songelier.subsonic.entries import (
     COLLECTION,
     EVERYTHING,
@@ -21,17 +32,6 @@ from songelier.subsonic.entries import (
     year_param,
 )
 from songelier.subsonic.protocol import GENERIC, NOT_FOUND, Call, SubsonicError, method
-from songelier.track_lists import (
-    AlbumOrder,
-    AlbumRow,
-    TrackRow,
-    album_page,
-    artist_page,
-    genres,
-    random_tracks,
-    track_page,
-    tracks_by_id,
-)
 
 
 @method("getMusicFolders")

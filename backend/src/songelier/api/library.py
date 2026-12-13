@@ -6,13 +6,13 @@ from datetime import datetime
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 
-from songelier import library
 from songelier.api.auth import CurrentMember, current_member
 from songelier.api.browse import add_browse_routes
 from songelier.deps import Db
 from songelier.errors import NotFound
 from songelier.models import utcnow
-from songelier.track_lists import Mark
+from songelier.music import library
+from songelier.music.track_lists import Mark
 
 router = APIRouter(prefix="/api/library", dependencies=[Depends(current_member)])
 add_browse_routes(router, library_only=True)

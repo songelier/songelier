@@ -14,7 +14,7 @@ from collections.abc import Iterable
 from functools import cache
 from pathlib import Path
 
-from songelier.tag_warnings import spelling_key
+from songelier.music.tag_warnings import spelling_key
 
 # One artist to a line: the name, and after tabs its misspellings as spelling
 # keys. The lines that start with # say where it is from.

@@ -2,7 +2,7 @@
 in the web app: star ratings, loved songs ("starred" in the protocol) and
 plays (ADR-0007).
 
-It goes through the web app's own functions (`library.py`). Rating or loving
+It goes through the web app's own functions (`music/library.py`). Rating or loving
 a song from the Collection adds it to the Member's Library, as adding it to a
 Playlist does; plays only count for songs in the Library, as in the web app.
 Albums and artists can't be loved, so starring one is refused.
@@ -11,8 +11,9 @@ Albums and artists can't be loved, so starring one is refused.
 from datetime import UTC, datetime
 from typing import Any
 
-from songelier.library import own_entry, record_play
 from songelier.models import LibraryEntry, utcnow
+from songelier.music.library import own_entry, record_play
+from songelier.music.track_lists import Mark, track_page
 from songelier.subsonic.entries import (
     EVERYTHING,
     list_scope,
@@ -28,7 +29,6 @@ from songelier.subsonic.protocol import (
     method,
     whole_number,
 )
-from songelier.track_lists import Mark, track_page
 
 ONLY_SONGS = "Only songs can be rated or loved, not albums or artists."
 

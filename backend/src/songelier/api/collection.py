@@ -6,16 +6,16 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Form, UploadFile, status
 from pydantic import BaseModel
 
-from songelier import collection
 from songelier.api.auth import CurrentMember, current_member, require_admin
 from songelier.api.browse import add_browse_routes
 from songelier.api.uploads import MAX_COVER_UPLOAD, UploadRoute, cover_bytes
-from songelier.collection import DeletionPreview
 from songelier.deps import Db, StorageDep, WorkerDep
 from songelier.errors import Refused
 from songelier.jobs import JobOut, job_out
-from songelier.tags import TagEdit, TaggedTrack, editable_tags, start_set_artwork
-from songelier.tracks import collection_tracks, delete_tracks
+from songelier.music import collection
+from songelier.music.collection import DeletionPreview
+from songelier.music.tags import TagEdit, TaggedTrack, editable_tags, start_set_artwork
+from songelier.music.tracks import collection_tracks, delete_tracks
 
 router = APIRouter(prefix="/api/collection", dependencies=[Depends(current_member)])
 add_browse_routes(router, library_only=False)

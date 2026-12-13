@@ -24,6 +24,7 @@ from songelier.audio_files import (
 from songelier.errors import NO_ROOM, NoRoom
 from songelier.jobs import JobContext, Worker, handles
 from songelier.models import Job, Member, Track
+from songelier.music.tracks import columns_of
 from songelier.storage import (
     JUNK,
     Storage,
@@ -32,7 +33,6 @@ from songelier.storage import (
     safe_file_name,
     unpack_zip,
 )
-from songelier.tracks import columns_of
 
 log = logging.getLogger(__name__)
 

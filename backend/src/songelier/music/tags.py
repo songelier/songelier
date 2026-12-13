@@ -21,8 +21,8 @@ from songelier.audio_files import (
 from songelier.errors import Refused
 from songelier.jobs import JobContext, Worker, handles
 from songelier.models import Job, Track
+from songelier.music.tracks import columns_of, metadata_of
 from songelier.storage import Storage
-from songelier.tracks import columns_of, metadata_of
 
 Text = Annotated[str, Field(max_length=500)]
 Number = Annotated[int, Field(ge=1, le=999)]

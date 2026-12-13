@@ -1,32 +1,17 @@
-"""The listening history a Migration brings along with a song: plays, dates,
-the rating and the mark, from the library file of iTunes or Music."""
+"""Reading a song's listening history from the library file of iTunes or Music:
+plays, dates, the rating and the mark."""
 
 from collections.abc import Iterable, Mapping
 from datetime import UTC, datetime
 from typing import Any
 
-from pydantic import BaseModel
-from sqlalchemy import select
-from sqlalchemy.orm import Session
-
 from songelier.migration.itunes_library import song_id
-from songelier.models import LibraryEntry, MigratedPlays, Track, utcnow
+from songelier.models import utcnow
+from songelier.music.listening_history import SongHistory, latest
 
 # Nothing is older than iTunes itself. An earlier date is a clock that was wrong.
 EARLIEST = datetime(2001, 1, 1)
 MOST_PLAYS = 1_000_000
-
-
-class SongHistory(BaseModel):
-    """What the library file knows about one song. It can have the song more
-    than once, so the plays are kept by its id for each."""
-
-    songs: list[str] = []  # all its ids in the library file
-    plays: dict[str, int] = {}
-    last_played: datetime | None = None
-    added_at: datetime | None = None
-    rating: int = 0  # stars, only those the person gave
-    mark: str | None = None  # "loved" or "disliked"
 
 
 def _date(entry: Mapping[str, Any], key: str) -> datetime | None:
@@ -68,56 +53,12 @@ def history_of(entries: Iterable[Mapping[str, Any]]) -> SongHistory:
         history.songs.append(key)
         if plays := _plays(entry):
             history.plays[key] = history.plays.get(key, 0) + plays
-        history.last_played = _latest(
-            history.last_played, _date(entry, "Play Date UTC")
-        )
+        history.last_played = latest(history.last_played, _date(entry, "Play Date UTC"))
         history.added_at = _earliest(history.added_at, _date(entry, "Date Added"))
         history.rating = history.rating or _stars(entry)
         history.mark = history.mark or _mark(entry)
     return history
 
 
-def _latest(a: datetime | None, b: datetime | None) -> datetime | None:
-    return max((d for d in (a, b) if d), default=None)
-
-
 def _earliest(a: datetime | None, b: datetime | None) -> datetime | None:
     return min((d for d in (a, b) if d), default=None)
-
-
-def add_with_history(
-    db: Session, member_id: int, track: Track, history: SongHistory
-) -> None:
-    """Put a Track in a Member's Library with its history. If it is there
-    already, the two are joined: what the Member rated or marked here stays, and
-    plays that came with an earlier Migration aren't counted again. Not
-    committed."""
-    entry = db.get(LibraryEntry, (member_id, track.id))
-    if entry is None:
-        entry = LibraryEntry(
-            member_id=member_id, track_id=track.id, rating=0, plays=0, added_at=utcnow()
-        )
-        db.add(entry)
-        db.flush()
-    counted = {
-        row.song: row
-        for row in db.scalars(
-            select(MigratedPlays).where(
-                MigratedPlays.member_id == member_id,
-                MigratedPlays.track_id == track.id,
-            )
-        )
-    }
-    for song, plays in history.plays.items():
-        row = counted.get(song)
-        if row is None:
-            row = MigratedPlays(
-                member_id=member_id, track_id=track.id, song=song, plays=0
-            )
-            db.add(row)
-        entry.plays += max(plays - row.plays, 0)
-        row.plays = max(plays, row.plays)
-    entry.last_played = _latest(entry.last_played, history.last_played)
-    entry.added_at = min(entry.added_at, history.added_at or entry.added_at)
-    entry.rating = entry.rating or history.rating
-    entry.mark = entry.mark or history.mark

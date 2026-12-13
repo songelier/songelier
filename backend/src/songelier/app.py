@@ -8,7 +8,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from starlette.types import ASGIApp
 
-from songelier import backup, covers, subsonic
+from songelier import backup, subsonic
 from songelier.api.browser import BrowserProtections
 from songelier.api.errors import answer_domain_errors
 from songelier.api.routes import add_routes
@@ -16,6 +16,7 @@ from songelier.db import create_db_engine, upgrade_schema
 from songelier.jobs import Worker
 from songelier.logs import keep_logins_out
 from songelier.mail import Mailer
+from songelier.music import covers
 from songelier.people import api_keys
 from songelier.people.vault import Vault
 from songelier.settings import Settings

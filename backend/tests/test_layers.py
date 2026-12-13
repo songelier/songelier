@@ -24,6 +24,12 @@ STORAGE = {
     "storage",
     "transcode_cache",
 }
+# Subjects of the domain, and those that each does without.
+APART = {
+    "music": {"people", "migration"},
+    "people": {"migration"},
+    "migration": {"people"},
+}
 WEB = {"fastapi", "starlette"}
 
 
@@ -74,6 +80,13 @@ def test_what_keeps_things_knows_nothing_of_the_domain() -> None:
     assert imports().keys() >= STORAGE
     for module in STORAGE:
         assert imports()[module] <= STORAGE, module
+
+
+def test_subjects_of_the_domain_stay_apart() -> None:
+    assert imports().keys() >= APART.keys()
+    for module, used in imports().items():
+        others = APART.get(package(module), set())
+        assert not {name for name in used if package(name) in others}, module
 
 
 def test_the_web_has_an_answer_for_every_error_of_the_domain() -> None:

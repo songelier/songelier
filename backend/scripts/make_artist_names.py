@@ -34,7 +34,7 @@ from collections import Counter, defaultdict
 from collections.abc import Iterator
 from pathlib import Path
 
-from songelier.artist_names import ARTIST_NAMES, name_key
+from songelier.music.artist_names import ARTIST_NAMES, name_key
 
 EXPORTS = "https://data.metabrainz.org/pub/musicbrainz/data/fullexport"
 TABLES = ("artist", "artist_alias", "artist_credit_name", "release")

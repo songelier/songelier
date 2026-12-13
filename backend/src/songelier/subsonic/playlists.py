@@ -1,7 +1,7 @@
 """A Member's Playlists in a phone app: listing, playing, making and changing
 them (ADR-0007).
 
-The changes go through the web app's own Playlist functions (`playlists.py`),
+The changes go through the web app's own Playlist functions (`music/playlists.py`),
 so they show at once in either. Only the Member's own Playlists are reachable.
 Songs added land in the Member's Library, and a song a Playlist already holds
 is simply added again (ADR-0001): the protocol has no way to ask, as the web
@@ -11,8 +11,7 @@ app does. Playlist ids are `pl-<id>`.
 from typing import Any
 
 from songelier.models import Playlist
-from songelier.people.members import is_called
-from songelier.playlists import (
+from songelier.music.playlists import (
     LONGEST_NAME,
     add_songs_to,
     new_playlist,
@@ -23,6 +22,7 @@ from songelier.playlists import (
     remove_entries_from,
     rename,
 )
+from songelier.people.members import is_called
 from songelier.subsonic.entries import (
     MY_LIBRARY,
     song_entries,

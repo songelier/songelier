@@ -48,7 +48,7 @@ class JobContext:
 
 
 Handler = Callable[[JobContext], None]
-# Job kinds and their handlers. Modules add theirs, e.g. imports.py's "import".
+# Job kinds and their handlers. Modules add theirs, e.g. music/imports.py's "import".
 HANDLERS: dict[str, Handler] = {}
 
 

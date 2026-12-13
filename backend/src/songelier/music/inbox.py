@@ -11,16 +11,16 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from songelier.artist_names import ArtistNames
 from songelier.errors import Conflict, NotFound
 from songelier.jobs import UNDER_WAY, JobContext, Worker, handles
-from songelier.migration.listening_history import SongHistory, add_with_history
-from songelier.migration.playlists import fill_gaps
 from songelier.models import Job, Member, Migration, Track, WaitingHistory, utcnow
+from songelier.music.artist_names import ArtistNames
+from songelier.music.listening_history import SongHistory, add_with_history
+from songelier.music.playlists import fill_gaps
+from songelier.music.tag_warnings import album_warnings, track_warnings
+from songelier.music.tags import TagChanges, TaggedTrack, editable_tags, retag
+from songelier.music.tracks import delete_tracks, metadata_of
 from songelier.storage import Storage
-from songelier.tag_warnings import album_warnings, track_warnings
-from songelier.tags import TagChanges, TaggedTrack, editable_tags, retag
-from songelier.tracks import delete_tracks, metadata_of
 
 
 class InboxTrack(TaggedTrack):

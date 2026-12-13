@@ -31,12 +31,12 @@ from songelier.models import (
     Playlist,
     Track,
 )
+from songelier.music.tracks import delete_tracks
 from songelier.people.email_addresses import change_email, check_email, unconfirm
 from songelier.people.members import MemberColor, create_member, has_joined
 from songelier.people.password_links import NewLink, can_mail, mail_link, make_link
 from songelier.people.sessions import log_out_everywhere
 from songelier.storage import Storage
-from songelier.tracks import delete_tracks
 
 LAST_ADMIN = "There must always be at least one Admin."
 

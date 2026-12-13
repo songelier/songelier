@@ -20,10 +20,11 @@ from conftest import (
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
-from songelier import imports, jobs
+from songelier import jobs
 from songelier.app import create_app
 from songelier.audio_files import TrackMetadata, read_artwork
 from songelier.models import Job
+from songelier.music import imports
 from songelier.settings import Settings
 
 

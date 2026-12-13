@@ -9,15 +9,16 @@ The web app and phone apps make their changes here alike, and each change notes
 when the Playlist changed.
 """
 
+from collections.abc import Mapping
 from typing import NamedTuple
 
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from songelier.errors import NotFound, Refused
-from songelier.library import add_to_library
-from songelier.models import Member, Playlist, PlaylistEntry, Track, utcnow
-from songelier.track_lists import TrackRow, tracks_by_id
+from songelier.models import Member, Playlist, PlaylistEntry, PlaylistGap, Track, utcnow
+from songelier.music.library import add_to_library
+from songelier.music.track_lists import TrackRow, tracks_by_id
 
 LONGEST_NAME = 200
 
@@ -161,3 +162,52 @@ def move_entries_in(
     moving = set(entry_ids)
     _place(entries, [e for e in entries if e.id in moving], before)
     playlist.changed_at = utcnow()
+
+
+def fill_gaps(
+    db: Session,
+    member_id: int,
+    tracks: Mapping[str, int],
+    playlist: Playlist | None = None,
+) -> None:
+    """Put songs that have come into the Member's Library in the places kept for
+    them, in one Playlist or all of the Member's. `tracks` are their ids by those
+    in the library file. Not committed."""
+    gaps = (
+        select(PlaylistGap, Playlist)
+        .join(Playlist, Playlist.id == PlaylistGap.playlist_id)
+        .where(Playlist.member_id == member_id)
+        .order_by(PlaylistGap.playlist_id, PlaylistGap.place)
+    )
+    if playlist is not None:
+        gaps = gaps.where(Playlist.id == playlist.id)
+    else:
+        gaps = gaps.where(PlaylistGap.song.in_(tracks))
+    for gap, filled in db.execute(gaps).all():
+        if gap.song not in tracks:
+            continue
+        entries = playlist_entries(db, filled)
+        entry = PlaylistEntry(
+            playlist_id=filled.id,
+            member_id=member_id,
+            track_id=tracks[gap.song],
+            position=0,
+            place=gap.place,
+        )
+        db.add(entry)
+        entries.insert(_index(entries, gap.place), entry)
+        for position, each in enumerate(entries):
+            each.position = position
+        db.delete(gap)
+        db.flush()
+        filled.changed_at = utcnow()
+
+
+def _index(entries: list[PlaylistEntry], place: int) -> int:
+    """Where a song belongs: right after the one that came before it in the
+    library file, or if none is left of those, right before the next one."""
+    known = [(e.place, n) for n, e in enumerate(entries) if e.place is not None]
+    above = [k for k in known if k[0] < place]
+    if above:
+        return max(above)[1] + 1
+    return min(known)[1] if known else len(entries)

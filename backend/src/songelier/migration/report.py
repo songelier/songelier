@@ -28,8 +28,8 @@ from songelier.models import (
     Track,
     utcnow,
 )
+from songelier.music.tracks import metadata_of
 from songelier.storage import Storage
-from songelier.tracks import metadata_of
 
 NOBODY = "a former Member"
 

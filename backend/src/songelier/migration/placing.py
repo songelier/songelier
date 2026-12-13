@@ -8,7 +8,6 @@ from sqlalchemy.orm import Session
 
 from songelier.audio_files import TrackMetadata
 from songelier.jobs import JobContext, handles
-from songelier.migration.listening_history import SongHistory, add_with_history
 from songelier.migration.report import finish
 from songelier.models import (
     Migration,
@@ -18,8 +17,9 @@ from songelier.models import (
     WaitingHistory,
     utcnow,
 )
+from songelier.music.listening_history import SongHistory, add_with_history
+from songelier.music.tracks import columns_of, delete_tracks
 from songelier.storage import Storage
-from songelier.tracks import columns_of, delete_tracks
 
 
 @handles("migration_album")

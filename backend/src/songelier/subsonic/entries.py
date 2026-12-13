@@ -18,17 +18,17 @@ from sqlalchemy import select
 
 from songelier.audio_files import AUDIO_TYPES
 from songelier.models import Track
+from songelier.music.track_lists import (
+    AlbumRow,
+    Scope,
+    TrackRow,
+)
 from songelier.subsonic.protocol import (
     GENERIC,
     NOT_FOUND,
     Call,
     SubsonicError,
     whole_number,
-)
-from songelier.track_lists import (
-    AlbumRow,
-    Scope,
-    TrackRow,
 )
 
 MY_LIBRARY = 1

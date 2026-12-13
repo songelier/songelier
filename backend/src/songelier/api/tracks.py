@@ -11,9 +11,9 @@ from songelier.deps import Db, StorageDep
 from songelier.errors import NotFound
 from songelier.ffmpeg import TranscodeBusy, TranscodeError
 from songelier.models import Track
+from songelier.music.track_lists import Tracks, tracks_by_id
+from songelier.music.tracks import collection_tracks
 from songelier.responses import artwork_response, audio_response
-from songelier.track_lists import Tracks, tracks_by_id
-from songelier.tracks import collection_tracks
 
 logger = logging.getLogger(__name__)
 

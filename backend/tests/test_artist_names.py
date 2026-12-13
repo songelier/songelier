@@ -6,7 +6,7 @@ from types import ModuleType
 
 import pytest
 
-from songelier.artist_names import ArtistNames, right_name
+from songelier.music.artist_names import ArtistNames, right_name
 
 
 @pytest.mark.parametrize(

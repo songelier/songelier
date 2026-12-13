@@ -25,9 +25,8 @@ from songelier.models import (
     PlaylistEntry,
     PlaylistGap,
     Track,
-    utcnow,
 )
-from songelier.playlists import LONGEST_NAME, playlist_entries
+from songelier.music.playlists import LONGEST_NAME, fill_gaps, playlist_entries
 
 
 class MissingSong(BaseModel):
@@ -161,55 +160,6 @@ def _fill_new(
         else:
             db.add(PlaylistGap(playlist_id=playlist.id, place=place, song=song))
     db.flush()
-
-
-def fill_gaps(
-    db: Session,
-    member_id: int,
-    tracks: Mapping[str, int],
-    playlist: Playlist | None = None,
-) -> None:
-    """Put songs that have come into the Member's Library in the places kept for
-    them, in one Playlist or all of the Member's. `tracks` are their ids by those
-    in the library file. Not committed."""
-    gaps = (
-        select(PlaylistGap, Playlist)
-        .join(Playlist, Playlist.id == PlaylistGap.playlist_id)
-        .where(Playlist.member_id == member_id)
-        .order_by(PlaylistGap.playlist_id, PlaylistGap.place)
-    )
-    if playlist is not None:
-        gaps = gaps.where(Playlist.id == playlist.id)
-    else:
-        gaps = gaps.where(PlaylistGap.song.in_(tracks))
-    for gap, filled in db.execute(gaps).all():
-        if gap.song not in tracks:
-            continue
-        entries = playlist_entries(db, filled)
-        entry = PlaylistEntry(
-            playlist_id=filled.id,
-            member_id=member_id,
-            track_id=tracks[gap.song],
-            position=0,
-            place=gap.place,
-        )
-        db.add(entry)
-        entries.insert(_index(entries, gap.place), entry)
-        for position, each in enumerate(entries):
-            each.position = position
-        db.delete(gap)
-        db.flush()
-        filled.changed_at = utcnow()
-
-
-def _index(entries: list[PlaylistEntry], place: int) -> int:
-    """Where a song belongs: right after the one that came before it in the
-    library, or if none is left of those, right before the next one."""
-    known = [(e.place, n) for n, e in enumerate(entries) if e.place is not None]
-    above = [k for k in known if k[0] < place]
-    if above:
-        return max(above)[1] + 1
-    return min(known)[1] if known else len(entries)
 
 
 def inbox_tracks(db: Session, playlists: Iterable[BroughtPlaylist]) -> dict[int, bool]:
