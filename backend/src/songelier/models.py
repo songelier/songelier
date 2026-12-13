@@ -244,7 +244,8 @@ class LibraryEntry(Base):
 
 class MigrationMatch(Base):
     """A song of a Migration that Songelier has already, until that is finished.
-    It isn't sent, but joins the Member's Library at the end (songs_there.py)."""
+    It isn't sent, but joins the Member's Library at the end
+    (migration/songs_there.py)."""
 
     __tablename__ = "migration_matches"
 
@@ -260,7 +261,7 @@ class MigrationMatch(Base):
     size: Mapped[int] = mapped_column(BigInteger)
     seconds: Mapped[float]
     codec: Mapped[str] = mapped_column(String(20))
-    # What the library file knows, as listening_history.SongHistory.
+    # What the library file knows, as migration.listening_history.SongHistory.
     history: Mapped[dict[str, Any]] = mapped_column(JSON)
 
 
@@ -293,7 +294,7 @@ class WaitingHistory(Base):
     track_id: Mapped[int] = mapped_column(
         ForeignKey("tracks.id", ondelete="CASCADE"), primary_key=True
     )
-    # As listening_history.SongHistory.
+    # As migration.listening_history.SongHistory.
     history: Mapped[dict[str, Any]] = mapped_column(JSON)
 
 
@@ -349,7 +350,7 @@ class PlaylistEntry(Base):
 
 class PlaylistGap(Base):
     """A song that a Playlist from a Migration is still without, as it waits in
-    an Inbox or didn't come along (migrated_playlists.py)."""
+    an Inbox or didn't come along (migration/playlists.py)."""
 
     __tablename__ = "playlist_gaps"
 
@@ -387,7 +388,7 @@ class Job(Base):
 
 class Migration(Base):
     """An Admin moving a music collection in from a folder on their computer
-    (migrate.py). Not a schema migration. There is one at a time; the finished
+    (songelier.migration). Not a schema migration. There is one at a time; the finished
     ones are kept for their reports."""
 
     __tablename__ = "migrations"
@@ -418,11 +419,12 @@ class Migration(Base):
     # Artists' names that aren't corrected, as the Admin switched that off.
     keep_names: Mapped[list[str]] = mapped_column(JSON, default=list)
     # The iTunes or Music library file in the folder: where it is, with its
-    # size and time, and what it says (itunes_library.py). Only loaded when asked.
+    # size and time, and what it says (migration/itunes_library.py). Only loaded
+    # when asked.
     library_file: Mapped[dict[str, Any] | None] = mapped_column(JSON)
     library: Mapped[dict[str, Any] | None] = mapped_column(JSON, deferred=True)
-    # The plan as it was when the sending began (migrate.PlanOut), and what came
-    # of it (migration_report.Outcome): together the Migration report.
+    # The plan as it was when the sending began (migration.review.PlanOut), and
+    # what came of it (migration.report.Outcome): together the Migration report.
     plan: Mapped[dict[str, Any] | None] = mapped_column(JSON, deferred=True)
     outcome: Mapped[dict[str, Any] | None] = mapped_column(JSON, deferred=True)
 
@@ -485,7 +487,7 @@ class MigrationSong(Base):
     cover: Mapped[str | None]
     # The tags it is to have, then those it has here, as storage.TrackMetadata.
     tags: Mapped[dict[str, Any]] = mapped_column(JSON)
-    # What the library file knows, as listening_history.SongHistory.
+    # What the library file knows, as migration.listening_history.SongHistory.
     history: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
     # Where it waits for the rest of the Album, in the Inbox folder.
     inbox_path: Mapped[str | None]

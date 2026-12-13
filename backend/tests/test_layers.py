@@ -29,11 +29,7 @@ WEB = {"fastapi", "starlette"}
 
 # Modules that aren't split into routes and domain yet, or that use one that
 # isn't. It only gets shorter: issue #37 has the steps.
-EXCEPTIONS = {
-    "migrate",
-    "migration_report",
-    "migration_upload",
-}
+EXCEPTIONS: set[str] = set()
 
 
 def package(module: str) -> str:

@@ -9,7 +9,7 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from songelier.itunes_library import song_id
+from songelier.migration.itunes_library import song_id
 from songelier.models import LibraryEntry, MigratedPlays, Track, utcnow
 
 # Nothing is older than iTunes itself. An earlier date is a clock that was wrong.

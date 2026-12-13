@@ -15,8 +15,13 @@ from typing import Any
 
 from songelier.artist_names import ArtistNames
 from songelier.audio_files import IMAGES, LOSSLESS, READABLE_AUDIO, TrackMetadata
-from songelier.itunes_library import described, find_files, location, metadata_from
-from songelier.songs_there import SongsThere, SongThere
+from songelier.migration.itunes_library import (
+    described,
+    find_files,
+    location,
+    metadata_from,
+)
+from songelier.migration.songs_there import SongsThere, SongThere
 from songelier.tag_warnings import shared_numbers, some
 
 PODCAST = "Podcasts"

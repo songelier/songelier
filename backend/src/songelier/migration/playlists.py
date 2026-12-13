@@ -14,7 +14,7 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session, aliased
 
-from songelier.itunes_library import described, song_id
+from songelier.migration.itunes_library import described, song_id
 from songelier.models import (
     LibraryEntry,
     Migration,

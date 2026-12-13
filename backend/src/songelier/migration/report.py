@@ -4,21 +4,20 @@ and what was put right. Every Admin can read it, also long afterwards."""
 import shutil
 from collections.abc import Iterator
 from datetime import datetime
-from typing import Annotated
 
-from fastapi import Depends, HTTPException, Response, status
 from pydantic import BaseModel
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from songelier.audio_files import TrackMetadata
-from songelier.deps import Db
-from songelier.migrate import AnyMigration, PlanOut, router
-from songelier.migrated_playlists import (
+from songelier.errors import NotFound
+from songelier.migration.playlists import (
     BroughtPlaylist,
     bring_playlists,
     inbox_tracks,
 )
+from songelier.migration.review import PlanOut
+from songelier.migration.songs_there import BetterFile, join_songs_there
 from songelier.models import (
     Member,
     Migration,
@@ -29,7 +28,6 @@ from songelier.models import (
     Track,
     utcnow,
 )
-from songelier.songs_there import BetterFile, join_songs_there
 from songelier.storage import Storage
 from songelier.tracks import metadata_of
 
@@ -98,10 +96,6 @@ class FinishedMigration(BaseModel):
     started_by: str
     albums: int
     songs: int
-
-
-class FinishedMigrations(BaseModel):
-    migrations: list[FinishedMigration]
 
 
 def staging_name(migration_id: int) -> str:
@@ -190,8 +184,7 @@ def _outcome(db: Session, migration: Migration, removed: bool) -> Outcome:
     return outcome
 
 
-@router.get("")
-def finished(db: Db) -> FinishedMigrations:
+def finished(db: Session) -> list[FinishedMigration]:
     """Earlier Migrations, the latest first."""
     outcome = Migration.outcome
     rows = db.execute(
@@ -207,9 +200,7 @@ def finished(db: Db) -> FinishedMigrations:
         .where(Migration.finished_at.is_not(None))
         .order_by(Migration.id.desc())
     )
-    return FinishedMigrations(
-        migrations=[FinishedMigration(**row._mapping) for row in rows]
-    )
+    return [FinishedMigration(**row._mapping) for row in rows]
 
 
 def _waiting(db: Session, migration: Migration) -> list[ArrivedAlbum]:
@@ -255,11 +246,10 @@ def _playlists(db: Session, playlists: list[BroughtPlaylist]) -> list[PlaylistRe
     return out
 
 
-def _report(migration: AnyMigration, db: Db) -> ReportOut:
+def report_of(db: Session, migration: Migration) -> ReportOut:
+    """The report, or NotFound while there is none."""
     if migration.finished_at is None or not migration.plan or not migration.outcome:
-        raise HTTPException(
-            status.HTTP_404_NOT_FOUND, "There is a report once this Migration is done."
-        )
+        raise NotFound("There is a report once this Migration is done.")
     outcome = Outcome.model_validate(migration.outcome)
     return ReportOut(
         id=migration.id,
@@ -274,24 +264,9 @@ def _report(migration: AnyMigration, db: Db) -> ReportOut:
     )
 
 
-Report = Annotated[ReportOut, Depends(_report)]
-
-
-@router.get("/{migration_id}/report")
-def report(report: Report) -> ReportOut:
-    return report
-
-
-@router.get("/{migration_id}/report.txt")
-def report_as_text(report: Report) -> Response:
+def as_text(report: ReportOut) -> str:
     """The report as a file to keep."""
-    name = f"Migration {report.finished_at:%Y-%m-%d}.txt"
-    return Response(
-        # With a mark at the start that tells Windows how it is encoded.
-        "﻿" + "\n".join(_lines(report)) + "\n",
-        media_type="text/plain; charset=utf-8",
-        headers={"Content-Disposition": f'attachment; filename="{name}"'},
-    )
+    return "\n".join(_lines(report)) + "\n"
 
 
 def _lines(report: ReportOut) -> Iterator[str]:

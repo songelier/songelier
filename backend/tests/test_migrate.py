@@ -22,8 +22,8 @@ from migrating import (
 )
 
 from songelier.audio_files import TrackMetadata
-from songelier.itunes_library import read_library
-from songelier.migration_plan import ScannedFile, make_plan
+from songelier.migration.itunes_library import read_library
+from songelier.migration.plan import ScannedFile, make_plan
 from songelier.settings import Settings
 
 # Who can do what

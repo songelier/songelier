@@ -19,8 +19,8 @@ from pathlib import Path
 from typing import Any
 
 from songelier.audio_files import IMAGES, OTHER_AUDIO, READABLE_AUDIO, TrackMetadata
-from songelier.itunes_library import find_files, read_library
-from songelier.migration_plan import (
+from songelier.migration.itunes_library import find_files, read_library
+from songelier.migration.plan import (
     AUDIOBOOKS,
     VIDEOS,
     Album,

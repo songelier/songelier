@@ -2,7 +2,6 @@
 
 from fastapi import FastAPI
 
-from songelier import migrate, migration_upload
 from songelier.api import (
     api_keys,
     collection,
@@ -15,6 +14,7 @@ from songelier.api import (
     logins,
     me,
     members,
+    migration,
     password_links,
     playlists,
     session,
@@ -40,9 +40,7 @@ def add_routes(app: FastAPI, settings: Settings) -> None:
     app.include_router(email_addresses.router)
     app.include_router(logins.router)
     app.include_router(covers.router)
-    app.include_router(migrate.router)
-    app.include_router(migrate.uploads, max_body_size=migrate.MAX_LIBRARY_BYTES)
-    app.include_router(
-        migration_upload.uploads, max_body_size=settings.max_import_bytes
-    )
+    app.include_router(migration.router)
+    app.include_router(migration.uploads, max_body_size=migration.MAX_LIBRARY_BYTES)
+    app.include_router(migration.song_uploads, max_body_size=settings.max_import_bytes)
     app.include_router(api_keys.router)

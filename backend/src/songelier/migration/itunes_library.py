@@ -12,6 +12,7 @@ from typing import Any
 from xml.parsers.expat import ExpatError
 
 from songelier.audio_files import TrackMetadata
+from songelier.errors import Refused
 
 # What is kept of each song. The rest, such as skip counts, isn't used.
 SONG_FIELDS = (
@@ -24,7 +25,7 @@ SONG_FIELDS = (
 )
 
 
-class LibraryFileError(Exception):
+class LibraryFileError(Refused):
     """The file isn't a library, worded for the Admin."""
 
 
