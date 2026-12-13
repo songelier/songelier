@@ -252,6 +252,21 @@ def log_out_everywhere(db: Session, member: Member) -> None:
     db.execute(delete(ApiKey).where(ApiKey.member_id == member.id))
 
 
+def log_out_elsewhere(db: Session, member: Member, request: Request) -> None:
+    """End the Member's sessions in other browsers than this one, also a login
+    that still waits for its code, and know none of those browsers. Their phone
+    apps stay."""
+    _, here = valid_session(request, db)
+    db.execute(
+        delete(LoginSession).where(
+            LoginSession.member_id == member.id,
+            LoginSession.token_hash != here.token_hash,
+        )
+    )
+    cancel_codes(db, member)
+    forget_browsers(db, member, but=request)
+
+
 @public.delete("/session", status_code=status.HTTP_204_NO_CONTENT)
 def log_out(request: Request, response: Response, db: Db) -> None:
     """End this browser's session on the server."""
@@ -354,14 +369,6 @@ def change_my_password(
         member.password_hash = hash_password(body.new_password, member.username)
     except PasswordError as error:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, str(error)) from error
-    this_session = hash_token(request.cookies[session_cookie(_settings(request))])
-    db.execute(
-        delete(LoginSession).where(
-            LoginSession.member_id == member.id,
-            LoginSession.token_hash != this_session,
-        )
-    )
+    log_out_elsewhere(db, member, request)
     db.execute(delete(PasswordLink).where(PasswordLink.member_id == member.id))
-    cancel_codes(db, member)
-    forget_browsers(db, member, but=request)
     db.commit()

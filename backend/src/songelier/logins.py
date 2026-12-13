@@ -5,13 +5,16 @@ from datetime import datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from pydantic import BaseModel
-from sqlalchemy import delete, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from songelier.auth import CurrentMember, current_member, valid_session
+from songelier.auth import (
+    CurrentMember,
+    current_member,
+    log_out_elsewhere,
+    valid_session,
+)
 from songelier.deps import Db
-from songelier.limits import forget_browsers
-from songelier.mailed_codes import cancel_codes
 from songelier.models import LoginSession, Member, utcnow
 from songelier.tokens import hash_token
 
@@ -63,15 +66,7 @@ def list_logins(request: Request, member: CurrentMember, db: Db) -> list[Login]:
 @router.post("/log-out-others", status_code=status.HTTP_204_NO_CONTENT)
 def log_out_others(request: Request, member: CurrentMember, db: Db) -> Response:
     """Log the Member out everywhere but here. Their phone apps stay."""
-    _, here = valid_session(request, db)
-    db.execute(
-        delete(LoginSession).where(
-            LoginSession.member_id == member.id,
-            LoginSession.token_hash != here.token_hash,
-        )
-    )
-    cancel_codes(db, member)
-    forget_browsers(db, member, but=request)
+    log_out_elsewhere(db, member, request)
     db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
