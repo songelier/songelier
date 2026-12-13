@@ -17,7 +17,7 @@ Songelier: Music without Noise. A self-hosted music app for a family.
 
 | Area | Decision |
 |---|---|
-| Backend | Python 3.15, uv, ruff, pyright, pytest; FastAPI, SQLAlchemy 2.0 + Alembic, Typer CLI; mutagen for tags, ffmpeg for transcoding |
+| Backend | Python 3.15, uv, ruff, pyright, pytest; FastAPI, SQLAlchemy 2.0 + Alembic, Typer CLI; mutagen for tags, ffmpeg for transcoding, Pillow for pictures |
 | Frontend | Vue 3 + TypeScript, Vite, Pinia, Vue Router, Tailwind CSS 4, no component kit; npm, Node 26 at build time; Vitest, ESLint, Prettier, vue-tsc |
 | Data | SQLite (WAL) on a local Docker volume, FTS5 for search, nightly backup to the NAS (ADR-0004) |
 | Storage | Music on the NAS through an NFS-backed Docker volume (a local folder in dev); the FLAC transcode cache on the NAS, outside the organized music folder |

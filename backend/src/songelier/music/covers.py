@@ -8,7 +8,6 @@ uploaded back like any picture, so it gets the same checks and job.
 
 import hashlib
 import json
-import subprocess
 import threading
 import time
 import urllib.error
@@ -21,6 +20,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from importlib.metadata import version
 
+from songelier.music.pictures import fitted, size_of
 from songelier.storage.audio_files import MAX_IMAGE_BYTES, image_type
 
 MUSICBRAINZ = "https://musicbrainz.org/ws/2/release/"
@@ -68,42 +68,6 @@ def web_fetch(agent: str) -> Fetch:
             raise Unavailable(url) from error
 
     return fetch
-
-
-def image_size(data: bytes) -> tuple[int, int] | None:
-    """Width and height of a JPEG or PNG image, read from its header."""
-    if data.startswith(b"\x89PNG\r\n\x1a\n"):
-        return int.from_bytes(data[16:20]), int.from_bytes(data[20:24])
-    i = 2
-    while data.startswith(b"\xff\xd8") and i + 9 < len(data):
-        if data[i] != 0xFF:
-            return None
-        marker = data[i + 1]
-        # A start-of-frame segment holds the size.
-        if 0xC0 <= marker <= 0xCF and marker not in (0xC4, 0xC8, 0xCC):
-            return int.from_bytes(data[i + 7 : i + 9]), int.from_bytes(
-                data[i + 5 : i + 7]
-            )
-        i += 2 + int.from_bytes(data[i + 2 : i + 4])
-    return None
-
-
-def shrink(data: bytes, mime: str) -> bytes:
-    """A JPEG of the JPEG or PNG image, scaled to fit within MAX_PIXELS. As
-    for songs (storage/ffmpeg.py), ffmpeg is told what it reads and opens nothing
-    else."""
-    reader = "png_pipe" if mime == "image/png" else "jpeg_pipe"
-    fit = f"scale={MAX_PIXELS}:{MAX_PIXELS}:force_original_aspect_ratio=decrease"
-    return subprocess.run(
-        ["ffmpeg", "-v", "error", "-protocol_whitelist", "pipe", "-f", reader]
-        + ["-i", "pipe:0", "-vf", fit, "-frames:v", "1"]
-        + ["-pix_fmt", "yuvj420p", "-q:v", "2", "-c:v", "mjpeg"]
-        + ["-f", "image2pipe", "pipe:1"],
-        input=data,
-        capture_output=True,
-        check=True,
-        timeout=60,
-    ).stdout
 
 
 def phrase(text: str) -> str:
@@ -194,15 +158,10 @@ class CoverFinder:
         except NotFound, Unavailable:
             return None
         mime = image_type(data)
-        size = image_size(data) if mime and len(data) <= MAX_IMAGE_BYTES else None
-        if mime is None or size is None:
+        if mime is None or len(data) > MAX_IMAGE_BYTES:
             return None
-        if max(size) > MAX_PIXELS:
-            try:
-                data = shrink(data, mime)
-            except subprocess.SubprocessError:
-                return None
-            mime, size = "image/jpeg", image_size(data)
-            if size is None:
-                return None
+        data, mime = fitted(data, mime, MAX_PIXELS)
+        size = size_of(data)
+        if size is None or max(size) > MAX_PIXELS:  # it can't be read
+            return None
         return Cover(uuid.uuid4().hex, data, mime, *size)

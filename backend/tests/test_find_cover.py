@@ -1,48 +1,27 @@
 """The HTTP API seam: finding a cover online for an Album (ADR-0006).
 
 The outside services are faked: MusicBrainz answers with canned editions, and
-the Cover Art Archive with images made by ffmpeg. The chosen cover is saved
+the Cover Art Archive with images made here. The chosen cover is saved
 like any uploaded picture (see test_replace_artwork).
 """
 
+import io
 import json
-import subprocess
-from collections.abc import Callable
-from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-import pytest
 from fastapi.testclient import TestClient
+from PIL import Image
 
-from songelier.music.covers import (
-    CoverFinder,
-    NotFound,
-    Unavailable,
-    image_size,
-    user_agent,
-)
+from songelier.music.covers import CoverFinder, NotFound, Unavailable, user_agent
 
 MUSICBRAINZ = "https://musicbrainz.org/ws/2/release/"
 ARCHIVE = "https://coverartarchive.org"
 
-ImageFactory = Callable[[int, int, str], bytes]
 
-
-@pytest.fixture
-def make_image(tmp_path: Path) -> ImageFactory:
-    """A JPEG or PNG of the given size, made with ffmpeg."""
-
-    def make(width: int, height: int, fmt: str) -> bytes:
-        out = tmp_path / f"{width}x{height}.{fmt}"
-        subprocess.run(
-            ["ffmpeg", "-v", "error", "-y", "-f", "lavfi"]
-            + ["-i", f"color=c=0x{width % 256:02x}3355:s={width}x{height}"]
-            + ["-frames:v", "1", str(out)],
-            check=True,
-        )
-        return out.read_bytes()
-
-    return make
+def make_image(width: int, height: int, format: str) -> bytes:
+    out = io.BytesIO()
+    Image.new("RGB", (width, height), (width % 256, 51, 85)).save(out, format)
+    return out.getvalue()
 
 
 class FakeWeb:
@@ -92,9 +71,9 @@ def search(client: TestClient, album: str, artist: str | None) -> list[dict]:
 
 
 def test_candidates_come_largest_first_and_can_be_previewed(
-    michael: TestClient, make_image: ImageFactory
+    michael: TestClient,
 ) -> None:
-    small, large = make_image(600, 600, "jpg"), make_image(1200, 1200, "png")
+    small, large = make_image(600, 600, "JPEG"), make_image(1200, 1200, "PNG")
     web = FakeWeb(
         releases=[("r1", "g1"), ("r2", "g1"), ("r3", "g1"), ("r4", "g1")],
         # The album's own pick is also one edition's cover: shown once.
@@ -112,16 +91,23 @@ def test_candidates_come_largest_first_and_can_be_previewed(
     assert preview.content == large
 
 
-def test_a_cover_larger_than_1200_pixels_is_made_smaller(
-    michael: TestClient, make_image: ImageFactory
-) -> None:
-    use(michael, FakeWeb([("r1", "g1")], {"release/r1": make_image(2400, 1800, "jpg")}))
+def test_a_cover_larger_than_1200_pixels_is_made_smaller(michael: TestClient) -> None:
+    use(
+        michael, FakeWeb([("r1", "g1")], {"release/r1": make_image(2400, 1800, "JPEG")})
+    )
 
     [cover] = search(michael, "Making Movies", "Dire Straits")
 
     assert (cover["width"], cover["height"]) == (1200, 900)
     image = michael.get(f"/api/covers/{cover['id']}").content
-    assert image_size(image) == (1200, 900)
+    assert Image.open(io.BytesIO(image)).size == (1200, 900)
+
+
+def test_a_large_cover_that_is_damaged_is_left_out(michael: TestClient) -> None:
+    large = make_image(2400, 1800, "JPEG")
+    use(michael, FakeWeb([("r1", "g1")], {"release/r1": large[: len(large) // 2]}))
+
+    assert search(michael, "Love over Gold", "Dire Straits") == []
 
 
 def test_a_compilation_is_searched_by_album_alone_and_quotes_are_kept(
