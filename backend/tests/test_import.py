@@ -121,6 +121,29 @@ def test_the_inbox_warns_when_an_album_is_already_in_the_collection(
     )
 
 
+def test_a_name_the_collection_has_in_two_ways_is_right_in_both(
+    michael: TestClient, make_audio: AudioFactory
+) -> None:
+    artists = ("The Owls", "The Owls", "Owls")
+    for n, artist in enumerate(artists, start=1):
+        upload(michael, make_audio("mp3", title=f"Song {n}", artist=artist))
+    add_all(michael)
+
+    for n, artist in enumerate(("The Owls", "Owls", "owls", "Owls, The")):
+        upload(michael, make_audio("mp3", artist=artist, album=f"Album {n}"))
+
+    spelled = {
+        a["artist"]: [w for w in a["warnings"] if "is spelled" in w]
+        for a in inbox(michael)["albums"]
+    }
+    assert spelled == {
+        "The Owls": [],
+        "Owls": [],
+        "owls": ["owls is spelled The Owls in the Collection"],
+        "Owls, The": ["Owls, The is spelled The Owls in the Collection"],
+    }
+
+
 def test_discarding_removes_tracks_and_files(
     michael: TestClient, make_audio: AudioFactory, settings: Settings
 ) -> None:

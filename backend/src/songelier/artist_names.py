@@ -69,11 +69,19 @@ class ArtistNames:
         if right := right_name(name):
             return right
         key = name_key(name)
-        if spellings := self._collection.get(key):
-            return name if name in spellings else _most_used(spellings)
+        if key in self._collection:
+            return self.in_collection(name) or name
         if spellings := self._folder.get(key):
             return _most_used(spellings)
         return name
+
+    def in_collection(self, name: str) -> str | None:
+        """How the Collection spells an artist, if it only does so in other
+        ways than this."""
+        spellings = self._collection.get(name_key(name))
+        if not spellings or name in spellings:
+            return None
+        return _most_used(spellings)
 
     def is_kept(self, name: str) -> bool:
         return _lower(name) in self._keep
@@ -87,9 +95,9 @@ class ArtistNames:
 def _spellings(names: Iterable[str]) -> dict[str, Counter[str]]:
     """How often each spelling is used, by the artist's spelling key."""
     spellings: dict[str, Counter[str]] = {}
-    for name in names:
+    for name, songs in Counter(names).items():
         if key := name_key(name):
-            spellings.setdefault(key, Counter())[name.strip()] += 1
+            spellings.setdefault(key, Counter())[name.strip()] += songs
     return spellings
 
 

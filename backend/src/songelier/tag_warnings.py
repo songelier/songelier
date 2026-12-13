@@ -7,7 +7,7 @@ Warnings never block anything: they point at what is probably worth fixing.
 import re
 import unicodedata
 from collections import defaultdict
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 
 from songelier.storage import TrackMetadata
 
@@ -62,13 +62,14 @@ def album_warnings(
     *,
     other_album_artists: set[str],
     imported_by: list[str],
-    known_artists: dict[str, str],
+    in_collection: Callable[[str], str | None],
 ) -> list[str]:
     """What looks wrong about an Album, from its songs' tags.
 
     `other_album_artists` are the other album artists under the same album
     title, `imported_by` who brought the Album into the Collection already,
-    and `known_artists` the Collection's artists by their spelling key.
+    and `in_collection` tells how the Collection spells an artist, if it does
+    so in another way.
     """
     warnings = []
     first = tracks[0]
@@ -89,7 +90,6 @@ def album_warnings(
         warnings.append("No year")
     names = {t.album_artist for t in tracks} | {t.artist for t in tracks}
     for name in sorted(n for n in names if n):
-        known = known_artists.get(spelling_key(name))
-        if known and known != name:
+        if known := in_collection(name):
             warnings.append(f"{name} is spelled {known} in the Collection")
     return warnings

@@ -27,6 +27,7 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from songelier.artist_names import ArtistNames
 from songelier.auth import CurrentMember, current_member
 from songelier.deps import Db, StorageDep
 from songelier.jobs import JobContext, JobOut, WorkerDep, handles, job_out
@@ -49,7 +50,6 @@ from songelier.storage import (
 )
 from songelier.tag_warnings import (
     album_warnings,
-    spelling_key,
     track_warnings,
 )
 from songelier.tags import (
@@ -283,14 +283,12 @@ def album_importers(db: Session, key: str) -> list[str]:
     return sorted({name or "a former Member" for name in names})
 
 
-def collection_artists(db: Session) -> dict[str, str]:
-    """The Collection's artists and album artists, by their spelling key."""
+def collection_artists(db: Session) -> ArtistNames:
+    """How the Collection spells its artists and album artists."""
     rows = db.execute(
-        select(Track.artist, Track.album_artist)
-        .where(Track.in_inbox.is_(False))
-        .distinct()
+        select(Track.artist, Track.album_artist).where(Track.in_inbox.is_(False))
     )
-    return {spelling_key(name): name for row in rows for name in row if name.strip()}
+    return ArtistNames(name for row in rows for name in row)
 
 
 @router.get("")
@@ -332,7 +330,7 @@ def get_inbox(member: CurrentMember, db: Db) -> Inbox:
                     other_album_artists=album_titles[first.album.strip().lower()]
                     - {first.grouping_artist},
                     imported_by=album_importers(db, key) if first.album else [],
-                    known_artists=known,
+                    in_collection=known.in_collection,
                 ),
                 tracks=[
                     InboxTrack(
