@@ -46,7 +46,7 @@ The UI follows the Household Classic style. Read `docs/design.md` before buildin
 - Frontend (from `frontend/`): `npm run dev` (proxies `/api` to port 8000), `npm test`, `npm run lint`, `npm run type-check`, `npm run build`
 - New schema migration (from `backend/`): `uv run alembic revision --autogenerate --rev-id NNNN -m "..."`
 - Production image (from the root): `docker compose up --build`, then http://localhost:8000. `docker compose build && .github/check-image.sh` checks that it works locked down, and `.github/check-instances.sh` checks the instances script
-- Release (only when the user asks): `uv version X.Y.Z` in `backend/`, commit, then push the tag `vX.Y.Z`. CI checks it and publishes the image to `ghcr.io/songelier/songelier`. It gets Debian's newest packages, so when the weekly check of the published image fails, a new release is the answer, if need be with nothing else in it
+- Release (only when the user asks): `uv version X.Y.Z` in `backend/`, commit and push main, and when CI is done with that, push the tag `vX.Y.Z` (pushed together, the two builds get mixed up in the cache, and the release stops itself). CI checks it and publishes the image to `ghcr.io/songelier/songelier`. It gets Debian's newest packages, so when the weekly check of the published image fails, a new release is the answer, if need be with nothing else in it
 
 ### Dev loop
 
