@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 from sqlalchemy import select
 
-from songelier.auth import CurrentMember, current_member
+from songelier.api.auth import CurrentMember, current_member
 from songelier.deps import Db
 from songelier.errors import NotFound
 from songelier.jobs import UNDER_WAY, JobOut, job_out

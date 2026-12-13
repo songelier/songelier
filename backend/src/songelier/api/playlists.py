@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, Response, status
 from pydantic import BaseModel, StringConstraints
 from sqlalchemy.orm import Session
 
-from songelier.auth import CurrentMember, current_member
+from songelier.api.auth import CurrentMember, current_member
 from songelier.deps import Db
 from songelier.models import Member, Playlist
 from songelier.playlists import (

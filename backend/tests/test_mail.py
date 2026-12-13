@@ -250,10 +250,11 @@ def test_a_member_without_an_address_needs_an_admin(
     """Not asked for here: a leaked password would then be enough."""
     add_member("anna")
 
-    refused = give_password(browser(michael), "anna")
+    refused = [give_password(browser(michael), "anna") for _ in range(6)]
 
-    assert refused.status_code == 403
-    assert "Ask an Admin to add it." in refused.json()["detail"]
+    # The right password never counts as a failed login.
+    assert [r.status_code for r in refused] == [403] * 6
+    assert "Ask an Admin to add it." in refused[0].json()["detail"]
     assert give_password(browser(michael), "anna", "wrong one").status_code == 401
     assert change(michael, "anna", email="anna@example.com").status_code == 200
     log_in_by_mail(michael, outbox, "anna")
@@ -557,7 +558,8 @@ def test_logging_them_out_everywhere_stops_mail_to_the_address(
     url = f"/api/members/{row(michael, 'mette')['id']}/link"
     made = michael.post(url, json={"send": True, "log_out": True}).json()
 
-    assert made["link"] is not None
+    # An Admin passes it on. Mailing it wasn't even tried.
+    assert (made["link"] is not None, made["mail_problem"]) == (True, None)
     forgot(michael, "mette")
     assert outbox == []
     assert use_link(browser(michael), made["link"]).json()["email_confirmed"] is False

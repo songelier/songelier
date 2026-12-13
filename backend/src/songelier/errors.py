@@ -25,3 +25,19 @@ class Conflict(DomainError):
 
 class NoRoom(DomainError):
     """The server's disk is too full for it."""
+
+
+class NotLoggedIn(DomainError):
+    """Nobody is logged in here, or they didn't show that they may be."""
+
+
+class NotAllowed(DomainError):
+    """It is known who asks, and they may not."""
+
+
+class TooMany(DomainError):
+    """It was tried too often. It may be tried again after this many seconds."""
+
+    def __init__(self, message: str, retry_after: int) -> None:
+        super().__init__(message)
+        self.retry_after = retry_after

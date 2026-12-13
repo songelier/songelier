@@ -1,11 +1,14 @@
 """Members: creating them, their passwords and their personal settings."""
 
+import json
 import re
 from enum import StrEnum
+from typing import Any
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from songelier.errors import Refused
 from songelier.models import Member
 from songelier.passwords import hash_password, verify
 
@@ -33,7 +36,7 @@ class Theme(StrEnum):
     DARK = "dark"
 
 
-class MemberError(ValueError):
+class MemberError(Refused):
     """A request about Members that can't be carried out; the message says why."""
 
 
@@ -41,6 +44,13 @@ def password_matches(member: Member | None, password: str) -> bool:
     """Check a password, taking the same time whether or not the Member exists
     and has chosen one."""
     return verify(member.password_hash if member else None, password)
+
+
+def check_own_password(member: Member, password: str) -> None:
+    """Refuse a Member who changes something important and doesn't give their
+    current password."""
+    if not password_matches(member, password):
+        raise Refused("Current password is wrong.")
 
 
 def has_joined(member: Member) -> bool:
@@ -113,3 +123,33 @@ def _least_used_color(db: Session) -> MemberColor:
         db.execute(select(Member.color, func.count()).group_by(Member.color)).all()
     )
     return min(MemberColor, key=lambda color: used.get(color, 0))
+
+
+# Preferences.
+
+# Room for every list's columns and sort order, and more, but not for abuse.
+MAX_PREFERENCES_BYTES = 16 * 1024
+
+
+def save_preferences(member: Member, changes: dict[str, Any]) -> None:
+    """Save some of the Member's preferences: each top-level key given replaces
+    the one saved, and None removes it."""
+    merged = {**member.preferences, **changes}
+    merged = {key: value for key, value in merged.items() if value is not None}
+    if len(json.dumps(merged)) > MAX_PREFERENCES_BYTES:
+        raise Refused("Preferences are too big.")
+    member.preferences = merged
+
+
+# How a Member's song lists look: columns, sort orders and the view the app
+# opens on. "Reset views" forgets them, and leaves any other preference.
+VIEW_PREFERENCES = ("columns", "sort", "view")
+
+
+def reset_views(member: Member) -> None:
+    """Forget how the Member's song lists look, back to the defaults."""
+    member.preferences = {
+        key: value
+        for key, value in member.preferences.items()
+        if key not in VIEW_PREFERENCES
+    }

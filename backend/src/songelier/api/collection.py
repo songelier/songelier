@@ -7,9 +7,9 @@ from fastapi import APIRouter, Depends, Form, UploadFile, status
 from pydantic import BaseModel
 
 from songelier import collection
+from songelier.api.auth import CurrentMember, current_member, require_admin
 from songelier.api.browse import add_browse_routes
 from songelier.api.uploads import MAX_COVER_UPLOAD, UploadRoute, cover_bytes
-from songelier.auth import CurrentMember, current_member, require_admin
 from songelier.collection import DeletionPreview
 from songelier.deps import Db, StorageDep, WorkerDep
 from songelier.errors import Refused

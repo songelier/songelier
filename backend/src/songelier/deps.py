@@ -1,5 +1,5 @@
 """What routes ask for: a database session, and what the app has one of. The
-logged-in Member is in `auth`."""
+logged-in Member is in `api/auth.py`."""
 
 from collections.abc import Iterator
 from typing import Annotated

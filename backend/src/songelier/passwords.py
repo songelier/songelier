@@ -12,6 +12,8 @@ from pathlib import Path
 from argon2 import PasswordHasher
 from argon2.exceptions import VerificationError
 
+from songelier.errors import Refused
+
 MIN_LENGTH = 10
 MAX_LENGTH = 200
 # A common word with up to this many digits or signs behind it is still
@@ -25,7 +27,7 @@ _hasher = PasswordHasher()
 _DUMMY_HASH = _hasher.hash("not a real password")
 
 
-class PasswordError(ValueError):
+class PasswordError(Refused):
     """A password that can't be chosen; the message says why."""
 
 

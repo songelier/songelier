@@ -6,7 +6,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from fastapi.responses import FileResponse, Response
 
-from songelier.auth import CurrentMember, current_member
+from songelier.api.auth import CurrentMember, current_member
 from songelier.deps import Db, StorageDep
 from songelier.errors import NotFound
 from songelier.ffmpeg import TranscodeBusy, TranscodeError

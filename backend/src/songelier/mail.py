@@ -15,6 +15,7 @@ from email.headerregistry import Address
 from email.message import EmailMessage
 from email.utils import format_datetime, make_msgid
 
+from songelier.errors import DomainError
 from songelier.models import utcnow
 from songelier.settings import MailSettings, Settings
 
@@ -23,7 +24,7 @@ logger = logging.getLogger(__name__)
 TIMEOUT_SECONDS = 20
 
 
-class MailError(Exception):
+class MailError(DomainError):
     """A mail that couldn't be sent; the message says why, for people."""
 
 

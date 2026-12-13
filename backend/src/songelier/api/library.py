@@ -7,8 +7,8 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 
 from songelier import library
+from songelier.api.auth import CurrentMember, current_member
 from songelier.api.browse import add_browse_routes
-from songelier.auth import CurrentMember, current_member
 from songelier.deps import Db
 from songelier.errors import NotFound
 from songelier.models import utcnow

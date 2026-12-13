@@ -30,16 +30,9 @@ WEB = {"fastapi", "starlette"}
 # Modules that aren't split into routes and domain yet, or that use one that
 # isn't. It only gets shorter: issue #37 has the steps.
 EXCEPTIONS = {
-    "api_keys",
-    "auth",
-    "email_addresses",
-    "limits",
-    "logins",
-    "member_management",
     "migrate",
     "migration_report",
     "migration_upload",
-    "password_links",
 }
 
 
@@ -91,6 +84,11 @@ def test_nothing_below_the_entrances_knows_about_the_web() -> None:
 
     assert about_the_web - EXCEPTIONS == set(), "These have to do without the web"
     assert EXCEPTIONS - about_the_web == set(), "These are no exception any more"
+
+
+def test_the_command_line_does_without_the_web() -> None:
+    used = imports()["cli"]
+    assert not {name for name in used if name == "web" or package(name) in ENTRANCES}
 
 
 def test_what_keeps_things_knows_nothing_of_the_domain() -> None:

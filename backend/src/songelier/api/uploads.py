@@ -20,9 +20,10 @@ from fastapi.routing import APIRoute
 from sqlalchemy.orm import Session
 from starlette.types import Message
 
+from songelier.api.auth import visitor_of
 from songelier.audio_files import MAX_IMAGE_BYTES
-from songelier.auth import valid_session
 from songelier.errors import NO_ROOM
+from songelier.sessions import valid_session
 from songelier.storage import has_room
 
 # For the routes that take one cover: the picture, and the form around it.
@@ -47,7 +48,7 @@ def _require_room(folder: Path, needed: int = 0) -> None:
 def _check(request: Request) -> None:
     """The login, then room for what the request says it sends."""
     with Session(request.app.state.engine) as db:
-        valid_session(request, db)
+        valid_session(db, visitor_of(request))
     length = request.headers.get("content-length", "")
     size = int(length) if length.isdecimal() else 0
     # It is stored twice for a moment: as it comes in, then with the Inbox.

@@ -11,22 +11,17 @@ import hmac
 import logging
 import secrets
 from collections.abc import Callable, Iterable
-from datetime import datetime, timedelta
+from datetime import timedelta
 
-from fastapi import APIRouter, Depends, HTTPException, Response, status
-from pydantic import BaseModel, Field
 from sqlalchemy import Engine, select, text
 from sqlalchemy.orm import Session
 
-from songelier.auth import CurrentMember, current_member
-from songelier.deps import Db, VaultDep
+from songelier.errors import NotFound, Refused
 from songelier.members import find_member
 from songelier.models import ApiKey, Member, utcnow
 from songelier.vault import Vault
 
 logger = logging.getLogger(__name__)
-
-router = APIRouter(prefix="/api/me/api-keys", dependencies=[Depends(current_member)])
 
 # How often a key's "last used" time is written, at most.
 USED_EVERY = timedelta(minutes=5)
@@ -64,23 +59,6 @@ def encrypt_readable_keys(engine: Engine, vault: Vault) -> None:
             why,
             broken,
         )
-
-
-class NewApiKey(BaseModel):
-    name: str = Field(min_length=1, max_length=60)
-
-
-class ApiKeyOut(BaseModel):
-    id: int
-    name: str
-    created_at: datetime
-    last_used_at: datetime | None
-    works: bool  # not without the secret key it was made with
-
-
-class CreatedApiKey(ApiKeyOut):
-    # The key itself, shown this once.
-    key: str
 
 
 def _used(db: Session, api_key: ApiKey) -> Member:
@@ -129,51 +107,34 @@ def member_for_login(
     return None if api_key is None else _used(db, api_key)
 
 
-def _out(vault: Vault, api_key: ApiKey) -> ApiKeyOut:
-    return ApiKeyOut(
-        id=api_key.id,
-        name=api_key.name,
-        created_at=api_key.created_at,
-        last_used_at=api_key.last_used_at,
-        works=vault.decrypt(api_key.encrypted_key) is not None,
+def keys_of(db: Session, member: Member) -> list[ApiKey]:
+    """The Member's keys, newest first."""
+    return list(
+        db.scalars(
+            select(ApiKey)
+            .where(ApiKey.member_id == member.id)
+            .order_by(ApiKey.created_at.desc(), ApiKey.id.desc())
+        )
     )
 
 
-@router.get("")
-def list_keys(member: CurrentMember, db: Db, vault: VaultDep) -> list[ApiKeyOut]:
-    """The Member's own keys, newest first."""
-    keys = db.scalars(
-        select(ApiKey)
-        .where(ApiKey.member_id == member.id)
-        .order_by(ApiKey.created_at.desc(), ApiKey.id.desc())
-    )
-    return [_out(vault, k) for k in keys]
-
-
-@router.post("", status_code=status.HTTP_201_CREATED)
-def create_key(
-    body: NewApiKey, member: CurrentMember, db: Db, vault: VaultDep
-) -> CreatedApiKey:
-    """Make a key for a phone app. The answer holds the key, the only time it
-    is ever shown."""
+def new_key(db: Session, vault: Vault, member: Member, name: str) -> tuple[ApiKey, str]:
+    """Make a key for a phone app, and commit. Gives the key itself too, the
+    only time it can be shown."""
     if not vault.on:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, PHONE_APPS_OFF)
-    name = body.name.strip()
-    if not name:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Name the key.")
+        raise Refused(PHONE_APPS_OFF)
     key = secrets.token_urlsafe(32)
     api_key = ApiKey(member_id=member.id, name=name, encrypted_key=vault.encrypt(key))
     db.add(api_key)
     db.commit()
-    return CreatedApiKey(**_out(vault, api_key).model_dump(), key=key)
+    return api_key, key
 
 
-@router.delete("/{key_id}", status_code=status.HTTP_204_NO_CONTENT)
-def revoke_key(key_id: int, member: CurrentMember, db: Db) -> Response:
-    """Revoke one of the Member's own keys. It stops working at once."""
+def revoke_key(db: Session, member: Member, key_id: int) -> None:
+    """Revoke one of the Member's own keys, and commit. It stops working at
+    once."""
     api_key = db.get(ApiKey, key_id)
     if api_key is None or api_key.member_id != member.id:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "No such API key.")
+        raise NotFound("No such API key.")
     db.delete(api_key)
     db.commit()
-    return Response(status_code=status.HTTP_204_NO_CONTENT)

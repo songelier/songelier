@@ -45,7 +45,7 @@ class Member(Base):
     color: Mapped[str] = mapped_column(String(20))
     theme: Mapped[str] = mapped_column(String(10), default="system")
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
-    # When they last used the app, to the nearest few minutes (see auth.py).
+    # When they last used the app, to the nearest few minutes (see sessions.py).
     last_seen_at: Mapped[datetime | None]
     # Their choices in the app, such as song list columns, sort orders and the
     # view last chosen: a JSON object the app reads and writes.
@@ -63,7 +63,7 @@ class LoginSession(Base):
     )
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
     expires_at: Mapped[datetime]
-    # For the Member to know it by (logins.py). None from before these were
+    # For the Member to know it by (sessions.py). None from before these were
     # kept, until it is used again.
     device: Mapped[str | None] = mapped_column(String(60))  # devices.py
     last_used_at: Mapped[datetime | None]  # to the nearest few minutes

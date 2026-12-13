@@ -15,13 +15,13 @@ from ipaddress import IPv6Address, IPv6Network, ip_address
 from math import ceil
 from typing import Literal
 
-from fastapi import HTTPException, Request, Response, status
 from sqlalchemy import ColumnElement, delete, select
 from sqlalchemy.orm import Session
 
+from songelier.errors import TooMany
 from songelier.models import FailedLogin, KnownBrowser, MailRequest, Member, utcnow
-from songelier.settings import Settings
 from songelier.tokens import hash_token
+from songelier.visitors import Visitor
 
 logger = logging.getLogger(__name__)
 
@@ -76,27 +76,18 @@ def _retry_after(db: Session, now: datetime, limits: list[_Limit]) -> int:
     return max((int(w.total_seconds()) + 1 for w in waits), default=0)
 
 
-def _too_many(message: str, retry_after: int) -> HTTPException:
-    return HTTPException(
-        status.HTTP_429_TOO_MANY_REQUESTS,
-        message,
-        headers={"Retry-After": str(retry_after)},
-    )
-
-
-def _client(request: Request) -> str:
-    """Where a request comes from, to count by. A whole IPv6 network is one
+def _client(visitor: Visitor) -> str:
+    """Where a visitor comes from, to count by. A whole IPv6 network is one
     client, as anyone who has one has all its addresses to themselves."""
-    host = request.client.host if request.client else "unknown"
     try:
-        address = ip_address(host)
+        address = ip_address(visitor.address)
     except ValueError:
-        return host
+        return visitor.address
     if isinstance(address, IPv6Address):
         if address.ipv4_mapped:
             return str(address.ipv4_mapped)
         return str(IPv6Network((int(address), 64), strict=False))
-    return host
+    return visitor.address
 
 
 # Logging in.
@@ -119,10 +110,10 @@ class LoginAttempt:
 
 
 def start_attempt(
-    db: Session, request: Request, username: str, member: Member | None
+    db: Session, visitor: Visitor, username: str, member: Member | None
 ) -> LoginAttempt:
-    """Let someone try to log in, or refuse with 429 after too many wrong
-    passwords. The same for a username that doesn't exist.
+    """Let someone try to log in, or refuse with TooMany after too many
+    wrong passwords. The same for a username that doesn't exist.
 
     It counts as failed until forget_failures, so that many tries at the same
     moment can't get past the limit. Deleting locks the database for others
@@ -131,8 +122,8 @@ def start_attempt(
     db.execute(delete(FailedLogin).where(FailedLogin.at <= now - DAY))
     attempt = LoginAttempt(
         username=username.strip().lower(),
-        client=_client(request),
-        browser=_known_browser(db, request, member),
+        client=_client(visitor),
+        browser=_known_browser(db, visitor, member),
     )
     mine = attempt.counted
     if attempt.browser:
@@ -149,10 +140,8 @@ def start_attempt(
         ]
     if retry_after := _retry_after(db, now, limits):
         db.commit()
-        log_failure("Login refused after too many failed ones", request, member)
-        raise _too_many(
-            f"Too many failed logins. {_try_again(retry_after)}", retry_after
-        )
+        log_failure("Login refused after too many failed ones", visitor, member)
+        raise TooMany(f"Too many failed logins. {_try_again(retry_after)}", retry_after)
     db.add(
         FailedLogin(
             username=attempt.username,
@@ -181,42 +170,33 @@ def forget_failures(db: Session, attempt: LoginAttempt) -> None:
     db.execute(delete(FailedLogin).where(attempt.counted))
 
 
-def log_failure(what: str, request: Request, member: Member | None) -> None:
+def log_failure(what: str, visitor: Visitor, member: Member | None) -> None:
     """For whoever runs the instance, to be alerted or to block an address.
     Not what was typed for a username nobody has: it may be a password."""
     name = member.username if member else "an unknown username"
-    address = request.client.host if request.client else "unknown"
-    logger.warning("%s: %s, from %s", what, name, address)
+    logger.warning("%s: %s, from %s", what, name, visitor.address)
 
 
 # Known browsers.
 
 
-def _browser_cookie(settings: Settings) -> str:
-    return "__Host-browser" if settings.secure_cookies else "browser"
-
-
-def _known_browser(db: Session, request: Request, member: Member | None) -> str | None:
+def _known_browser(db: Session, visitor: Visitor, member: Member | None) -> str | None:
     """The hash of the browser's token, if the Member has logged in there."""
-    token = request.cookies.get(_browser_cookie(request.app.state.settings))
-    if token is None or member is None:
+    if visitor.browser is None or member is None:
         return None
-    known = db.get(KnownBrowser, (hash_token(token), member.id))
+    known = db.get(KnownBrowser, (hash_token(visitor.browser), member.id))
     if known is None or known.used_at <= utcnow() - BROWSER_KEPT:
         return None
     return known.token_hash
 
 
-def remember_browser(
-    db: Session, request: Request, response: Response, member: Member
-) -> None:
-    """The Member logged in here, so this browser is known for them. Several
-    Members may share one. Its token is no way in: it only tells browsers
-    apart."""
+def remember_browser(db: Session, visitor: Visitor, member: Member) -> str:
+    """The Member logged in here, so this browser is known for them. Gives the
+    token it has to keep. Several Members may share a browser. Its token is no
+    way in: it only tells browsers apart."""
     now = utcnow()
     db.execute(delete(KnownBrowser).where(KnownBrowser.used_at <= now - BROWSER_KEPT))
-    settings: Settings = request.app.state.settings
-    token = request.cookies.get(_browser_cookie(settings))
+    token = visitor.browser
     if token is None or not db.scalar(
         select(KnownBrowser.token_hash)
         .where(KnownBrowser.token_hash == hash_token(token))
@@ -226,19 +206,12 @@ def remember_browser(
     db.merge(
         KnownBrowser(token_hash=hash_token(token), member_id=member.id, used_at=now)
     )
-    response.set_cookie(
-        _browser_cookie(settings),
-        token,
-        max_age=int(BROWSER_KEPT.total_seconds()),
-        httponly=True,
-        secure=settings.secure_cookies,
-        samesite="lax",
-    )
+    return token
 
 
-def forget_browsers(db: Session, member: Member, but: Request | None = None) -> None:
-    """The Member's browsers are no longer known, except the one making this
-    request when it is given."""
+def forget_browsers(db: Session, member: Member, but: Visitor | None = None) -> None:
+    """The Member's browsers are no longer known, except the one that this
+    visitor uses when it is given."""
     this_one = _known_browser(db, but, member) if but else None
     db.execute(
         delete(KnownBrowser).where(
@@ -253,15 +226,15 @@ def forget_browsers(db: Session, member: Member, but: Request | None = None) -> 
 
 
 def limit_mail_requests(
-    db: Session, request: Request, kind: MailKind, username: str
+    db: Session, visitor: Visitor, kind: MailKind, username: str
 ) -> None:
-    """Count a request for a mail, or refuse it with 429 when there were too
+    """Count a request for a mail, or refuse it with TooMany when there were too
     many. The same for a username that doesn't exist, so it tells nothing.
 
     Login codes aren't limited per client: they take the right password, and a
     household may share one address."""
     username = username.strip().lower()
-    client = _client(request)
+    client = _client(visitor)
     now = utcnow()
     db.execute(delete(MailRequest).where(MailRequest.at <= now - DAY))
     same_kind = MailRequest.kind == kind
@@ -275,6 +248,6 @@ def limit_mail_requests(
         db.add(MailRequest(kind=kind, username=username, client=client, at=now))
     db.commit()
     if retry_after:
-        raise _too_many(
+        raise TooMany(
             TOO_MANY_CODES if kind == "login" else TOO_MANY_MAILS, retry_after
         )

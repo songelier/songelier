@@ -12,25 +12,18 @@ their Inbox, files and all (ADR-0005). The songs they Imported into the
 Collection stay, with "Imported by" left empty.
 """
 
+from collections.abc import Sequence
 from datetime import datetime
-from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Response, status
 from pydantic import BaseModel
 from sqlalchemy import Select, delete, func, select
 from sqlalchemy.orm import Session
 
-from songelier.auth import log_out_everywhere, require_admin, reset_views
-from songelier.deps import Db, MailerDep, StorageDep
 from songelier.email_addresses import change_email, check_email, unconfirm
+from songelier.errors import Conflict, NotFound, Refused
 from songelier.jobs import UNDER_WAY
 from songelier.mail import Mailer, MailError
-from songelier.members import (
-    MemberColor,
-    MemberError,
-    create_member,
-    has_joined,
-)
+from songelier.members import MemberColor, create_member, has_joined
 from songelier.models import (
     ApiKey,
     Job,
@@ -41,15 +34,11 @@ from songelier.models import (
     Track,
 )
 from songelier.password_links import NewLink, can_mail, mail_link, make_link
+from songelier.sessions import log_out_everywhere
+from songelier.storage import Storage
 from songelier.tracks import delete_tracks
 
 LAST_ADMIN = "There must always be at least one Admin."
-
-
-current_admin = require_admin("Only Admins can manage Members.")
-CurrentAdmin = Annotated[Member, Depends(current_admin)]
-
-router = APIRouter(prefix="/api/members", dependencies=[Depends(current_admin)])
 
 
 class MemberRow(BaseModel):
@@ -71,29 +60,6 @@ class MemberRow(BaseModel):
     link_expires_at: datetime | None  # of their invite or reset link, if any
 
 
-class MemberList(BaseModel):
-    members: list[MemberRow]
-
-
-class NewMember(BaseModel):
-    username: str
-    email: str | None = None
-    admin: bool = False
-    send: bool = False  # mail them the link
-
-
-class MemberChange(BaseModel):
-    """What to change; anything left out stays. No email address removes it."""
-
-    admin: bool | None = None
-    email: str | None = None
-
-
-class LinkRequest(BaseModel):
-    log_out: bool = False  # everywhere, now, and not when the link is used
-    send: bool = False  # mail them the link
-
-
 class MemberWithLink(BaseModel):
     """The Member and the link just made for them. It is shown this once, and
     only if it wasn't mailed."""
@@ -110,7 +76,17 @@ def _counts(db: Session, statement: Select) -> dict[int, int]:
     return {key: count for key, count in db.execute(statement) if key is not None}
 
 
-def _rows(db: Session, members: list[Member]) -> list[MemberRow]:
+def rows(db: Session) -> list[MemberRow]:
+    """Every Member by name, with what they hold."""
+    members = db.scalars(select(Member).order_by(func.lower(Member.username)))
+    return _rows(db, members.all())
+
+
+def row(db: Session, member: Member) -> MemberRow:
+    return _rows(db, [member])[0]
+
+
+def _rows(db: Session, members: Sequence[Member]) -> list[MemberRow]:
     songs = _counts(
         db,
         select(LibraryEntry.member_id, func.count()).group_by(LibraryEntry.member_id),
@@ -152,10 +128,10 @@ def _rows(db: Session, members: list[Member]) -> list[MemberRow]:
     ]
 
 
-def _member(db: Session, member_id: int) -> Member:
+def find(db: Session, member_id: int) -> Member:
     member = db.get(Member, member_id)
     if member is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "No such Member.")
+        raise NotFound("No such Member.")
     return member
 
 
@@ -171,26 +147,19 @@ def _is_last_admin(db: Session, member: Member) -> bool:
     return member.admin and not others
 
 
-def _refuse(message: str) -> HTTPException:
-    return HTTPException(status.HTTP_400_BAD_REQUEST, message)
-
-
-@router.get("")
-def list_members(db: Db) -> MemberList:
-    """Every Member by name, with what they hold."""
-    members = list(db.scalars(select(Member).order_by(func.lower(Member.username))))
-    return MemberList(members=_rows(db, members))
-
-
-@router.post("", status_code=status.HTTP_201_CREATED)
-def add_member(body: NewMember, db: Db, mailer: MailerDep) -> MemberWithLink:
+def add_member(
+    db: Session,
+    mailer: Mailer,
+    username: str,
+    *,
+    email: str | None,
+    admin: bool,
+    send: bool,
+) -> MemberWithLink:
     """A new Member, and the invite link to send them, or mailed to them."""
-    try:
-        email = check_email(body.email, needed=mailer.on)
-        member = create_member(db, body.username, admin=body.admin, email=email)
-    except MemberError as error:
-        raise _refuse(str(error)) from None
-    return _with_link(db, member, make_link(db, member), mailer if body.send else None)
+    email = check_email(email, needed=mailer.on)
+    member = create_member(db, username, admin=admin, email=email)
+    return _with_link(db, member, make_link(db, member), mailer if send else None)
 
 
 def _with_link(
@@ -208,7 +177,7 @@ def _with_link(
         problem = "They have no confirmed email address."
     db.commit()
     return MemberWithLink(
-        member=_rows(db, [member])[0],
+        member=row(db, member),
         link=None if mailed_to else link.path,
         expires_at=link.expires_at,
         mailed_to=mailed_to,
@@ -216,94 +185,69 @@ def _with_link(
     )
 
 
-@router.patch("/{member_id}")
-def change_member(
-    member_id: int,
-    body: MemberChange,
-    admin: CurrentAdmin,
-    db: Db,
-    mailer: MailerDep,
-) -> MemberRow:
-    """Grant or revoke the admin property, never from the last Admin, or change
-    a Member's email address. It can't be removed on an instance that mails."""
-    member = _member(db, member_id)
-    if body.admin is not None:
-        if not body.admin and _is_last_admin(db, member):
-            raise _refuse(LAST_ADMIN)
-        member.admin = body.admin
-    if "email" in body.model_fields_set:
-        if member.id == admin.id:
-            raise _refuse("You change your own email address in Settings.")
-        try:
-            change_email(db, member, check_email(body.email, needed=mailer.on))
-        except MemberError as error:
-            raise _refuse(str(error)) from None
-    db.commit()
-    return _rows(db, [member])[0]
+def set_admin(db: Session, member: Member, admin: bool) -> None:
+    """Grant or revoke the admin property, never from the last Admin. Not
+    committed."""
+    if not admin and _is_last_admin(db, member):
+        raise Refused(LAST_ADMIN)
+    member.admin = admin
 
 
-@router.post("/{member_id}/link", status_code=status.HTTP_201_CREATED)
+def set_email(
+    db: Session, mailer: Mailer, admin: Member, member: Member, email: str | None
+) -> None:
+    """Change another Member's email address. It can't be removed on an instance
+    that mails. Not committed."""
+    if member.id == admin.id:
+        raise Refused("You change your own email address in Settings.")
+    change_email(db, member, check_email(email, needed=mailer.on))
+
+
 def new_link(
-    member_id: int,
-    body: LinkRequest,
-    admin: CurrentAdmin,
-    db: Db,
-    mailer: MailerDep,
+    db: Session,
+    mailer: Mailer,
+    admin: Member,
+    member: Member,
+    *,
+    log_out: bool,
+    send: bool,
 ) -> MemberWithLink:
     """A new link for a Member to choose a password with, in place of any they
     had: an invite link if they haven't joined yet, or else a reset link. With
     `log_out`, their password, sessions and API keys stop working now, and
     their address is no longer confirmed: whoever took over the account may
     have the mailbox too, or have put in their own."""
-    member = _member(db, member_id)
     if member.id == admin.id:
         # It would get around the current password, which Settings asks for.
-        raise _refuse("You change your own password in Settings.")
+        raise Refused("You change your own password in Settings.")
     link = make_link(db, member)
-    if body.log_out:
+    if log_out:
         member.password_hash = None
         log_out_everywhere(db, member)
         unconfirm(db, member)
-    by_mail = body.send and not body.log_out
+    by_mail = send and not log_out
     return _with_link(db, member, link, mailer if by_mail else None)
 
 
-@router.post("/{member_id}/revoke-api-keys")
-def revoke_api_keys(member_id: int, db: Db) -> MemberRow:
-    """Revoke all of a Member's API keys, for a lost phone: every phone app
-    using one stops working at once. They can make new ones in Settings."""
-    member = _member(db, member_id)
+def revoke_api_keys(db: Session, member: Member) -> None:
+    """Revoke all of a Member's API keys, and commit."""
     db.execute(delete(ApiKey).where(ApiKey.member_id == member.id))
     db.commit()
-    return _rows(db, [member])[0]
 
 
-@router.post("/{member_id}/reset-views", status_code=status.HTTP_204_NO_CONTENT)
-def reset_member_views(member_id: int, db: Db) -> Response:
-    """Put a Member's views back to the defaults, for one who got lost."""
-    reset_views(_member(db, member_id))
-    db.commit()
-    return Response(status_code=status.HTTP_204_NO_CONTENT)
-
-
-@router.delete("/{member_id}", status_code=status.HTTP_204_NO_CONTENT)
-def remove_member(
-    member_id: int, admin: CurrentAdmin, db: Db, storage: StorageDep
-) -> Response:
+def remove_member(db: Session, storage: Storage, admin: Member, member: Member) -> None:
     """Remove a Member and everything that is theirs alone (see above)."""
-    member = _member(db, member_id)
     if member.id == admin.id:
-        raise _refuse("You can't remove yourself. Another Admin can.")
+        raise Refused("You can't remove yourself. Another Admin can.")
     if _is_last_admin(db, member):
-        raise _refuse(LAST_ADMIN)
+        raise Refused(LAST_ADMIN)
     busy = db.scalar(
         select(func.count()).where(
             Job.member_id == member.id, Job.status.in_(UNDER_WAY)
         )
     )
     if busy:
-        raise HTTPException(
-            status.HTTP_409_CONFLICT,
+        raise Conflict(
             f"{member.username} has work in progress, such as an Import."
             " Try again when it's done.",
         )
@@ -313,4 +257,3 @@ def remove_member(
     delete_tracks(db, storage, waiting.all())
     db.delete(member)
     db.commit()
-    return Response(status_code=status.HTTP_204_NO_CONTENT)

@@ -24,9 +24,9 @@ from sqlalchemy import ColumnElement, delete, func, select
 from sqlalchemy.dialects.sqlite import insert
 from sqlalchemy.orm import Session
 
+from songelier.api.auth import require_admin
 from songelier.api.uploads import UploadRoute
 from songelier.audio_files import TrackMetadata
-from songelier.auth import require_admin
 from songelier.deps import Db
 from songelier.itunes_library import LibraryFileError, read_library
 from songelier.listening_history import history_of

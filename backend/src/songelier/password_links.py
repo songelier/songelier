@@ -18,23 +18,18 @@ import secrets
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
-from fastapi import APIRouter, HTTPException, Request, Response, status
-from pydantic import BaseModel, Field
 from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session
 
-from songelier.auth import (
-    MemberOut,
-    log_out_everywhere,
-    start_session,
-)
-from songelier.deps import Db, MailerDep
+from songelier.errors import NotFound, Refused
 from songelier.limits import limit_mail_requests
 from songelier.mail import Mailer
 from songelier.members import find_member, has_joined
 from songelier.models import FailedLogin, Member, PasswordLink, utcnow
-from songelier.passwords import PasswordError, hash_password
+from songelier.passwords import hash_password
+from songelier.sessions import log_out_everywhere
 from songelier.tokens import hash_token
+from songelier.visitors import Visitor
 
 PAGE = "/set-password"
 INVITE_LASTS = timedelta(days=7)
@@ -42,8 +37,6 @@ RESET_LASTS = timedelta(days=1)
 
 # The same for a link that was used, replaced, has expired or never existed.
 NO_LONGER_WORKS = "This link no longer works. Ask an Admin for a new one."
-
-router = APIRouter(prefix="/api/password-links")
 
 
 @dataclass(frozen=True)
@@ -122,44 +115,22 @@ def _mail(member: Member, address: str) -> tuple[str, str]:
     )
 
 
-class ForgottenPassword(BaseModel):
-    username: str = Field(max_length=200)
-
-
-@router.post("/request", status_code=status.HTTP_202_ACCEPTED)
-def request_link(
-    body: ForgottenPassword, request: Request, db: Db, mailer: MailerDep
-) -> None:
+def request_link(db: Session, visitor: Visitor, mailer: Mailer, username: str) -> None:
     """Mail a reset link to a Member who forgot their password, if they have a
-    confirmed address. The answer doesn't tell: all that depends on the
-    username happens afterwards."""
+    confirmed address. Nothing here tells: all that depends on the username
+    happens afterwards."""
     if not mailer.on:
-        raise HTTPException(
-            status.HTTP_400_BAD_REQUEST, "Ask an Admin for a link to choose a password."
-        )
-    limit_mail_requests(db, request, "reset", body.username)
-    engine = request.app.state.engine
+        raise Refused("Ask an Admin for a link to choose a password.")
+    limit_mail_requests(db, visitor, "reset", username)
+    engine = db.get_bind()
 
     def mail_it() -> None:
         with Session(engine) as later:
-            member = find_member(later, body.username)
+            member = find_member(later, username)
             if member is not None and member.email_confirmed:
                 mail_link(later, mailer, member, make_link(later, member))
 
     mailer.later(mail_it)
-
-
-class OpenedLink(BaseModel):
-    token: str
-
-
-class UsedLink(OpenedLink):
-    password: str
-
-
-class LinkOut(BaseModel):
-    username: str
-    invited: bool  # rather than resetting a password
 
 
 def _works(token: str) -> tuple:
@@ -170,38 +141,25 @@ def _works(token: str) -> tuple:
     )
 
 
-def _member(db: Session, token: str) -> Member:
-    """Whose link it is, or 404."""
+def whose_link(db: Session, token: str) -> Member:
+    """Whose link it is, or NotFound."""
     member = db.scalar(select(Member).join(PasswordLink).where(*_works(token)))
     if member is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, NO_LONGER_WORKS)
+        raise NotFound(NO_LONGER_WORKS)
     return member
 
 
-@router.post("/open")
-def open_link(body: OpenedLink, db: Db) -> LinkOut:
-    """Whose link it is. It can still be used after this."""
-    member = _member(db, body.token)
-    return LinkOut(username=member.username, invited=not has_joined(member))
-
-
-@router.post("/use")
-def use_link(body: UsedLink, request: Request, response: Response, db: Db) -> MemberOut:
-    """Choose a password with a link, which uses it up, and log in. The
-    Member's other devices and their phone apps are logged out."""
-    member = _member(db, body.token)
-    try:
-        password_hash = hash_password(body.password, member.username)
-    except PasswordError as error:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, str(error)) from None
+def use_link(db: Session, token: str, password: str) -> Member:
+    """Choose a password with a link, which uses it up. The Member's other
+    devices and their phone apps are logged out. Not committed."""
+    member = whose_link(db, token)
+    password_hash = hash_password(password, member.username)
     # Of two uses at the same moment, only one finds the link to delete.
     used = db.execute(
-        delete(PasswordLink)
-        .where(*_works(body.token))
-        .returning(PasswordLink.mailed_to)
+        delete(PasswordLink).where(*_works(token)).returning(PasswordLink.mailed_to)
     ).one_or_none()
     if used is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, NO_LONGER_WORKS)
+        raise NotFound(NO_LONGER_WORKS)
     if used.mailed_to is not None and used.mailed_to == member.email:
         member.email_confirmed = True
     log_out_everywhere(db, member)
@@ -209,5 +167,4 @@ def use_link(body: UsedLink, request: Request, response: Response, db: Db) -> Me
         delete(FailedLogin).where(FailedLogin.username == member.username.lower())
     )
     member.password_hash = password_hash
-    start_session(db, request, response, member)
-    return MemberOut.model_validate(member, from_attributes=True)
+    return member

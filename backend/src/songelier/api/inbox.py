@@ -5,9 +5,9 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, File, Form, UploadFile, status
 
 from songelier import inbox
+from songelier.api.auth import CurrentMember, current_member
 from songelier.api.library import TrackSelection
 from songelier.api.uploads import MAX_COVER_UPLOAD, UploadRoute, cover_bytes
-from songelier.auth import CurrentMember, current_member
 from songelier.deps import Db, StorageDep, WorkerDep
 from songelier.imports import SentFile, start_import
 from songelier.inbox import Inbox
