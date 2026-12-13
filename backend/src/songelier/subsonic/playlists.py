@@ -13,6 +13,7 @@ from typing import Any
 from songelier.members import is_called
 from songelier.models import Playlist
 from songelier.playlists import (
+    LONGEST_NAME,
     add_songs_to,
     new_playlist,
     own_playlist,
@@ -51,6 +52,16 @@ def _playlist(call: Call, value: str) -> Playlist:
     if number is None:
         raise SubsonicError(NOT_FOUND, "There's no such playlist.")
     return own_playlist(call.db, call.me, number)
+
+
+def _name(call: Call) -> str:
+    """The name given for a Playlist, or nothing."""
+    name = call.params.get("name", "").strip()
+    if len(name) > LONGEST_NAME:
+        raise SubsonicError(
+            GENERIC, f"That name is too long: {LONGEST_NAME} characters at most."
+        )
+    return name
 
 
 def _songs(values: list[str]) -> list[int]:
@@ -110,15 +121,16 @@ def create_playlist(call: Call) -> dict[str, Any]:
     """A new Playlist with the songs given, or, with a `playlistId`, an
     existing one's songs replaced by them."""
     songs = _songs(call.every("songId"))
+    name = _name(call)
     if existing := call.params.get("playlistId"):
         playlist = _playlist(call, existing)
         entries = playlist_entries(call.db, playlist)
         remove_entries_from(call.db, playlist, [e.id for e in entries])
         add_songs_to(call.db, call.me, playlist, songs)
-        if name := call.params.get("name", "").strip():
+        if name:
             rename(playlist, name)
     else:
-        name = call.require("name").strip()
+        call.require("name")
         if not name:
             raise SubsonicError(GENERIC, "Name the playlist.")
         playlist = new_playlist(call.db, call.me, name, songs)
@@ -132,7 +144,7 @@ def update_playlist(call: Call) -> dict[str, Any]:
     any are added) and add songs at the end. Comments and sharing are
     ignored: Playlists are their owner's alone."""
     playlist = _playlist(call, call.require("playlistId"))
-    if name := call.params.get("name", "").strip():
+    if name := _name(call):
         rename(playlist, name)
     removed = call.every("songIndexToRemove")
     if removed:

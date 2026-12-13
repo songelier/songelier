@@ -27,9 +27,7 @@ from songelier.models import (
     Track,
     utcnow,
 )
-from songelier.playlists import playlist_entries
-
-LONGEST_NAME = 200  # as for those made here (playlists.Name)
+from songelier.playlists import LONGEST_NAME, playlist_entries
 
 
 class MissingSong(BaseModel):

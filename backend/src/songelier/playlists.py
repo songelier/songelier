@@ -24,8 +24,10 @@ from songelier.track_lists import TrackRow, tracks_by_id
 
 router = APIRouter(prefix="/api/playlists", dependencies=[Depends(current_member)])
 
+LONGEST_NAME = 200
 Name = Annotated[
-    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)
+    str,
+    StringConstraints(strip_whitespace=True, min_length=1, max_length=LONGEST_NAME),
 ]
 
 

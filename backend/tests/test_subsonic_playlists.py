@@ -201,6 +201,27 @@ def test_other_members_playlists_cant_be_read_or_changed(
     assert as_seen(michael, drive) == ("Drive", ["Walk of Life"])
 
 
+def test_a_playlists_name_is_no_longer_than_in_the_web_app(
+    michael: TestClient, songs: dict[str, int]
+) -> None:
+    drive = web_playlist(michael, "Drive", songs["Walk of Life"])
+    key = make_key(michael)
+    long = "x" * 201
+
+    for method, params in (
+        ("createPlaylist", {}),
+        ("createPlaylist", {"playlistId": f"pl-{drive}"}),
+        ("updatePlaylist", {"playlistId": f"pl-{drive}"}),
+    ):
+        error = failure(michael, method, apiKey=key, name=long, **params)
+        assert error["message"] == "That name is too long: 200 characters at most."
+
+    assert as_seen(michael, drive) == ("Drive", ["Walk of Life"])
+    listed = call(michael, "getPlaylists", apiKey=key)["playlists"]["playlist"]
+    assert [p["name"] for p in listed] == ["Drive"]
+    call(michael, "createPlaylist", apiKey=key, name=long[1:])
+
+
 def test_wrong_playlist_changes_change_nothing(
     michael: TestClient, songs: dict[str, int]
 ) -> None:
