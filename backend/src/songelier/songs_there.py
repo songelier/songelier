@@ -12,6 +12,7 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from songelier.artist_names import ArtistNames
 from songelier.listening_history import SongHistory, add_with_history
 from songelier.models import Migration, MigrationMatch, Track
 from songelier.storage import LOSSLESS, Storage, TrackMetadata
@@ -40,20 +41,39 @@ class SongsThere:
     """The songs in the Collection, and those a Migration held back that still
     wait in an Inbox."""
 
-    def __init__(self, songs: Iterable[SongThere] = ()) -> None:
+    def __init__(
+        self, songs: Iterable[SongThere] = (), keep_names: Iterable[str] = ()
+    ) -> None:
+        """`keep_names` are the artists' names that aren't corrected."""
+        songs = list(songs)
+        self.names = ArtistNames(
+            (
+                name
+                for song in songs
+                if not song.in_inbox
+                for name in (song.metadata.artist, song.metadata.album_artist)
+            ),
+            keep_names,
+        )
         self._by_source: dict[str, SongThere] = {}
-        self._albums: dict[str, list[SongThere]] = defaultdict(list)
+        self._albums: dict[tuple[str, str], list[SongThere]] = defaultdict(list)
         for song in songs:
             if song.source_path:
                 self._by_source.setdefault(song.source_path, song)
             if not song.in_inbox and song.metadata.album.strip():
-                self._albums[song.metadata.album_key].append(song)
+                self._albums[self._key(song.metadata)].append(song)
 
-    def album(self, key: str) -> list[SongThere]:
-        return self._albums.get(key, [])
+    def _key(self, metadata: TrackMetadata) -> tuple[str, str]:
+        title = metadata.album.strip().lower()
+        return title, self.names.key(metadata.grouping_artist)
+
+    def album(self, metadata: TrackMetadata) -> list[SongThere]:
+        """The songs of the Album that a song with these tags belongs to, also
+        when its artist is spelled in another way here."""
+        return self._albums.get(self._key(metadata), [])
 
     def match(
-        self, key: str, songs: Sequence[tuple[str, TrackMetadata]]
+        self, songs: Sequence[tuple[str, TrackMetadata]]
     ) -> list[SongThere | None]:
         """What each song of an Album, given by its path and tags, is here. No
         two are the same one.
@@ -73,7 +93,7 @@ class SongsThere:
             for n, (_, metadata) in enumerate(songs):
                 if found[n] is not None:
                     continue
-                for there in self.album(key):
+                for there in self.album(metadata):
                     if there.track_id not in taken and is_it(metadata, there.metadata):
                         found[n] = there
                         taken.add(there.track_id)
@@ -105,7 +125,7 @@ def _same_song(a: TrackMetadata, b: TrackMetadata) -> bool:
     return _same_length(a, b) or a.track_number is None or b.track_number is None
 
 
-def songs_there(db: Session) -> SongsThere:
+def songs_there(db: Session, keep_names: Iterable[str] = ()) -> SongsThere:
     tracks = db.scalars(
         select(Track)
         .where(Track.in_inbox.is_(False) | Track.migration_id.is_not(None))
@@ -113,7 +133,8 @@ def songs_there(db: Session) -> SongsThere:
         .order_by(Track.in_inbox, Track.id)
     )
     return SongsThere(
-        SongThere(t.id, metadata_of(t), t.source_path, t.in_inbox) for t in tracks
+        (SongThere(t.id, metadata_of(t), t.source_path, t.in_inbox) for t in tracks),
+        keep_names,
     )
 
 

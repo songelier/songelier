@@ -19,6 +19,16 @@ Tags are therefore read by two programs: `music-metadata` in the browser and `mu
 
 Nothing on the Admin's computer is ever changed. The browser asks for reading only.
 
+## Artists' names
+
+One artist spelled in two ways is two artists in Songelier, and a collection built up over years has many of those. A Migration therefore corrects artists' names, and the review lists every correction, so that the Admin can switch it off.
+
+- **Well-known artists** get the name they have in a list built into the app, made from MusicBrainz's core data, which is in the public domain. Asking MusicBrainz itself would be easier to keep up to date, but would tell an outside service what music a household has (ADR-0006).
+- **Others** are spelled as in the Collection, if it has the artist, and else as most of the songs in the folder spell them. That can't tell which spelling is right, but it keeps the artist in one place.
+- **Only what is clear is corrected:** capitals, punctuation, accents, "&" for "and", a leading "The", and misspellings that MusicBrainz knows of and that are a letter or two off. When a name could be another artist's, it is left alone. The rules are in `backend/scripts/make_artist_names.py`, which makes the list.
+
+Imports aren't corrected: they are a few Albums at a time, and the Inbox warns about a name that the Collection spells in another way.
+
 ## Sending the music
 
 It takes hours, so it has to survive a closed page, a lost network and a restarted server. What is still to be sent is therefore kept in the database, not in the page, and the page only asks for the list and works it off.

@@ -24,6 +24,7 @@ const MIGRATION: Migration = {
   library_file: { path: 'Music/iTunes Library.xml', size: 9, modified: 1 },
   skip_folders: [],
   skip_albums: [],
+  keep_names: [],
 }
 
 const album = (title: string, reasons: string[] = []): PlannedAlbum => ({
@@ -51,6 +52,10 @@ const PLAN: Plan = {
   left_behind: [{ reason: 'Podcasts', names: ['Music/Podcasts/1.mp3'] }],
   other_files: 3,
   tidied: [{ old: 'ABBA ', new: 'ABBA', songs: 1 }],
+  names: [
+    { old: 'Abba', new: 'ABBA', songs: 3, kept: false },
+    { old: 'Roxete', new: 'Roxette', songs: 1, kept: true },
+  ],
   genres_cleared: 0,
   years: [],
   joined: [],
@@ -207,6 +212,31 @@ describe('MigrateView', () => {
       [true, false],
       [false, false],
       [false, true],
+    ])
+  })
+
+  it("keeps an artist's name as it is when its correction is unticked", async () => {
+    const page = await open({ ...MIGRATION, keep_names: ['Roxete'] })
+
+    for (const title of ['Put right on the way', "Artists' names"]) {
+      const section = page.findAll('details').find((d) => d.text().startsWith(title))!
+      ;(section.element as HTMLDetailsElement).open = true
+      await section.trigger('toggle')
+    }
+    const names = page
+      .findAll<HTMLInputElement>('label input[type=checkbox]')
+      .filter((box) => box.element.parentElement!.textContent!.includes('→'))
+    expect(names.map((n) => [n.element.parentElement!.textContent, n.element.checked])).toEqual([
+      ['Abba → ABBA, 3 songs', true],
+      ['Roxete → Roxette, 1 song', false],
+    ])
+    await names[0]!.setValue(false)
+    await names[1]!.setValue(true)
+    await flushPromises()
+
+    expect(requests.map((r) => r.body)).toEqual([
+      { keep_names: ['Roxete', 'Abba'] },
+      { keep_names: ['Abba'] },
     ])
   })
 

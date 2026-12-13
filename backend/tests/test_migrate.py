@@ -227,7 +227,7 @@ def test_an_album_split_over_album_artists_is_held_back(admin: TestClient) -> No
         song("The Larks/Birdsong/02 Dusk.mp3"),
         # Two Albums that happen to have the same title.
         song("The Robins/Greatest Hits/01 First.mp3"),
-        song("The Swans/Greatest Hits/01 Second.mp3"),
+        song("The Barn Swans/Greatest Hits/01 Second.mp3"),
     )
 
     albums = {a["artist"]: a["reasons"] for a in plan_of(admin, at)["albums"]}
@@ -237,7 +237,7 @@ def test_an_album_split_over_album_artists_is_held_back(admin: TestClient) -> No
         "The Owls": [f"{split}: The Larks"],
         "The Larks": [f"{split}: The Owls"],
         "The Robins": [],
-        "The Swans": [],
+        "The Barn Swans": [],
     }
 
 

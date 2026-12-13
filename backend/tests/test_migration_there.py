@@ -1,6 +1,7 @@
 """Migration: songs and Albums that are in the Collection already."""
 
 import shutil
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -359,10 +360,9 @@ def test_which_song_is_which() -> None:
         song("Untitled", 4, 10),
     ]
     there = SongsThere(SongThere(n, tags) for n, tags in enumerate(here))
-    key = here[0].album_key
 
     def found(*songs: TrackMetadata) -> list[int | None]:
-        matches = there.match(key, [(f"{n}.mp3", s) for n, s in enumerate(songs)])
+        matches = there.match([(f"{n}.mp3", s) for n, s in enumerate(songs)])
         return [m and m.track_id for m in matches]
 
     assert found(song("moon!", 1, 300)) == [0]  # the number, and nearly the title
@@ -374,4 +374,5 @@ def test_which_song_is_which() -> None:
     assert found(song("", None, 100)) == [None]
     # Each is only one of them.
     assert found(song("Untitled", 5, 10), song("Untitled", 4, 10)) == [None, 3]
-    assert there.match("other\x1falbum", [("1.mp3", here[0])]) == [None]
+    other = replace(here[0], album="Day")
+    assert there.match([("1.mp3", other)]) == [None]

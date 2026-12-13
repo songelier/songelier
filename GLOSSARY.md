@@ -47,7 +47,7 @@ Said of an Album in a Migration whose tags would put songs in the wrong place: a
 _Avoid_: Rejected, quarantined, flagged
 
 **Migration report**:
-The account of what a Migration brought in, left behind or overrode, which every Admin can read and download later: the Albums that came in, songs that couldn't be moved, podcasts, videos and songs that can't be played, songs with no file, what came of each playlist, smart playlists, and matched Tracks where the incoming file looked better than the kept one.
+The account of what a Migration brought in, left behind or overrode, which every Admin can read and download later: the Albums that came in, songs that couldn't be moved, podcasts, videos and songs that can't be played, songs with no file, what came of each playlist, smart playlists, artists' names that were corrected, and matched Tracks where the incoming file looked better than the kept one.
 _Avoid_: Log, summary
 
 ## People

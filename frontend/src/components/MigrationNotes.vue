@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // What a Migration puts right on the way, and what it leaves behind: the same
-// in the review before it and in the report after.
+// in the review before it and in the report after. In the review, each artist's
+// name can be kept as it is.
 import { computed } from 'vue'
 
 import FoldSection from './FoldSection.vue'
@@ -9,7 +10,20 @@ import { count } from '@/migrate/words'
 import { songCount } from '@/music'
 import type { Plan } from '@/stores/migration'
 
-const props = defineProps<{ plan: Plan; mine: boolean }>()
+const props = defineProps<{
+  plan: Plan
+  mine: boolean
+  /** The names that are kept as they are; only given in the review. */
+  keepNames?: string[]
+}>()
+const emit = defineEmits<{ keep: [names: string[]] }>()
+
+const names = computed(() => props.plan.names.filter((n) => props.keepNames || !n.kept))
+
+function toggleName(name: string) {
+  const kept = props.keepNames ?? []
+  emit('keep', kept.includes(name) ? kept.filter((n) => n !== name) : [...kept, name])
+}
 
 const left = computed(() => props.plan.left_behind.reduce((sum, l) => sum + l.names.length, 0))
 const corrected = computed(
@@ -17,6 +31,7 @@ const corrected = computed(
     props.plan.tidied.reduce((sum, t) => sum + t.songs, 0) +
     props.plan.years.reduce((sum, y) => sum + y.songs, 0) +
     props.plan.joined.reduce((sum, j) => sum + j.songs, 0) +
+    names.value.reduce((sum, n) => sum + n.songs, 0) +
     props.plan.genres_cleared,
 )
 </script>
@@ -27,6 +42,38 @@ const corrected = computed(
     title="Put right on the way"
     :note="`In Songelier only, not on ${mine ? 'this' : 'the'} computer`"
   >
+    <FoldSection
+      v-if="names.length"
+      plain
+      title="Artists' names"
+      :note="count(names.length, 'name')"
+    >
+      <p v-if="keepNames" class="mb-1 max-w-[70ch] text-sm text-muted">
+        From a list of well-known artists, or else as the Collection or most of these songs spell
+        them. Untick one to keep the name as it is.
+      </p>
+      <LongList :items="names" v-slot="{ item }">
+        <component
+          :is="keepNames ? 'label' : 'div'"
+          class="flex items-start gap-2.5 text-[15px]"
+          :class="{ 'py-1 phone:min-h-11 phone:py-2': keepNames }"
+        >
+          <input
+            v-if="keepNames"
+            type="checkbox"
+            class="mt-1 size-4 shrink-0 accent-member"
+            :checked="!keepNames.includes(item.old)"
+            :disabled="!mine"
+            @change="toggleName(item.old)"
+          />
+          <span class="min-w-0 break-words">
+            <span class="text-muted">{{ item.old }} → </span>
+            <span class="font-bold">{{ item.new }}</span>
+            <span class="text-sm text-muted">, {{ songCount(item.songs) }}</span>
+          </span>
+        </component>
+      </LongList>
+    </FoldSection>
     <FoldSection
       v-if="plan.tidied.length"
       plain

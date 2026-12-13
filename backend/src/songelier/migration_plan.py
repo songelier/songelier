@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 from pathlib import PurePosixPath
 from typing import Any
 
+from songelier.artist_names import ArtistNames
 from songelier.itunes_library import described, find_files, location, metadata_from
 from songelier.songs_there import SongsThere, SongThere
 from songelier.storage import IMAGES, LOSSLESS, READABLE_AUDIO, TrackMetadata
@@ -68,6 +69,10 @@ class Song:
     entries: list[Mapping[str, Any]] = field(default_factory=list)
     # What was put right in its tags: names, and the kinds of fix.
     tidied: list[tuple[str, str]] = field(default_factory=list)
+    # Its artists' names as they were and as they should be: those corrected,
+    # and those that the Admin keeps as they are.
+    renamed: set[tuple[str, str]] = field(default_factory=set)
+    not_renamed: set[tuple[str, str]] = field(default_factory=set)
     genre_cleared: bool = False
     year_filled_in: bool = False
     brought_in: bool = False  # into an Album that was split
@@ -117,6 +122,9 @@ class Fixes:
     """What is put right in the tags of the songs to send, by kind."""
 
     tidied: Counter[tuple[str, str]] = field(default_factory=Counter)
+    # Artists' names corrected, and those the Admin keeps as they are.
+    names: Counter[tuple[str, str]] = field(default_factory=Counter)
+    names_kept: Counter[tuple[str, str]] = field(default_factory=Counter)
     genres_cleared: int = 0
     # Albums where songs get the year the others have, and how many songs.
     years: Counter[str] = field(default_factory=Counter)
@@ -127,6 +135,10 @@ class Fixes:
         name = f"{album.artist}: {album.title}"
         for song in album.songs:
             self.tidied.update(song.tidied)
+            # An Album that is there already can have kept its own spelling.
+            now = (song.metadata.artist, song.metadata.album_artist)
+            self.names.update(r for r in song.renamed if r[1] in now)
+            self.names_kept.update(song.not_renamed)
             self.genres_cleared += song.genre_cleared
             if song.year_filled_in:
                 self.years[name] += 1
@@ -203,6 +215,21 @@ def _fix_tags(song: Song) -> None:
     if song.metadata.genre in MEANINGLESS_GENRES:
         changes["genre"] = ""
         song.genre_cleared = True
+    if changes:
+        song.metadata = dataclasses.replace(song.metadata, **changes)
+
+
+def _correct_names(song: Song, names: ArtistNames) -> None:
+    changes: dict[str, str] = {}
+    for name in ("artist", "album_artist"):
+        value = getattr(song.metadata, name)
+        if (right := names.correct(value)) == value:
+            continue
+        if names.is_kept(value):
+            song.not_renamed.add((value, right))
+        else:
+            changes[name] = right
+            song.renamed.add((value, right))
     if changes:
         song.metadata = dataclasses.replace(song.metadata, **changes)
 
@@ -308,11 +335,19 @@ def _keep_best(album: Album) -> list[Song]:
 
 
 def _set_apart(album: Album, there: SongsThere) -> None:
-    """Take out the songs that Songelier has already."""
-    found = there.match(album.key, [(s.file.path, s.metadata) for s in album.songs])
+    """Take out the songs that Songelier has already. The others join the Album
+    that is there, so they spell its artist as it does."""
+    found = there.match([(s.file.path, s.metadata) for s in album.songs])
     pairs = list(zip(album.songs, found, strict=True))
     album.there = [(song, is_it) for song, is_it in pairs if is_it]
     album.songs = [song for song, is_it in pairs if not is_it]
+    here = [s.metadata for s in there.album(album.all_songs[0].metadata)]
+    if here and album.key not in {m.album_key for m in here}:
+        artists = Counter(m.grouping_artist for m in here)
+        artist = artists.most_common(1)[0][0]
+        for song in album.all_songs:
+            song.metadata = dataclasses.replace(song.metadata, album_artist=artist)
+        album.key = album.all_songs[0].metadata.album_key
 
 
 def _reasons(
@@ -366,7 +401,7 @@ def make_plan(
 ) -> Plan:
     """Work out the plan. `library` is what `read_library` gives; folders and
     Albums (by their key) to skip are the ones the Admin unticked, and `there`
-    has the songs that Songelier has already."""
+    has the songs that Songelier has already, and how artists are spelled."""
     plan = Plan()
     there = there or SongsThere()
     left: dict[str, list[str]] = defaultdict(list)
@@ -379,7 +414,7 @@ def make_plan(
     )
 
     folders = set(skip_folders)
-    albums: dict[str, list[Song]] = defaultdict(list)
+    coming: list[Song] = []
     for file in music:
         if _in_folder(file.path, folders):
             continue
@@ -396,6 +431,14 @@ def make_plan(
             metadata = dataclasses.replace(metadata, has_artwork=True)
         song = Song(file, metadata, known)
         _fix_tags(song)
+        coming.append(song)
+
+    there.names.moved_in(
+        name for s in coming for name in (s.metadata.artist, s.metadata.album_artist)
+    )
+    albums: dict[str, list[Song]] = defaultdict(list)
+    for song in coming:
+        _correct_names(song, there.names)
         albums[song.metadata.album_key].append(song)
 
     matched = {id(entry) for known in entries.values() for entry in known}
@@ -419,7 +462,9 @@ def make_plan(
         by_title[album.title.strip().lower()].append(album)
     for album in plan.albums:
         same_title = by_title[album.title.strip().lower()]
-        album.reasons = _reasons(album, same_title, there.album(album.key))
+        album.reasons = _reasons(
+            album, same_title, there.album(album.all_songs[0].metadata)
+        )
         plan.fixes.count(album)
 
     for albums_shown in (plan.albums, plan.complete, plan.left_out):

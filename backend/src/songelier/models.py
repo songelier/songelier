@@ -415,6 +415,8 @@ class Migration(Base):
     # What the Admin unticked: folders, and Albums by their key.
     skip_folders: Mapped[list[str]] = mapped_column(JSON, default=list)
     skip_albums: Mapped[list[str]] = mapped_column(JSON, default=list)
+    # Artists' names that aren't corrected, as the Admin switched that off.
+    keep_names: Mapped[list[str]] = mapped_column(JSON, default=list)
     # The iTunes or Music library file in the folder: where it is, with its
     # size and time, and what it says (itunes_library.py). Only loaded when asked.
     library_file: Mapped[dict[str, Any] | None] = mapped_column(JSON)

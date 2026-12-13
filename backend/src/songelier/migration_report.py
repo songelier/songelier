@@ -361,6 +361,10 @@ def _lines(report: ReportOut) -> Iterator[str]:
     yield from part("Albums without a year", outcome.no_year)
     yield from part("Names put right", [f"{t.old} -> {t.new}" for t in plan.tidied])
     yield from part(
+        "Artists' names corrected",
+        [f"{n.old} -> {n.new}, {_songs(n.songs)}" for n in plan.names if not n.kept],
+    )
+    yield from part(
         "Split Albums brought together",
         [f"{a.album}, {_songs(a.songs)} brought in" for a in plan.joined],
     )

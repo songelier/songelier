@@ -112,6 +112,7 @@ class MigrationChange(BaseModel):
     member_id: int | None = None
     skip_folders: list[Path] = []
     skip_albums: list[str] = []
+    keep_names: Annotated[list[Text], Field(max_length=10_000)] = []
 
 
 class ScanDone(BaseModel):
@@ -144,6 +145,7 @@ class MigrationOut(BaseModel):
     library_file: FileVersion | None
     skip_folders: list[str]
     skip_albums: list[str]
+    keep_names: list[str]
 
 
 class CurrentMigration(BaseModel):
@@ -177,6 +179,10 @@ class TidiedOut(BaseModel):
     songs: int
 
 
+class RenamedOut(TidiedOut):
+    kept: bool  # stays as it was: the Admin switched the correction off
+
+
 class FixedAlbum(BaseModel):
     album: str
     songs: int
@@ -203,6 +209,7 @@ class PlanOut(BaseModel):
     left_behind: list[Left]
     other_files: int
     tidied: list[TidiedOut]
+    names: list[RenamedOut] = []  # artists
     genres_cleared: int
     years: list[FixedAlbum]
     joined: list[FixedAlbum]  # Albums that were split, and the songs brought in
@@ -268,6 +275,7 @@ def migration_out(db: Session, migration: Migration, admin: Member) -> Migration
         library_file=migration.library_file,  # type: ignore[arg-type]
         skip_folders=migration.skip_folders,
         skip_albums=migration.skip_albums,
+        keep_names=migration.keep_names,
     )
 
 
@@ -341,10 +349,32 @@ def change(
 ) -> MigrationOut:
     changes = body.model_dump(include=body.model_fields_set)
     _check_member(db, changes.get("member_id"))
+    if "keep_names" in changes and "skip_albums" not in changes:
+        _keep_names(db, migration, changes.pop("keep_names"))
     for name, value in changes.items():
         setattr(migration, name, value)
     db.commit()
     return migration_out(db, migration, admin)
+
+
+def _keep_names(db: Session, migration: Migration, names: list[str]) -> None:
+    """Change which names stay as they are. An Album's key has its artist in it,
+    so the Albums that are unticked are found again by their songs."""
+    if not migration.skip_albums:
+        migration.keep_names = names
+        return
+    _, before = work_out(db, migration)
+    unticked = {s.file.path for a in before.left_out for s in a.songs}
+    found = {a.key for a in before.left_out}
+    others = [key for key in migration.skip_albums if key not in found]
+    migration.skip_albums = others
+    migration.keep_names = names
+    _, after = work_out(db, migration)
+    migration.skip_albums = others + [
+        album.key
+        for album in after.albums + after.complete
+        if all(s.file.path in unticked for s in album.all_songs)
+    ]
 
 
 @router.delete("/{migration_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -449,7 +479,7 @@ def work_out(db: Session, migration: Migration) -> tuple[list[ScannedFile], Plan
         migration.library,
         migration.skip_folders,
         migration.skip_albums,
-        songs_there(db),
+        songs_there(db, migration.keep_names),
     )
     return files, made
 
@@ -484,6 +514,14 @@ def plan_out(migration: Migration, files: list[ScannedFile], made: Plan) -> Plan
         tidied=[
             TidiedOut(old=old, new=new, songs=n)
             for (old, new), n in sorted(fixes.tidied.items())
+        ],
+        names=[
+            RenamedOut(old=old, new=new, songs=n, kept=kept)
+            for (old, new), n, kept in sorted(
+                [(*item, False) for item in fixes.names.items()]
+                + [(*item, True) for item in fixes.names_kept.items()],
+                key=lambda row: (row[0][1].lower(), row[0][0]),
+            )
         ],
         genres_cleared=fixes.genres_cleared,
         years=[FixedAlbum(album=a, songs=n) for a, n in sorted(fixes.years.items())],

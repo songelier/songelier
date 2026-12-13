@@ -163,6 +163,11 @@ function toggleAlbum({ key }: PlannedAlbum) {
       />
     </FoldSection>
 
-    <MigrationNotes :plan="plan" :mine="migration.mine" />
+    <MigrationNotes
+      :plan="plan"
+      :mine="migration.mine"
+      :keep-names="migration.keep_names"
+      @keep="(keep_names) => emit('choose', { keep_names })"
+    />
   </div>
 </template>

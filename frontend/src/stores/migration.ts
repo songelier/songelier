@@ -44,6 +44,8 @@ export interface Migration {
   library_file: FileVersion | null
   skip_folders: string[]
   skip_albums: string[]
+  /** Artists' names that stay as they are. */
+  keep_names: string[]
 }
 
 export interface PlannedAlbum {
@@ -78,6 +80,8 @@ export interface Plan {
   left_behind: { reason: string; names: string[] }[]
   other_files: number
   tidied: { old: string; new: string; songs: number }[]
+  /** Artists' names that are corrected, or would be if the Admin didn't keep them. */
+  names: { old: string; new: string; songs: number; kept: boolean }[]
   genres_cleared: number
   years: { album: string; songs: number }[]
   /** Albums that were split, with the songs brought back into them. */
@@ -153,7 +157,9 @@ export interface Report {
   }[]
 }
 
-export type Choices = Partial<Pick<Migration, 'member_id' | 'skip_folders' | 'skip_albums'>>
+export type Choices = Partial<
+  Pick<Migration, 'member_id' | 'skip_folders' | 'skip_albums' | 'keep_names'>
+>
 
 function reason(error: unknown, fallback: string): string {
   if (error instanceof FolderError) return error.message
@@ -389,9 +395,13 @@ export const useMigrationStore = defineStore('migration', () => {
     // One after the other, so that the latest choice is the one kept.
     choosing = choosing.then(async () => {
       try {
-        await api(`/migrations/${id}`, { method: 'PATCH', body: choices })
+        const saved = await api<Migration>(`/migrations/${id}`, { method: 'PATCH', body: choices })
         error.value = null
-        if (choices.skip_albums || choices.skip_folders) await loadPlan()
+        // Albums that are left out are known by their artist, among others.
+        if (choices.keep_names && migration.value) {
+          migration.value = { ...migration.value, skip_albums: saved.skip_albums }
+        }
+        if (choices.skip_albums || choices.skip_folders || choices.keep_names) await loadPlan()
       } catch (e) {
         const problem = reason(e, "Couldn't save that.")
         await load()
