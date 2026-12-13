@@ -3,7 +3,8 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 
 import { stubServer } from '@/stores/__tests__/fakeServer'
-import type { Migration, Plan, PlannedAlbum } from '@/stores/migration'
+import type { FinishedMigration, Migration, Plan, PlannedAlbum, Report } from '@/stores/migration'
+import { fakeFolder } from '@/migrate/__tests__/fakeFolder'
 import MigrateView from '../MigrateView.vue'
 
 HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
@@ -13,6 +14,8 @@ HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
 const MIGRATION: Migration = {
   id: 7,
   folder: 'Music',
+  status: 'scan',
+  sending: null,
   started_by: 'michael',
   mine: true,
   member_id: null,
@@ -53,6 +56,45 @@ const PLAN: Plan = {
   history: { played: 3, rated: 1, marked: 0, playlists: ['Summer'], smart_playlists: ['Recent'] },
 }
 
+const SENDING: Migration = {
+  ...MIGRATION,
+  status: 'upload',
+  sending: {
+    albums: 5,
+    albums_done: 2,
+    songs: 40,
+    songs_done: 20,
+    size: 4e9,
+    size_done: 2e9,
+    problems: 1,
+    error: null,
+  },
+}
+
+const REPORT: Report = {
+  id: 3,
+  folder: 'Music',
+  status: 'done',
+  started_at: '2026-12-13T10:00:00',
+  finished_at: '2026-12-14T10:00:00',
+  plan: PLAN,
+  outcome: {
+    started_by: 'michael',
+    member: 'mette',
+    albums: [{ title: 'Gold', artist: 'ABBA', songs: 2 }],
+    songs: 2,
+    not_sent: [],
+    removed: false,
+    problems: [{ song: 'Music/1.mp3', reason: 'It is no longer in the folder.' }],
+    no_cover: [],
+    no_year: ['ABBA: Gold'],
+  },
+}
+const { id, folder, finished_at } = REPORT
+const FINISHED: FinishedMigration[] = [
+  { id, folder, finished_at, status: 'done', started_by: 'michael', albums: 1, songs: 2 },
+]
+
 describe('MigrateView', () => {
   let requests: { method: string; url: string; body?: unknown }[]
 
@@ -63,7 +105,10 @@ describe('MigrateView', () => {
   })
   afterEach(() => vi.unstubAllGlobals())
 
-  async function open(migration: Migration | null, plan = PLAN) {
+  async function open(
+    migration: Migration | null,
+    { plan = PLAN, finished = [] as FinishedMigration[] } = {},
+  ) {
     stubServer((method, url, body) => {
       if (method !== 'GET') requests.push({ method, url, ...(body ? { body } : {}) })
       if (url === '/api/migrations/current') return Response.json({ migration })
@@ -71,6 +116,8 @@ describe('MigrateView', () => {
         return Response.json({ members: [{ id: 2, username: 'mette' }] })
       }
       if (url.endsWith('/plan')) return Response.json(plan)
+      if (url.endsWith('/report')) return Response.json(REPORT)
+      if (url === '/api/migrations') return Response.json({ migrations: finished })
       if (method === 'DELETE') {
         migration = null
         return new Response(null, { status: 204 })
@@ -160,6 +207,113 @@ describe('MigrateView', () => {
     expect(button(page, 'Look for changes')).toBeUndefined()
     const inputs = page.findAll<HTMLInputElement>('select, details input')
     expect(inputs.every((i) => i.element.disabled)).toBe(true)
+  })
+
+  it('says what will be moved before it starts', async () => {
+    const page = await open(MIGRATION)
+
+    await button(page, 'Move the music in')!.trigger('click')
+
+    // Without what is held back.
+    expect(page.get('dialog').text()).toContain('1 Album with 2 songs, 10 MB')
+    expect(requests).toEqual([])
+  })
+
+  it('sends the music, and then shows the report', async () => {
+    const page = await open(MIGRATION)
+    const chosen = fakeFolder('Music', { '1.mp3': new File(['moon'], 'song') })
+    vi.stubGlobal('showDirectoryPicker', async () => chosen.handle)
+    let arrive = () => {}
+    const arrived = new Promise<void>((resolve) => (arrive = resolve))
+    let now: Migration | null = SENDING
+    stubServer(async (method, url) => {
+      if (url.endsWith('/upload')) return Response.json(SENDING)
+      if (url.endsWith('/current')) return Response.json({ migration: now })
+      if (url === '/api/migrations') return Response.json({ migrations: FINISHED })
+      if (url.endsWith('/report')) return Response.json(REPORT)
+      if (method === 'GET') {
+        const song = { id: 1, path: 'Music/1.mp3', size: 4, cover: null }
+        return Response.json({ songs: [song] })
+      }
+      await arrived
+      now = null
+      return Response.json({ problem: null })
+    })
+
+    await button(page, 'Move the music in')!.trigger('click')
+    await button(page, 'Move it in')!.trigger('click')
+    await vi.waitFor(() => expect(page.text()).toContain('Sending the music…'))
+
+    // The review has done its work.
+    expect(page.text()).not.toContain('Nothing has been sent yet')
+    expect(button(page, 'Move the music in')).toBeUndefined()
+    expect(button(page, 'Pause')).toBeDefined()
+
+    arrive()
+    await vi.waitFor(() => expect(button(page, 'Choose folder')).toBeDefined())
+    expect(page.text()).toContain('Earlier Migrations')
+  })
+
+  it('cannot start without a finished scan, or an Album that goes straight in', async () => {
+    const unfinished = await open({ ...MIGRATION, scanned_at: null })
+    expect(button(unfinished, 'Move the music in')).toBeUndefined()
+
+    const plan = { ...PLAN, albums: [album('Arrival', ['No track number: Tiger'])] }
+    const page = await open(MIGRATION, { plan })
+    expect(button(page, 'Move the music in')).toBeUndefined()
+  })
+
+  it('shows how far the music is, to go on with', async () => {
+    const page = await open(SENDING)
+
+    expect(page.text()).toContain('Paused')
+    expect(page.text()).toContain('2 of 5 Albums in the Collection')
+    expect(page.text()).toContain('20 of 40 songs sent, 2.0 GB of 4.0 GB')
+    expect(page.text()).toContain("1 song couldn't be moved")
+    expect(page.get('[role=progressbar]').attributes('aria-valuenow')).toBe('50')
+    expect(button(page, 'Go on')).toBeDefined()
+    // Too late to change or discard it.
+    expect(page.get('select').element.disabled).toBe(true)
+    expect(button(page, 'Discard…')).toBeUndefined()
+  })
+
+  it.each([
+    ['Stop and keep', true],
+    ['Stop and remove', false],
+  ])('stops for good after asking: %s', async (answer, keep) => {
+    const page = await open(SENDING)
+
+    await button(page, 'Stop…')!.trigger('click')
+    expect(page.get('dialog').text()).toContain('2 Albums have arrived')
+    await button(page, answer)!.trigger('click')
+    await flushPromises()
+
+    expect(requests).toEqual([{ method: 'POST', url: '/api/migrations/7/stop', body: { keep } }])
+  })
+
+  it('lets another Admin follow and stop it, but not go on with it', async () => {
+    const page = await open({ ...SENDING, mine: false, started_by: 'anna' })
+
+    expect(page.text()).toContain('Moving the music in.')
+    expect(button(page, 'Go on')).toBeUndefined()
+    expect(button(page, 'Stop…')).toBeDefined()
+  })
+
+  it('keeps the reports of earlier ones', async () => {
+    const page = await open(null, { finished: FINISHED })
+
+    const earlier = page.get('details')
+    expect(earlier.text()).toContain('by michael: 1 Album')
+    ;(earlier.element as HTMLDetailsElement).open = true
+    await earlier.trigger('toggle')
+    await flushPromises()
+
+    expect(earlier.text()).toContain(
+      '2 songs in 1 Album came into the Collection and the Library of mette.',
+    )
+    expect(earlier.text()).toContain('It is no longer in the folder.')
+    expect(earlier.get('a').attributes('href')).toBe('/api/migrations/3/report.txt')
+    expect(button(page, 'Choose folder')).toBeDefined()
   })
 
   it('discards the scan after asking', async () => {

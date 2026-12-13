@@ -1,5 +1,5 @@
-"""What routes ask for: a database session and the storage. The logged-in
-Member is in `auth`, the job worker in `jobs`."""
+"""What routes ask for: a database session, the storage and the settings. The
+logged-in Member is in `auth`, the job worker in `jobs`."""
 
 from collections.abc import Iterator
 from typing import Annotated
@@ -7,6 +7,7 @@ from typing import Annotated
 from fastapi import Depends, Request
 from sqlalchemy.orm import Session
 
+from songelier.settings import Settings
 from songelier.storage import Storage
 
 
@@ -24,3 +25,10 @@ def get_storage(request: Request) -> Storage:
 
 
 StorageDep = Annotated[Storage, Depends(get_storage)]
+
+
+def get_settings(request: Request) -> Settings:
+    return request.app.state.settings
+
+
+SettingsDep = Annotated[Settings, Depends(get_settings)]

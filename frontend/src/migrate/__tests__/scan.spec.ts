@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { apiError, stubServer } from '@/stores/__tests__/fakeServer'
 import { listFolder } from '../folder'
-import { scan, ScanError, type FileVersion, type Progress } from '../scan'
+import { scan, FolderError, type FileVersion, type Progress } from '../scan'
 import type { Song } from '../songTags'
 import type { Reading, TagReader } from '../tagReader'
 import { fakeFolder, libraryFile, song, type Contents, type FakeFolder } from './fakeFolder'
@@ -221,7 +221,7 @@ describe('scanning', () => {
       return { song: null, lost: true }
     })
 
-    await expect(run(folder, { reader: unplugged })).rejects.toThrow(ScanError)
+    await expect(run(folder, { reader: unplugged })).rejects.toThrow(FolderError)
 
     expect(sentPaths()).toEqual([])
     expect(requests).not.toContain('POST /scanned')

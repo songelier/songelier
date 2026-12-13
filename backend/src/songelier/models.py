@@ -305,7 +305,8 @@ class Job(Base):
 
 class Migration(Base):
     """An Admin moving a music collection in from a folder on their computer
-    (migrate.py). Not a schema migration. There is one at a time."""
+    (migrate.py). Not a schema migration. There is one at a time; the finished
+    ones are kept for their reports."""
 
     __tablename__ = "migrations"
     __table_args__ = {"sqlite_autoincrement": True}
@@ -321,6 +322,10 @@ class Migration(Base):
     )
     folder: Mapped[str]  # its name, for recognising it
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
+    # "scan" until the music is being sent, then "upload", "stopping", and in
+    # the end "done" or "stopped".
+    status: Mapped[str] = mapped_column(String(10), default="scan")
+    finished_at: Mapped[datetime | None]
     # When the folder was last looked through to the end.
     scanned_at: Mapped[datetime | None]
     # Files in the folder that aren't music, which are left alone.
@@ -332,6 +337,10 @@ class Migration(Base):
     # size and time, and what it says (itunes_library.py). Only loaded when asked.
     library_file: Mapped[dict[str, Any] | None] = mapped_column(JSON)
     library: Mapped[dict[str, Any] | None] = mapped_column(JSON, deferred=True)
+    # The plan as it was when the sending began (migrate.PlanOut), and what came
+    # of it (migration_report.Outcome): together the Migration report.
+    plan: Mapped[dict[str, Any] | None] = mapped_column(JSON, deferred=True)
+    outcome: Mapped[dict[str, Any] | None] = mapped_column(JSON, deferred=True)
 
     started_by: Mapped[Member | None] = relationship(foreign_keys=[started_by_id])
 
@@ -353,3 +362,47 @@ class MigrationFile(Base):
     # something to read tags from.
     tags: Mapped[dict[str, Any] | None] = mapped_column(JSON)
     has_video: Mapped[bool] = mapped_column(default=False)
+
+
+class MigrationAlbum(Base):
+    """An Album a Migration is moving in, until that is finished."""
+
+    __tablename__ = "migration_albums"
+
+    id: Mapped[int] = mapped_column(primary_key=True)  # in the order of sending
+    migration_id: Mapped[int] = mapped_column(
+        ForeignKey("migrations.id", ondelete="CASCADE"), index=True
+    )
+    title: Mapped[str]
+    artist: Mapped[str]
+    # When it joined the Collection, with all its songs at once.
+    arrived_at: Mapped[datetime | None]
+    # Why it couldn't, if it has been tried. It is tried again.
+    error: Mapped[str | None]
+
+
+class MigrationSong(Base):
+    """A song of such an Album. It is waited for until it has a file here (its
+    ``inbox_path``), or a ``problem``."""
+
+    __tablename__ = "migration_songs"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    album_id: Mapped[int] = mapped_column(
+        ForeignKey("migration_albums.id", ondelete="CASCADE"), index=True
+    )
+    path: Mapped[str]  # in the folder
+    size: Mapped[int] = mapped_column(BigInteger)
+    # A picture next to it in the folder, when it has no cover of its own.
+    cover: Mapped[str | None]
+    # The tags it is to have, then those it has here, as storage.TrackMetadata.
+    tags: Mapped[dict[str, Any]] = mapped_column(JSON)
+    # Where it waits for the rest of the Album, in the Inbox folder.
+    inbox_path: Mapped[str | None]
+    # Why it doesn't come along after all.
+    problem: Mapped[str | None]
+    # Where it goes in the music folder, saved before the file moves.
+    target: Mapped[str | None]
+    track_id: Mapped[int | None] = mapped_column(
+        ForeignKey("tracks.id", ondelete="SET NULL"), index=True
+    )

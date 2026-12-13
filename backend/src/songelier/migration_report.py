@@ -1,0 +1,263 @@
+"""The end of a Migration, and its report: what came in, what didn't and why,
+and what was put right. Every Admin can read it, also long afterwards."""
+
+import shutil
+from collections.abc import Iterator
+from datetime import datetime
+from typing import Annotated
+
+from fastapi import Depends, HTTPException, Response, status
+from pydantic import BaseModel
+from sqlalchemy import delete, func, select
+from sqlalchemy.orm import Session
+
+from songelier.deps import Db
+from songelier.migrate import AnyMigration, PlanOut, router
+from songelier.models import (
+    Member,
+    Migration,
+    MigrationAlbum,
+    MigrationFile,
+    MigrationSong,
+    utcnow,
+)
+from songelier.storage import Storage, TrackMetadata
+
+NOBODY = "a former Member"
+
+
+class ArrivedAlbum(BaseModel):
+    title: str
+    artist: str
+    songs: int
+
+
+class Problem(BaseModel):
+    song: str  # its path in the folder
+    reason: str
+
+
+class Outcome(BaseModel):
+    """What came of a Migration. With the names as they were at the end, as
+    Members come and go."""
+
+    started_by: str
+    member: str | None  # whose Library it went into; None for nobody's
+    albums: list[ArrivedAlbum]  # what is in the Collection now
+    songs: int
+    not_sent: list[ArrivedAlbum]  # by being stopped
+    removed: bool  # stopped, and what had arrived was removed
+    problems: list[Problem]
+    no_cover: list[str]  # Albums
+    no_year: list[str]
+
+
+class ReportOut(BaseModel):
+    id: int
+    folder: str
+    status: str  # "done" or "stopped"
+    started_at: datetime
+    finished_at: datetime
+    plan: PlanOut
+    outcome: Outcome
+
+
+class FinishedMigration(BaseModel):
+    """One in the list of earlier Migrations."""
+
+    id: int
+    folder: str
+    status: str
+    finished_at: datetime
+    started_by: str
+    albums: int
+    songs: int
+
+
+class FinishedMigrations(BaseModel):
+    migrations: list[FinishedMigration]
+
+
+def staging_name(migration_id: int) -> str:
+    """Where its songs wait for the rest of their Album (`Storage.staging`)."""
+    return f"migration-{migration_id}"
+
+
+def finish(
+    db: Session, storage: Storage, migration: Migration, *, removed: bool | None = None
+) -> None:
+    """End a Migration, keeping only its report. `removed` is given when it was
+    stopped: whether what had arrived was removed again."""
+    migration.outcome = _outcome(db, migration, bool(removed)).model_dump(mode="json")
+    migration.status = "done" if removed is None else "stopped"
+    migration.finished_at = utcnow()
+    migration.library = None
+    for table in (MigrationFile, MigrationAlbum):  # the songs go with the Albums
+        db.execute(delete(table).where(table.migration_id == migration.id))
+    db.commit()
+    shutil.rmtree(storage.staging(staging_name(migration.id)), ignore_errors=True)
+
+
+def _outcome(db: Session, migration: Migration, removed: bool) -> Outcome:
+    rows = db.execute(
+        select(MigrationAlbum, MigrationSong)
+        .join(MigrationSong, MigrationSong.album_id == MigrationAlbum.id)
+        .where(MigrationAlbum.migration_id == migration.id)
+        .order_by(MigrationAlbum.id, MigrationSong.id)
+    )
+    albums: dict[int, tuple[MigrationAlbum, list[MigrationSong]]] = {}
+    for album, song in rows:
+        albums.setdefault(album.id, (album, []))[1].append(song)
+
+    member = db.get(Member, migration.member_id) if migration.member_id else None
+    outcome = Outcome(
+        started_by=migration.started_by.username if migration.started_by else NOBODY,
+        member=member and member.username,
+        albums=[],
+        songs=0,
+        not_sent=[],
+        removed=removed,
+        problems=[],
+        no_cover=[],
+        no_year=[],
+    )
+    for album, songs in albums.values():
+        outcome.problems += [
+            Problem(song=s.path, reason=s.problem) for s in songs if s.problem
+        ]
+        here = [TrackMetadata(**s.tags) for s in songs if not s.problem]
+        if not here:
+            continue
+        summary = ArrivedAlbum(title=album.title, artist=album.artist, songs=len(here))
+        if removed or album.arrived_at is None:
+            outcome.not_sent.append(summary)
+            continue
+        outcome.albums.append(summary)
+        outcome.songs += len(here)
+        name = f"{album.artist}: {album.title}"
+        if not any(tags.has_artwork for tags in here):
+            outcome.no_cover.append(name)
+        if not any(tags.year for tags in here):
+            outcome.no_year.append(name)
+    return outcome
+
+
+@router.get("")
+def finished(db: Db) -> FinishedMigrations:
+    """Earlier Migrations, the latest first."""
+    outcome = Migration.outcome
+    rows = db.execute(
+        select(
+            Migration.id,
+            Migration.folder,
+            Migration.status,
+            Migration.finished_at,
+            outcome["started_by"].as_string().label("started_by"),
+            func.json_array_length(outcome, "$.albums").label("albums"),
+            outcome["songs"].as_integer().label("songs"),
+        )
+        .where(Migration.finished_at.is_not(None))
+        .order_by(Migration.id.desc())
+    )
+    return FinishedMigrations(
+        migrations=[FinishedMigration(**row._mapping) for row in rows]
+    )
+
+
+def _report(migration: AnyMigration) -> ReportOut:
+    if migration.finished_at is None or not migration.plan or not migration.outcome:
+        raise HTTPException(
+            status.HTTP_404_NOT_FOUND, "There is a report once this Migration is done."
+        )
+    return ReportOut(
+        id=migration.id,
+        folder=migration.folder,
+        status=migration.status,
+        started_at=migration.created_at,
+        finished_at=migration.finished_at,
+        plan=PlanOut.model_validate(migration.plan),
+        outcome=Outcome.model_validate(migration.outcome),
+    )
+
+
+Report = Annotated[ReportOut, Depends(_report)]
+
+
+@router.get("/{migration_id}/report")
+def report(report: Report) -> ReportOut:
+    return report
+
+
+@router.get("/{migration_id}/report.txt")
+def report_as_text(report: Report) -> Response:
+    """The report as a file to keep."""
+    name = f"Migration {report.finished_at:%Y-%m-%d}.txt"
+    return Response(
+        # With a mark at the start that tells Windows how it is encoded.
+        "﻿" + "\n".join(_lines(report)) + "\n",
+        media_type="text/plain; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{name}"'},
+    )
+
+
+def _lines(report: ReportOut) -> Iterator[str]:
+    plan, outcome = report.plan, report.outcome
+
+    def part(title: str, lines: list[str]) -> Iterator[str]:
+        if lines:
+            yield from ("", "", f"{title} ({len(lines)})", "-" * len(title), *lines)
+
+    def albums(some: list[ArrivedAlbum]) -> list[str]:
+        return [f"{a.artist}: {a.title}, {_songs(a.songs)}" for a in some]
+
+    yield f"Migration of the folder {report.folder}"
+    yield f"Started by {outcome.started_by}, {report.started_at:%Y-%m-%d}"
+    ended = "Done" if report.status == "done" else "Stopped"
+    yield f"{ended} {report.finished_at:%Y-%m-%d}"
+    if outcome.removed:
+        yield "What had arrived was removed again."
+    else:
+        yield (
+            f"{_songs(outcome.songs)} in {len(outcome.albums)} Albums are in the"
+            " Collection"
+            + (f" and in the Library of {outcome.member}." if outcome.member else ".")
+        )
+
+    yield from part(
+        "Songs that could not be moved",
+        [f"{p.song}: {p.reason}" for p in outcome.problems],
+    )
+    yield from part("Albums that were not moved", albums(outcome.not_sent))
+    yield from part(
+        "Held back",
+        [
+            f"{a.artist or 'No artist'}: {a.title or 'No album'}, {_songs(a.songs)}."
+            f" {'. '.join(a.reasons)}"
+            for a in plan.albums
+            if a.reasons
+        ],
+    )
+    yield from part(
+        "Left out",
+        [f"{a.artist}: {a.title}, {_songs(a.songs)}" for a in plan.skipped_albums],
+    )
+    yield from part("Albums without a cover", outcome.no_cover)
+    yield from part("Albums without a year", outcome.no_year)
+    yield from part("Names put right", [f"{t.old} -> {t.new}" for t in plan.tidied])
+    yield from part(
+        "Split Albums brought together",
+        [f"{a.album}, {_songs(a.songs)} brought in" for a in plan.joined],
+    )
+    yield from part(
+        "Albums whose songs all got the same year",
+        [f"{a.album}, {_songs(a.songs)}" for a in plan.years],
+    )
+    for left in plan.left_behind:
+        yield from part(f"Left behind: {left.reason}", left.names)
+    if plan.history:
+        yield from part("Left behind: Smart playlists", plan.history.smart_playlists)
+    yield from part("Albums that came in", albums(outcome.albums))
+
+
+def _songs(count: int) -> str:
+    return f"{count} song" if count == 1 else f"{count} songs"

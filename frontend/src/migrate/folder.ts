@@ -89,6 +89,24 @@ export async function isThere(folder: FileSystemDirectoryHandle): Promise<boolea
   }
 }
 
+/** A way to a song by its path, as the listing gave it. Songs come Album by
+ * Album, so the latest folder is kept. */
+export function fileFinder(folder: FileSystemDirectoryHandle): (path: string) => Promise<File> {
+  let latest = { path: folder.name, handle: folder }
+  return async (path) => {
+    const parts = path.split('/')
+    const name = parts.pop()!
+    const inside = parts.join('/')
+    let { handle } = latest
+    if (inside !== latest.path) {
+      handle = folder
+      for (const part of parts.slice(1)) handle = await handle.getDirectoryHandle(part)
+      latest = { path: inside, handle }
+    }
+    return (await handle.getFileHandle(name)).getFile()
+  }
+}
+
 function extension(name: string): string {
   return name.includes('.') ? name.split('.').pop()!.toLowerCase() : ''
 }

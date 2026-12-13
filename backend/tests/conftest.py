@@ -180,6 +180,17 @@ WALK_OF_LIFE = {
 
 
 @pytest.fixture
+def admin(client: TestClient, add_member: AddMember) -> TestClient:
+    """The client, logged in as the Admin michael. There are another Admin,
+    anna, and a Member, mette."""
+    add_member("michael", admin=True)
+    add_member("anna", admin=True)
+    add_member("mette")
+    log_in(client, "michael")
+    return client
+
+
+@pytest.fixture
 def michael(client: TestClient, add_member: AddMember) -> TestClient:
     """The client, logged in as michael (mette exists too)."""
     add_member("michael")

@@ -8,7 +8,7 @@ import dataclasses
 import itertools
 import re
 from collections import Counter, defaultdict
-from collections.abc import Iterable, Mapping
+from collections.abc import Container, Iterable, Mapping
 from dataclasses import dataclass, field
 from pathlib import PurePosixPath
 from typing import Any
@@ -25,6 +25,7 @@ FORMAT = "Formats Songelier doesn't play"
 UNREADABLE = "Files that can't be read"
 NO_FILE = "Songs in the library file that have no file here"
 DOUBLE = "The same song twice in an Album: the best file is used"
+ALREADY_THERE = "Albums that are in the Collection already"
 
 VIDEOS = {".m4v", ".mov", ".avi", ".mkv", ".mpg", ".mpeg", ".wmv"}
 AUDIOBOOKS = {".m4b", ".aa", ".aax"}
@@ -336,9 +337,11 @@ def make_plan(
     library: Mapping[str, Any] | None = None,
     skip_folders: Iterable[str] = (),
     skip_albums: Iterable[str] = (),
+    collection: Container[str] = (),
 ) -> Plan:
     """Work out the plan. `library` is what `read_library` gives; folders and
-    Albums (by their key) to skip are the ones the Admin unticked."""
+    Albums (by their key) to skip are the ones the Admin unticked, and
+    `collection` has the keys of the Albums that are there already."""
     plan = Plan()
     left: dict[str, list[str]] = defaultdict(list)
     folders_with_cover = {f.folder for f in files if f.suffix in IMAGES}
@@ -383,6 +386,9 @@ def make_plan(
         if key in skipped:
             plan.left_out.append(album)
             continue
+        if album.title and key in collection:
+            left[ALREADY_THERE].extend(s.file.path for s in songs)
+            continue
         left[DOUBLE].extend(s.file.path for s in _keep_best(album))
         _fill_years(album, plan.fixes)
         plan.albums.append(album)
@@ -395,7 +401,7 @@ def make_plan(
     plan.left_behind = {
         reason: sorted(left[reason], key=str.lower)
         for reason in (
-            *(PROTECTED, FORMAT, UNREADABLE, NO_FILE, DOUBLE),
+            *(PROTECTED, FORMAT, UNREADABLE, NO_FILE, DOUBLE, ALREADY_THERE),
             *(PODCAST, VIDEO, AUDIOBOOK, STREAM),
         )
         if left[reason]

@@ -1,8 +1,9 @@
 // Looking through the chosen folder. What is found goes to the server in small
 // portions, so that closing the page loses nothing: files that are there
 // already, and haven't changed, aren't read again.
-import { api, ApiError } from '@/api'
+import { api } from '@/api'
 import { each, isThere, listFolder, type FolderFile } from './folder'
+import { persistently } from './persistently'
 import type { Song } from './songTags'
 import { startTagReader, type TagReader } from './tagReader'
 
@@ -15,36 +16,21 @@ export interface FileVersion {
 export type Progress =
   { step: 'listing'; files: number } | { step: 'reading'; done: number; total: number }
 
-/** What went wrong, for the Admin. */
-export class ScanError extends Error {}
+/** What went wrong with the folder, for the Admin. */
+export class FolderError extends Error {}
 
-const LOST =
-  "The folder can't be read any more. Check that its disk is still connected, then go on with the scan."
+export const LOST =
+  "The folder can't be read any more. Check that its disk is still connected, then go on."
 // Reading waits for a network disk more than for the computer.
 const AT_ONCE = 8
 const PORTION = 200
 const SEND_EVERY_MS = 3000
-// A short trip of the network or the server shouldn't stop a long scan.
-const RETRY_AFTER_MS = [1000, 5000, 15000, 30000]
 
 const versionOf = ({ path, file }: FolderFile): FileVersion => ({
   path,
   size: file.size,
   modified: file.lastModified,
 })
-
-async function persistently<T>(work: () => Promise<T>, signal: AbortSignal): Promise<T> {
-  for (const wait of RETRY_AFTER_MS) {
-    try {
-      return await work()
-    } catch (error) {
-      if (error instanceof ApiError && error.status < 500) throw error
-      await new Promise((resolve) => setTimeout(resolve, wait))
-      signal.throwIfAborted()
-    }
-  }
-  return work()
-}
 
 /** Scan the folder for a Migration. Resolves to how many files couldn't be
  * reached: they are tried again next time. */
@@ -65,7 +51,7 @@ export async function scan(
     (files) => onProgress({ step: 'listing', files }),
     signal,
   ).catch((error) => {
-    throw signal.aborted ? error : new ScanError(LOST)
+    throw signal.aborted ? error : new FolderError(LOST)
   })
 
   const known = new Map(
@@ -115,7 +101,7 @@ export async function scan(
       const reading = await reader.read(found.file)
       if (reading.lost) {
         lost++
-        if (!(await isThere(folder))) throw new ScanError(LOST)
+        if (!(await isThere(folder))) throw new FolderError(LOST)
       } else {
         portion.push({ ...versionOf(found), ...reading.song })
       }

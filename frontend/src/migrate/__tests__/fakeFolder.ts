@@ -17,26 +17,33 @@ export function fakeFolder(name: string, contents: Contents): FakeFolder {
   const check = () => {
     if (!there) throw new DOMException('Gone', 'NotFoundError')
   }
+  function file(key: string, value: File): object {
+    return {
+      kind: 'file',
+      name: key,
+      getFile: async () => {
+        check()
+        if (key.startsWith('locked')) throw new DOMException('No', 'NotReadableError')
+        return value
+      },
+    }
+  }
   function directory(called: string, inside: Contents): object {
+    const entry = (key: string) => {
+      check()
+      const value = inside[key]
+      if (!value) throw new DOMException('Gone', 'NotFoundError')
+      return value instanceof File ? file(key, value) : directory(key, value)
+    }
     return {
       kind: 'directory',
       name: called,
       async *values() {
         check()
-        for (const [key, value] of Object.entries(inside)) {
-          yield value instanceof File
-            ? {
-                kind: 'file',
-                name: key,
-                getFile: async () => {
-                  check()
-                  if (key.startsWith('locked')) throw new DOMException('No', 'NotReadableError')
-                  return value
-                },
-              }
-            : directory(key, value)
-        }
+        for (const key of Object.keys(inside)) yield entry(key)
       },
+      getDirectoryHandle: async (key: string) => entry(key),
+      getFileHandle: async (key: string) => entry(key),
     }
   }
   return {

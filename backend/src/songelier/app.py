@@ -22,6 +22,7 @@ from songelier import (
     logins,
     member_management,
     migrate,
+    migration_upload,
     password_links,
     playlists,
     stream,
@@ -123,6 +124,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(covers.router)
     app.include_router(migrate.router)
     app.include_router(migrate.uploads, max_body_size=migrate.MAX_LIBRARY_BYTES)
+    app.include_router(
+        migration_upload.uploads, max_body_size=settings.max_import_bytes
+    )
     app.include_router(api_keys.router)
     app.include_router(subsonic.router)
     if settings.static_dir is not None:

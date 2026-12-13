@@ -18,3 +18,13 @@ The browser only reads. What it finds goes to the server in small portions, so a
 Tags are therefore read by two programs: `music-metadata` in the browser and `mutagen` on the server. They have to agree, or the plan says something else than what happens. Both are tested against the same small generated songs, in every format the app plays (`backend/tests/make_tag_samples.py`).
 
 Nothing on the Admin's computer is ever changed. The browser asks for reading only.
+
+## Sending the music
+
+It takes hours, so it has to survive a closed page, a lost network and a restarted server. What is still to be sent is therefore kept in the database, not in the page, and the page only asks for the list and works it off.
+
+- **One song at a time**, with a checksum made on the computer. One that arrives damaged is refused and sent again.
+- **An Album appears whole.** Its songs wait in the Inbox folder until the last one is there. Then a job moves them to the music folder and adds them all at once, so nobody sees half an Album.
+- **A song that can't come doesn't hold up its Album.** If it has gone or can't be read, the Album comes in without it, and the report says so.
+- **The plan is kept as it was** when the sending began. The Collection changes meanwhile, and the report has to tell what the Admin agreed to.
+- **Until the last Album is in, it can all be removed again**, by any Admin. Afterwards it can't: people have begun to use the music, and the plan's details are gone. Only the report stays.

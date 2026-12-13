@@ -1,23 +1,34 @@
 <script setup lang="ts">
 // Moving a whole music collection in, for Admins: choose a folder on this
-// computer, let the browser look through it, and see what will happen.
-import { FolderOpen } from '@lucide/vue'
-import { computed, onMounted, ref, watch } from 'vue'
+// computer, let the browser look through it, see what will happen, and send
+// the music. Below are the reports of earlier ones.
+import { FolderOpen, Pause } from '@lucide/vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 
 import AppDialog from '@/components/AppDialog.vue'
 import BaseButton from '@/components/BaseButton.vue'
+import FoldSection from '@/components/FoldSection.vue'
+import MigrationProgress from '@/components/MigrationProgress.vue'
+import MigrationReport from '@/components/MigrationReport.vue'
 import MigrationReview from '@/components/MigrationReview.vue'
+import ProgressBar from '@/components/ProgressBar.vue'
 import { canReadFolders } from '@/migrate/folder'
+import { count, fileSize } from '@/migrate/words'
 import { formatDate, listLength, songCount } from '@/music'
 import { useMembersStore } from '@/stores/members'
 import { useMigrationStore } from '@/stores/migration'
 
 const store = useMigrationStore()
 const members = useMembersStore()
+let following: ReturnType<typeof setInterval>
 onMounted(() => {
   store.load()
   members.load()
+  following = setInterval(() => store.follow(), 2000)
 })
+onUnmounted(() => clearInterval(following))
+
+const scanning = computed(() => !store.migration || store.migration.status === 'scan')
 
 // Reading folders takes Chromium, and an address the browser trusts.
 const supported = canReadFolders()
@@ -69,6 +80,22 @@ const progress = computed(() => {
         : null,
   }
 })
+
+const straightIn = computed(() => store.plan?.albums.filter((a) => !a.reasons.length) ?? [])
+const canSend = computed(
+  () =>
+    !!store.migration?.mine &&
+    !!store.migration.scanned_at &&
+    supported &&
+    straightIn.value.length > 0,
+)
+const total = (key: 'songs' | 'size') => straightIn.value.reduce((sum, a) => sum + a[key], 0)
+
+const sending = ref(false)
+function send() {
+  sending.value = false
+  store.send()
+}
 
 const discarding = ref(false)
 async function discard() {
@@ -128,8 +155,11 @@ async function discard() {
                     : 'The Admin who started this Migration has been removed.'
                 }}
               </template>
-              <template v-else-if="store.progress">
+              <template v-else-if="store.progress || store.sending">
                 You can use the rest of Songelier meanwhile, but keep this tab open.
+              </template>
+              <template v-else-if="!scanning">
+                Songelier knows what has arrived. You can go on at any time, also tomorrow.
               </template>
               <template v-else-if="store.migration.scanned_at">
                 Scanned {{ formatDate(store.migration.scanned_at) }}.
@@ -144,17 +174,18 @@ async function discard() {
               </template>
             </p>
           </div>
-          <BaseButton v-if="store.progress" small @click="store.stop()">Stop</BaseButton>
-          <template v-else>
+          <BaseButton v-if="store.progress" variant="primary" @click="store.stop()">
+            <Pause :size="16" fill="currentColor" aria-hidden="true" /> Pause
+          </BaseButton>
+          <template v-else-if="scanning">
             <BaseButton
               v-if="store.migration.mine && supported"
-              small
               :variant="store.migration.scanned_at ? 'secondary' : 'primary'"
               @click="store.scanAgain()"
             >
               {{ store.migration.scanned_at ? 'Look for changes' : 'Go on with the scan' }}
             </BaseButton>
-            <BaseButton small variant="quiet" @click="discarding = true">Discard…</BaseButton>
+            <BaseButton variant="danger" @click="discarding = true">Discard…</BaseButton>
           </template>
         </div>
 
@@ -163,26 +194,21 @@ async function discard() {
             {{ progress.text }}
             <span v-if="progress.left" class="text-muted">{{ progress.left }}</span>
           </p>
-          <div
-            class="h-1.5 overflow-hidden rounded-full bg-line"
-            role="progressbar"
-            aria-label="Scan progress"
-            :aria-valuenow="progress.share === null ? undefined : Math.round(100 * progress.share)"
-          >
-            <div
-              class="h-full rounded-full bg-member transition-[width]"
-              :class="{ 'w-1/3 animate-pulse': progress.share === null }"
-              :style="progress.share === null ? {} : { width: `${100 * progress.share}%` }"
-            />
-          </div>
+          <ProgressBar label="Scan progress" :share="progress.share" />
         </div>
+
+        <MigrationProgress
+          v-if="store.migration && !scanning"
+          :migration="store.migration"
+          :supported="supported"
+        />
 
         <div class="flex flex-col gap-1.5">
           <label for="migrate-member" class="text-sm font-bold">Whose music is it?</label>
           <select
             id="migrate-member"
             v-model="member"
-            :disabled="store.migration ? !store.migration.mine : false"
+            :disabled="store.migration ? !store.migration.mine || !scanning : false"
             class="h-10 w-full max-w-[320px] rounded-[10px] border border-line bg-panel px-3 phone:h-11 phone:text-base"
             @change="chooseMember"
           >
@@ -194,7 +220,7 @@ async function discard() {
           <p v-if="withoutMember" class="max-w-[70ch] text-sm text-warning" role="status">
             Without a Member these are left behind: {{ withoutMember }}.
           </p>
-          <p v-else-if="member !== null" class="max-w-[70ch] text-sm text-muted">
+          <p v-else-if="member !== null && scanning" class="max-w-[70ch] text-sm text-muted">
             The music goes into the Collection, and into this Member's Library with their plays,
             ratings and playlists.
           </p>
@@ -213,7 +239,12 @@ async function discard() {
           </div>
         </template>
         <p
-          v-else-if="store.migration.scanned_at && !store.migration.library_file && !store.progress"
+          v-else-if="
+            scanning &&
+            store.migration.scanned_at &&
+            !store.migration.library_file &&
+            !store.progress
+          "
           class="max-w-[70ch] text-[15px] text-muted"
         >
           There is no iTunes or Music library file in this folder, so plays, ratings and playlists
@@ -227,19 +258,61 @@ async function discard() {
         </p>
       </section>
 
-      <template v-if="store.migration && store.plan && !store.progress">
-        <p class="max-w-[70ch] text-[15px] text-muted">
-          This is what will happen. Moving the music itself comes in a later version of Songelier.
-        </p>
+      <template v-if="store.migration && scanning && store.plan && !store.progress">
+        <div class="flex flex-wrap items-center gap-3">
+          <p class="max-w-[70ch] min-w-0 flex-1 text-[15px] text-muted phone:basis-full">
+            This is what will happen. Nothing has been sent yet.
+          </p>
+          <BaseButton
+            v-if="canSend"
+            variant="primary"
+            :disabled="store.starting"
+            @click="sending = true"
+          >
+            {{ store.starting ? 'Making a backup…' : 'Move the music in…' }}
+          </BaseButton>
+        </div>
         <MigrationReview
           :plan="store.plan"
           :migration="store.migration"
           @choose="(choices) => store.choose(choices)"
         />
       </template>
+
+      <section v-if="store.finished.length" class="flex flex-col gap-3">
+        <h2 class="font-display text-xl font-[650]">Earlier Migrations</h2>
+        <FoldSection
+          v-for="earlier in store.finished"
+          :key="earlier.id"
+          :title="earlier.folder"
+          :note="`${earlier.status === 'done' ? '' : 'Stopped '}${formatDate(earlier.finished_at)}, by ${earlier.started_by}: ${count(earlier.albums, 'Album')}`"
+          :open="earlier.id === store.justFinished"
+        >
+          <MigrationReport :id="earlier.id" />
+        </FoldSection>
+      </section>
     </template>
   </div>
 
+  <AppDialog v-if="sending" title="Move the music in?" @close="sending = false">
+    <p>
+      {{ count(straightIn.length, 'Album') }} with {{ songCount(total('songs')) }},
+      {{ fileSize(total('size')) }}, will be copied into the Collection. Songelier makes a backup of
+      its database first.
+    </p>
+    <p>
+      This can take hours. Keep this tab open and the computer awake. You can pause and go on
+      another day, and until the last Album is in, you can stop and remove it all again.
+    </p>
+    <p class="text-muted">
+      Albums that are held back stay on the computer for now, and so do plays, ratings and
+      playlists: those come in a later version of Songelier.
+    </p>
+    <div class="flex justify-end gap-2">
+      <BaseButton @click="sending = false">Cancel</BaseButton>
+      <BaseButton variant="primary" @click="send">Move it in</BaseButton>
+    </div>
+  </AppDialog>
   <AppDialog v-if="discarding" title="Discard the scan?" @close="discarding = false">
     <p>
       What has been read is forgotten, and a new scan starts from the beginning. The music on the

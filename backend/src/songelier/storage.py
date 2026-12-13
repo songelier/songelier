@@ -304,14 +304,18 @@ def embed_artwork(path: Path, data: bytes, mime: str) -> None:
     audio.save()
 
 
+def cover_likeliness(name: str, size: int) -> tuple[bool, int]:
+    """For sorting the pictures in a folder by how likely they are the cover:
+    one named like a cover (cover.jpg, folder.png), otherwise the largest."""
+    return Path(name).stem.lower() in COVER_NAMES, size
+
+
 def pick_cover(images: list[Path]) -> tuple[bytes, str] | None:
     """The picture in a folder most likely to be the cover, and its media
-    type: one named like a cover (cover.jpg, folder.png), otherwise the
-    largest. Files that aren't really pictures, or too big ones, are passed
-    over."""
+    type. Files that aren't really pictures, or too big ones, are passed over."""
 
     def likeliest(image: Path) -> tuple[bool, int]:
-        return image.stem.lower() in COVER_NAMES, image.stat().st_size
+        return cover_likeliness(image.name, image.stat().st_size)
 
     for image in sorted(images, key=likeliest, reverse=True):
         if image.stat().st_size > MAX_IMAGE_BYTES:

@@ -3,6 +3,8 @@
 The page on that computer looks through the folder and reads the songs' tags
 (frontend/src/migrate), and sends what it finds here in small portions, so
 that a closed page loses nothing. The plan is made here (migration_plan.py).
+Then the music is sent (migration_upload.py), and a report stays
+(migration_report.py).
 """
 
 from datetime import datetime
@@ -18,7 +20,7 @@ from fastapi import (
     status,
 )
 from pydantic import BaseModel, Field
-from sqlalchemy import delete, func, select
+from sqlalchemy import ColumnElement, delete, func, select
 from sqlalchemy.dialects.sqlite import insert
 from sqlalchemy.orm import Session
 
@@ -26,7 +28,15 @@ from songelier.auth import require_admin
 from songelier.deps import Db
 from songelier.itunes_library import LibraryFileError, read_library
 from songelier.migration_plan import Album, Plan, ScannedFile, make_plan
-from songelier.models import Member, Migration, MigrationFile, utcnow
+from songelier.models import (
+    Member,
+    Migration,
+    MigrationAlbum,
+    MigrationFile,
+    MigrationSong,
+    Track,
+    utcnow,
+)
 from songelier.storage import TrackMetadata
 from songelier.uploads import UploadRoute
 
@@ -106,9 +116,24 @@ class ScanDone(BaseModel):
     other_files: Annotated[int, Field(ge=0)] = 0
 
 
+class Sending(BaseModel):
+    """How far the sending has come."""
+
+    albums: int
+    albums_done: int
+    songs: int
+    songs_done: int  # here, though the rest of the Album may not be
+    size: int
+    size_done: int
+    problems: int  # songs that don't come along after all
+    error: str | None  # why an Album couldn't join the Collection, if one couldn't
+
+
 class MigrationOut(BaseModel):
     id: int
     folder: str
+    status: str  # see models.Migration
+    sending: Sending | None  # None until it has begun
     started_by: str | None  # None once that Admin is removed
     mine: bool  # only the Admin who started it can go on with it
     member_id: int | None
@@ -180,7 +205,45 @@ class PlanOut(BaseModel):
     history: History | None
 
 
-def _out(db: Session, migration: Migration, admin: Member) -> MigrationOut:
+def waits(song: type[MigrationSong]) -> ColumnElement[bool]:
+    """Whether a song is still to be sent."""
+    return song.inbox_path.is_(None) & song.problem.is_(None)
+
+
+def _sending(db: Session, migration: Migration) -> Sending:
+    mine = MigrationAlbum.migration_id == migration.id
+    albums, albums_done, error = db.execute(
+        select(
+            func.count(),
+            func.count(MigrationAlbum.arrived_at),
+            func.max(MigrationAlbum.error),
+        ).where(mine)
+    ).one()
+    done = ~waits(MigrationSong)
+    songs, songs_done, size, size_done, problems = db.execute(
+        select(
+            func.count(),
+            func.count().filter(done),
+            func.coalesce(func.sum(MigrationSong.size), 0),
+            func.coalesce(func.sum(MigrationSong.size).filter(done), 0),
+            func.count(MigrationSong.problem),
+        )
+        .join(MigrationAlbum, MigrationAlbum.id == MigrationSong.album_id)
+        .where(mine)
+    ).one()
+    return Sending(
+        albums=albums,
+        albums_done=albums_done,
+        songs=songs,
+        songs_done=songs_done,
+        size=size,
+        size_done=size_done,
+        problems=problems,
+        error=error,
+    )
+
+
+def migration_out(db: Session, migration: Migration, admin: Member) -> MigrationOut:
     files = db.scalar(
         select(func.count())
         .select_from(MigrationFile)
@@ -189,6 +252,8 @@ def _out(db: Session, migration: Migration, admin: Member) -> MigrationOut:
     return MigrationOut(
         id=migration.id,
         folder=migration.folder,
+        status=migration.status,
+        sending=None if migration.status == "scan" else _sending(db, migration),
         started_by=migration.started_by.username if migration.started_by else None,
         mine=migration.started_by_id == admin.id,
         member_id=migration.member_id,
@@ -221,23 +286,38 @@ def _get_mine(migration: AnyMigration, admin: CurrentAdmin) -> Migration:
 
 MyMigration = Annotated[Migration, Depends(_get_mine)]
 
+BEGUN = "The music of this Migration is being sent already."
+
+
+def _get_scan(migration: MyMigration) -> Migration:
+    if migration.status != "scan":
+        raise HTTPException(status.HTTP_409_CONFLICT, BEGUN)
+    return migration
+
+
+# One that can still be scanned and changed.
+MyScan = Annotated[Migration, Depends(_get_scan)]
+
 
 def _check_member(db: Session, member_id: int | None) -> None:
     if member_id is not None and db.get(Member, member_id) is None:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "There is no such Member.")
 
 
+_unfinished = select(Migration).where(Migration.finished_at.is_(None)).limit(1)
+
+
 @router.get("/current")
 def current(admin: CurrentAdmin, db: Db) -> CurrentMigration:
     """The Migration under way, whoever started it."""
-    migration = db.scalar(select(Migration).order_by(Migration.id.desc()).limit(1))
-    return CurrentMigration(migration=migration and _out(db, migration, admin))
+    migration = db.scalar(_unfinished)
+    return CurrentMigration(migration=migration and migration_out(db, migration, admin))
 
 
 @router.post("", status_code=status.HTTP_201_CREATED)
 def start(body: NewMigration, admin: CurrentAdmin, db: Db) -> MigrationOut:
     _check_member(db, body.member_id)
-    if db.scalar(select(Migration.id).limit(1)) is not None:
+    if db.scalar(_unfinished) is not None:
         raise HTTPException(
             status.HTTP_409_CONFLICT, "There is a Migration under way already."
         )
@@ -246,31 +326,33 @@ def start(body: NewMigration, admin: CurrentAdmin, db: Db) -> MigrationOut:
     )
     db.add(migration)
     db.commit()
-    return _out(db, migration, admin)
+    return migration_out(db, migration, admin)
 
 
 @router.patch("/{migration_id}")
 def change(
-    body: MigrationChange, migration: MyMigration, admin: CurrentAdmin, db: Db
+    body: MigrationChange, migration: MyScan, admin: CurrentAdmin, db: Db
 ) -> MigrationOut:
     changes = body.model_dump(include=body.model_fields_set)
     _check_member(db, changes.get("member_id"))
     for name, value in changes.items():
         setattr(migration, name, value)
     db.commit()
-    return _out(db, migration, admin)
+    return migration_out(db, migration, admin)
 
 
 @router.delete("/{migration_id}", status_code=status.HTTP_204_NO_CONTENT)
 def forget(migration: AnyMigration, db: Db) -> None:
     """Drop the scan. Any Admin can, so that nobody's keeps the others from
     starting one."""
+    if migration.status != "scan":
+        raise HTTPException(status.HTTP_409_CONFLICT, BEGUN)
     db.delete(migration)
     db.commit()
 
 
 @router.get("/{migration_id}/files")
-def known_files(migration: MyMigration, db: Db) -> list[FileVersion]:
+def known_files(migration: MyScan, db: Db) -> list[FileVersion]:
     """What the scan has found so far, so that the page reads only the rest."""
     rows = db.execute(
         select(MigrationFile.path, MigrationFile.size, MigrationFile.modified).where(
@@ -281,7 +363,7 @@ def known_files(migration: MyMigration, db: Db) -> list[FileVersion]:
 
 
 @router.post("/{migration_id}/files", status_code=status.HTTP_204_NO_CONTENT)
-def add_files(body: Found, migration: MyMigration, db: Db) -> None:
+def add_files(body: Found, migration: MyScan, db: Db) -> None:
     if body.files:
         new = insert(MigrationFile)
         db.execute(
@@ -311,7 +393,7 @@ def add_library(
     file: Annotated[UploadFile, File()],
     path: Annotated[str, Form()],
     modified: Annotated[int, Form()],
-    migration: MyMigration,
+    migration: MyScan,
     db: Db,
 ) -> None:
     """The library file in the folder. A new one takes the place of the old."""
@@ -325,7 +407,7 @@ def add_library(
 
 
 @router.post("/{migration_id}/scanned", status_code=status.HTTP_204_NO_CONTENT)
-def scanned(body: ScanDone, migration: MyMigration, db: Db) -> None:
+def scanned(body: ScanDone, migration: MyScan, db: Db) -> None:
     """The page has been through the whole folder."""
     migration.other_files = body.other_files
     migration.scanned_at = utcnow()
@@ -336,6 +418,14 @@ def scanned(body: ScanDone, migration: MyMigration, db: Db) -> None:
 def plan(migration: AnyMigration, db: Db) -> PlanOut:
     """What would happen, with the folders and Albums the Admin unticked left
     out."""
+    if migration.plan:  # as it was when the sending began
+        return PlanOut.model_validate(migration.plan)
+    files, made = work_out(db, migration)
+    return plan_out(migration, files, made)
+
+
+def work_out(db: Session, migration: Migration) -> tuple[list[ScannedFile], Plan]:
+    """The files the scan found, and the plan made of them."""
     rows = db.execute(
         select(
             MigrationFile.path,
@@ -348,17 +438,18 @@ def plan(migration: AnyMigration, db: Db) -> PlanOut:
         ScannedFile(path, size, TrackMetadata(**tags) if tags else None, has_video)
         for path, size, tags, has_video in rows
     ]
-    library = migration.library
-    made = make_plan(files, library, migration.skip_folders, migration.skip_albums)
-    return _plan_out(migration, files, library, made)
+    there = select(Track.album_key).where(Track.in_inbox.is_(False)).distinct()
+    made = make_plan(
+        files,
+        migration.library,
+        migration.skip_folders,
+        migration.skip_albums,
+        set(db.scalars(there)),
+    )
+    return files, made
 
 
-def _plan_out(
-    migration: Migration,
-    files: list[ScannedFile],
-    library: dict[str, Any] | None,
-    made: Plan,
-) -> PlanOut:
+def plan_out(migration: Migration, files: list[ScannedFile], made: Plan) -> PlanOut:
     def albums(some: list[Album]) -> list[AlbumOut]:
         return [
             AlbumOut(
@@ -372,7 +463,7 @@ def _plan_out(
             for a in some
         ]
 
-    fixes = made.fixes
+    fixes, library = made.fixes, migration.library
     return PlanOut(
         songs=len(made.songs),
         size=sum(a.size for a in made.albums),
