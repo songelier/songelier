@@ -1,6 +1,6 @@
 [project]
 name = "songelier"
-version = "0.2.1"
+version = "0.2.2"
 description = "Songelier: Music without Noise. A self-hosted music app for a family"
 authors = [
     { name = "Michael Wulff Nielsen", email = "2090892+mwulffn@users.noreply.github.com" }
