@@ -7,9 +7,10 @@ from collections.abc import Iterable
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from songelier.audio_files import TrackMetadata
 from songelier.errors import NotFound
 from songelier.models import Track
-from songelier.storage import Storage, TrackMetadata
+from songelier.storage import Storage
 
 
 def metadata_of(track: Track) -> TrackMetadata:

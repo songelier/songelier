@@ -9,7 +9,7 @@ import unicodedata
 from collections import defaultdict
 from collections.abc import Callable, Iterable
 
-from songelier.storage import TrackMetadata
+from songelier.audio_files import TrackMetadata
 
 
 def track_warnings(metadata: TrackMetadata) -> list[str]:

@@ -20,8 +20,9 @@ from fastapi.routing import APIRoute
 from sqlalchemy.orm import Session
 from starlette.types import Message
 
+from songelier.audio_files import MAX_IMAGE_BYTES
 from songelier.auth import valid_session
-from songelier.storage import MAX_IMAGE_BYTES, has_room
+from songelier.storage import has_room
 
 # For the routes that take one cover: the picture, and the form around it.
 MAX_COVER_UPLOAD = MAX_IMAGE_BYTES + 1024 * 1024

@@ -10,11 +10,11 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from fastapi.responses import FileResponse, Response
 from PIL import Image
 
+from songelier.audio_files import read_artwork
 from songelier.auth import CurrentMember, current_member
 from songelier.deps import Db, StorageDep
 from songelier.ffmpeg import TranscodeBusy, TranscodeError
 from songelier.models import Track
-from songelier.storage import read_artwork
 from songelier.track_lists import Tracks, tracks_by_id
 from songelier.tracks import collection_tracks
 

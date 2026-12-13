@@ -23,9 +23,9 @@ from sqlalchemy.orm import Session
 from songelier import inbox as inbox_module
 from songelier import jobs
 from songelier.app import create_app
+from songelier.audio_files import TrackMetadata, read_artwork
 from songelier.models import Job
 from songelier.settings import Settings
-from songelier.storage import TrackMetadata, read_artwork
 
 
 def upload_job(client: TestClient, *files: tuple[str, bytes]) -> dict:

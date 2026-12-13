@@ -16,8 +16,8 @@ from conftest import (
 )
 from fastapi.testclient import TestClient
 
+from songelier.audio_files import read_artwork
 from songelier.settings import Settings
-from songelier.storage import read_artwork
 
 
 def replace(client: TestClient, where: str, ids: list[int], image: bytes) -> dict:

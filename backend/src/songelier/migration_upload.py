@@ -24,6 +24,18 @@ from sqlalchemy import Select, select, update
 from sqlalchemy.orm import Session
 
 from songelier.api.uploads import UploadRoute
+from songelier.audio_files import (
+    EDITABLE,
+    IMAGES,
+    MAX_IMAGE_BYTES,
+    TrackMetadata,
+    cover_likeliness,
+    disk_error,
+    embed_artwork,
+    image_type,
+    read_metadata,
+    write_tags,
+)
 from songelier.backup import take_backup
 from songelier.deps import Db, SettingsDep, StorageDep, WorkerDep
 from songelier.jobs import JobContext, Worker, handles
@@ -53,20 +65,7 @@ from songelier.models import (
     utcnow,
 )
 from songelier.songs_there import SongThere
-from songelier.storage import (
-    EDITABLE,
-    IMAGES,
-    KEEP_FREE,
-    MAX_IMAGE_BYTES,
-    Storage,
-    TrackMetadata,
-    cover_likeliness,
-    disk_error,
-    embed_artwork,
-    image_type,
-    read_metadata,
-    write_tags,
-)
+from songelier.storage import KEEP_FREE, Storage
 from songelier.tracks import delete_tracks
 
 log = logging.getLogger(__name__)

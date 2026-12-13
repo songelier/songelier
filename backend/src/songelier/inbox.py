@@ -29,26 +29,22 @@ from sqlalchemy.orm import Session
 
 from songelier.api.uploads import MAX_COVER_UPLOAD, UploadRoute, require_room
 from songelier.artist_names import ArtistNames
+from songelier.audio_files import (
+    IMAGES,
+    OTHER_AUDIO,
+    READABLE_AUDIO,
+    TrackMetadata,
+    embed_artwork,
+    pick_cover,
+    read_metadata,
+)
 from songelier.auth import CurrentMember, current_member
 from songelier.deps import Db, StorageDep, WorkerDep
 from songelier.jobs import JobContext, JobOut, handles, job_out
 from songelier.listening_history import SongHistory, add_with_history
 from songelier.migrated_playlists import fill_gaps
 from songelier.models import Job, Member, Migration, Track, WaitingHistory, utcnow
-from songelier.storage import (
-    IMAGES,
-    JUNK,
-    OTHER_AUDIO,
-    READABLE_AUDIO,
-    Storage,
-    TrackMetadata,
-    UnpackError,
-    embed_artwork,
-    pick_cover,
-    read_metadata,
-    safe_file_name,
-    unpack_zip,
-)
+from songelier.storage import JUNK, Storage, UnpackError, safe_file_name, unpack_zip
 from songelier.tag_warnings import (
     album_warnings,
     track_warnings,

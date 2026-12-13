@@ -13,6 +13,7 @@ ROOT = Path(songelier.__file__).parent
 ENTRANCES = {"app", "cli", "deps", "api", "subsonic"}
 # Where things are kept. These know nothing of the domain either.
 STORAGE = {
+    "audio_files",
     "backup",
     "db",
     "ffmpeg",

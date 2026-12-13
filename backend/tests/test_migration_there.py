@@ -41,9 +41,9 @@ from migrating import (
     to_send,
 )
 
+from songelier.audio_files import TrackMetadata
 from songelier.settings import Settings
 from songelier.songs_there import SongsThere, SongThere
-from songelier.storage import TrackMetadata
 
 NOON = "The Larks/Dawn/02 Noon.mp3"
 DUSK = "The Larks/Dawn/03 Dusk.mp3"

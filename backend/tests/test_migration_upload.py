@@ -40,9 +40,10 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from songelier import migration_upload, storage
+from songelier.audio_files import embed_artwork, read_artwork, read_metadata
 from songelier.models import Job, MigrationSong, Track
 from songelier.settings import Settings
-from songelier.storage import Storage, embed_artwork, read_artwork, read_metadata
+from songelier.storage import Storage
 
 JPEG = b"\xff\xd8\xff" + b"cover" * 10
 OTHER_JPEG = b"\xff\xd8\xff" + b"other" * 50

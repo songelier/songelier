@@ -11,7 +11,7 @@ from datetime import datetime
 from typing import Any
 from xml.parsers.expat import ExpatError
 
-from songelier.storage import TrackMetadata
+from songelier.audio_files import TrackMetadata
 
 # What is kept of each song. The rest, such as skip counts, isn't used.
 SONG_FIELDS = (

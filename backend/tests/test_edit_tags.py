@@ -20,8 +20,8 @@ from conftest import (
 )
 from fastapi.testclient import TestClient
 
+from songelier.audio_files import read_metadata
 from songelier.settings import Settings
-from songelier.storage import read_metadata
 
 
 def edit(client: TestClient, ids: list[int], **changes: object) -> dict:

@@ -18,6 +18,7 @@ from collections import defaultdict
 from pathlib import Path
 from typing import Any
 
+from songelier.audio_files import IMAGES, OTHER_AUDIO, READABLE_AUDIO, TrackMetadata
 from songelier.itunes_library import find_files, read_library
 from songelier.migration_plan import (
     AUDIOBOOKS,
@@ -26,7 +27,6 @@ from songelier.migration_plan import (
     ScannedFile,
     make_plan,
 )
-from songelier.storage import IMAGES, OTHER_AUDIO, READABLE_AUDIO, TrackMetadata
 
 OF_EACH_KIND = 3
 # A film or a whole audiobook says no more than a small file does.

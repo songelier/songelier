@@ -25,6 +25,7 @@ from sqlalchemy.dialects.sqlite import insert
 from sqlalchemy.orm import Session
 
 from songelier.api.uploads import UploadRoute
+from songelier.audio_files import TrackMetadata
 from songelier.auth import require_admin
 from songelier.deps import Db
 from songelier.itunes_library import LibraryFileError, read_library
@@ -40,7 +41,6 @@ from songelier.models import (
     utcnow,
 )
 from songelier.songs_there import songs_there
-from songelier.storage import TrackMetadata
 
 # Room for a library file of about 50,000 songs.
 MAX_LIBRARY_BYTES = 100_000_000

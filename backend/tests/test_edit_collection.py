@@ -22,9 +22,9 @@ from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
 from songelier.app import create_app
+from songelier.audio_files import read_metadata
 from songelier.models import Job, Track
 from songelier.settings import Settings
-from songelier.storage import read_metadata
 
 
 def ids_of(client: TestClient) -> list[int]:

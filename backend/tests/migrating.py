@@ -11,7 +11,7 @@ from conftest import files_under, library
 from fastapi.testclient import TestClient
 from httpx2 import Response
 
-from songelier.storage import read_metadata
+from songelier.audio_files import read_metadata
 
 # Puts a song in the folder, tagged by its path: the `add` fixture.
 AddSong = Callable[..., Path]

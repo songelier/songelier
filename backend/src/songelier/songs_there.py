@@ -13,9 +13,10 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from songelier.artist_names import ArtistNames
+from songelier.audio_files import LOSSLESS, TrackMetadata
 from songelier.listening_history import SongHistory, add_with_history
 from songelier.models import Migration, MigrationMatch, Track
-from songelier.storage import LOSSLESS, Storage, TrackMetadata
+from songelier.storage import Storage
 from songelier.tag_warnings import spelling_key
 from songelier.tracks import metadata_of
 

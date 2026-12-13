@@ -6,7 +6,7 @@ from conftest import AudioFactory, add_songs, collection
 from fastapi.testclient import TestClient
 from migrating import AddSong, move_in, plan_of, report, scan, send, song, start
 
-from songelier.storage import read_metadata
+from songelier.audio_files import read_metadata
 
 
 def albums(plan: dict) -> list[tuple[str, str, int]]:
