@@ -102,6 +102,17 @@ def location(song: Mapping[str, Any]) -> str:
     return urllib.parse.unquote(urllib.parse.urlsplit(str(value)).path)
 
 
+def song_id(song: Mapping[str, Any]) -> str:
+    """What tells the song apart in this library, also when it is saved again."""
+    return str(song.get("Persistent ID") or location(song))
+
+
+def described(song: Mapping[str, Any]) -> str:
+    """The song by its names."""
+    names = (str(song.get(k, "")).strip() for k in ("Artist", "Album", "Name"))
+    return ": ".join(n for n in names if n) or "A song without a name"
+
+
 def _parts(path: str) -> list[str]:
     """A path for comparing. Disks differ in how they write accents, and most
     don't tell capitals apart."""

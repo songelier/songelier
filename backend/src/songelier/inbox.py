@@ -31,6 +31,7 @@ from songelier.auth import CurrentMember, current_member
 from songelier.deps import Db, StorageDep
 from songelier.jobs import JobContext, JobOut, WorkerDep, handles, job_out
 from songelier.listening_history import SongHistory, add_with_history
+from songelier.migrated_playlists import fill_gaps
 from songelier.models import Job, Member, Migration, Track, WaitingHistory, utcnow
 from songelier.storage import (
     IMAGES,
@@ -430,6 +431,7 @@ def run_add_to_collection(context: JobContext) -> None:
             track.imported_at = history.added_at or utcnow()
             if goes_to is not None:
                 add_with_history(db, goes_to, track, history)
+                fill_gaps(db, goes_to, dict.fromkeys(history.songs, track.id))
             result["added"] += 1
         target = None
         context.progress(n, len(ids), result)

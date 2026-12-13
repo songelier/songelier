@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 from pathlib import PurePosixPath
 from typing import Any
 
-from songelier.itunes_library import find_files, location, metadata_from
+from songelier.itunes_library import described, find_files, location, metadata_from
 from songelier.storage import IMAGES, READABLE_AUDIO, TrackMetadata
 from songelier.tag_warnings import shared_numbers, some
 
@@ -160,12 +160,6 @@ def _reason_to_leave(
     if suffix not in READABLE_AUDIO:
         return FORMAT
     return None if file.metadata else UNREADABLE
-
-
-def _described(song: Mapping[str, Any]) -> str:
-    """A song in the library file that has no file to name it by."""
-    names = (str(song.get(k, "")).strip() for k in ("Artist", "Album", "Name"))
-    return ": ".join(n for n in names if n) or "A song without a name"
 
 
 def _tidy(value: str) -> str:
@@ -366,7 +360,7 @@ def make_plan(
     matched = {id(entry) for known in entries.values() for entry in known}
     for entry in songs_there:
         if id(entry) not in matched and (reason := _reason_to_leave(None, entry)):
-            left[reason].append(_described(entry))
+            left[reason].append(described(entry))
 
     _join_split(albums, plan.fixes)
     by_title: dict[str, list[Album]] = defaultdict(list)

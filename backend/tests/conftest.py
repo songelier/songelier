@@ -1,6 +1,7 @@
 """Shared fixtures for the API and CLI test seams."""
 
 import base64
+import shutil
 import subprocess
 from collections.abc import Callable, Iterator
 from pathlib import Path
@@ -288,3 +289,38 @@ def embed_artwork(path: Path, data: bytes = PNG, mime: str = "image/png") -> Pat
         audio["covr"] = [MP4Cover(data, imageformat=MP4Cover.FORMAT_PNG)]
     audio.save()
     return path
+
+
+@pytest.fixture
+def music(tmp_path: Path) -> Path:
+    """The folder on the Admin's computer."""
+    folder = tmp_path / "computer" / "Music"
+    folder.mkdir(parents=True)
+    return folder
+
+
+@pytest.fixture
+def add(make_audio: AudioFactory, music: Path) -> Callable[..., Path]:
+    """Put a song in the folder, tagged by its path: "Artist/Album/01 Title.mp3"."""
+
+    def add(path: str, **tags: str) -> Path:
+        artist, album, name = path.split("/")
+        number, _, title = name.rpartition(".")[0].partition(" ")
+        made = make_audio(
+            "mp3",
+            0.1,
+            **{
+                "title": title,
+                "artist": artist,
+                "album": album,
+                "tracknumber": number,
+                "date": "1985",
+            }
+            | tags,
+        )
+        target = music / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.move(made, target)
+        return target
+
+    return add

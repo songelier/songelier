@@ -13,6 +13,11 @@ from sqlalchemy.orm import Session
 
 from songelier.deps import Db
 from songelier.migrate import AnyMigration, PlanOut, router
+from songelier.migrated_playlists import (
+    BroughtPlaylist,
+    bring_playlists,
+    inbox_tracks,
+)
 from songelier.models import (
     Member,
     Migration,
@@ -53,6 +58,17 @@ class Outcome(BaseModel):
     problems: list[Problem]
     no_cover: list[str]  # Albums
     no_year: list[str]
+    playlists: list[BroughtPlaylist] = []
+
+
+class PlaylistReport(BaseModel):
+    """What came of a playlist in the library file."""
+
+    name: str
+    made: bool  # not when none of its songs came along
+    songs: int
+    waiting: list[str]  # songs still in the Inbox
+    left_out: list[str]
 
 
 class ReportOut(BaseModel):
@@ -64,6 +80,7 @@ class ReportOut(BaseModel):
     plan: PlanOut
     outcome: Outcome
     waiting: list[ArrivedAlbum]  # held back, and still in the Admin's Inbox
+    playlists: list[PlaylistReport]
 
 
 class FinishedMigration(BaseModel):
@@ -92,7 +109,10 @@ def finish(
 ) -> None:
     """End a Migration, keeping only its report. `removed` is given when it was
     stopped: whether what had arrived was removed again."""
-    migration.outcome = _outcome(db, migration, bool(removed)).model_dump(mode="json")
+    outcome = _outcome(db, migration, bool(removed))
+    if not removed:
+        outcome.playlists = bring_playlists(db, migration)
+    migration.outcome = outcome.model_dump(mode="json")
     migration.status = "done" if removed is None else "stopped"
     migration.finished_at = utcnow()
     migration.library = None
@@ -188,11 +208,39 @@ def _waiting(db: Session, migration: Migration) -> list[ArrivedAlbum]:
     return sorted(albums.values(), key=lambda a: (a.artist.lower(), a.title.lower()))
 
 
+def _playlists(db: Session, playlists: list[BroughtPlaylist]) -> list[PlaylistReport]:
+    """The playlists as they are now: songs that waited in the Inbox may have
+    been added or discarded since."""
+    tracks = inbox_tracks(db, playlists)
+    out = []
+    for playlist in playlists:
+        waiting, left_out, added = [], [], 0
+        for song in playlist.missing:
+            in_inbox = tracks.get(song.inbox_track_id or 0)
+            if in_inbox is None:  # never came along, or discarded
+                left_out.append(song.song)
+            elif in_inbox:
+                waiting.append(song.song)
+            else:
+                added += 1
+        out.append(
+            PlaylistReport(
+                name=playlist.name,
+                made=playlist.made,
+                songs=playlist.songs + added,
+                waiting=waiting,
+                left_out=left_out,
+            )
+        )
+    return out
+
+
 def _report(migration: AnyMigration, db: Db) -> ReportOut:
     if migration.finished_at is None or not migration.plan or not migration.outcome:
         raise HTTPException(
             status.HTTP_404_NOT_FOUND, "There is a report once this Migration is done."
         )
+    outcome = Outcome.model_validate(migration.outcome)
     return ReportOut(
         id=migration.id,
         folder=migration.folder,
@@ -200,8 +248,9 @@ def _report(migration: AnyMigration, db: Db) -> ReportOut:
         started_at=migration.created_at,
         finished_at=migration.finished_at,
         plan=PlanOut.model_validate(migration.plan),
-        outcome=Outcome.model_validate(migration.outcome),
+        outcome=outcome,
         waiting=_waiting(db, migration),
+        playlists=_playlists(db, outcome.playlists),
     )
 
 
@@ -259,6 +308,11 @@ def _lines(report: ReportOut) -> Iterator[str]:
     yield from part(
         f"Still waiting in the Inbox of {outcome.started_by}", albums(report.waiting)
     )
+    yield from part("Playlists", [_playlist_line(p) for p in report.playlists])
+    yield from part(
+        "Songs left out of playlists",
+        [f"{p.name}: {song}" for p in report.playlists for song in p.left_out],
+    )
     yield from part(
         "Held back",
         [
@@ -288,6 +342,15 @@ def _lines(report: ReportOut) -> Iterator[str]:
     if plan.history:
         yield from part("Left behind: Smart playlists", plan.history.smart_playlists)
     yield from part("Albums that came in", albums(outcome.albums))
+
+
+def _playlist_line(playlist: PlaylistReport) -> str:
+    if not playlist.made:
+        return f"{playlist.name}: not made, as none of its songs came along"
+    waiting = len(playlist.waiting)
+    return f"{playlist.name}: {_songs(playlist.songs)}" + (
+        f", and {waiting} to come from the Inbox" if waiting else ""
+    )
 
 
 def _songs(count: int) -> str:

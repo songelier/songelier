@@ -28,6 +28,7 @@ from songelier.auth import require_admin
 from songelier.deps import Db
 from songelier.itunes_library import LibraryFileError, read_library
 from songelier.listening_history import history_of
+from songelier.migrated_playlists import own_lists
 from songelier.migration_plan import Album, Plan, ScannedFile, make_plan
 from songelier.models import (
     Member,
@@ -503,11 +504,10 @@ def _folders(files: list[ScannedFile]) -> list[FolderOut]:
 
 def _history(library: dict[str, Any], made: Plan) -> History:
     songs = [history_of(s.entries) for s in made.songs]
-    playlists = library["playlists"]
     return History(
         played=sum(bool(s.plays) for s in songs),
         rated=sum(bool(s.rating) for s in songs),
         marked=sum(bool(s.mark) for s in songs),
-        playlists=[p["name"] for p in playlists if p["songs"] and not p["smart"]],
-        smart_playlists=[p["name"] for p in playlists if p["smart"]],
+        playlists=[p["name"] for p in own_lists(library)],
+        smart_playlists=[p["name"] for p in library["playlists"] if p["smart"]],
     )

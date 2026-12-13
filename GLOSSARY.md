@@ -21,7 +21,7 @@ One Member's chosen subset of the Collection, made of individual Tracks: the mus
 _Avoid_: Master library, my music, collection
 
 **Playlist**:
-An ordered list of Tracks owned by one Member, drawn only from that Member's Library.
+An ordered list of Tracks owned by one Member, drawn only from that Member's Library. One from a Migration keeps the places of songs that aren't there yet, such as those of a held-back Album.
 _Avoid_: Mix, list
 
 ## Getting music in
@@ -47,7 +47,7 @@ Said of an Album in a Migration whose tags would put songs in the wrong place: a
 _Avoid_: Rejected, quarantined, flagged
 
 **Migration report**:
-The account of what a Migration brought in, left behind or overrode, which every Admin can read and download later: the Albums that came in, songs that couldn't be moved, podcasts, videos and songs that can't be played, songs with no file, smart playlists, and matched Tracks where the incoming file looked better than the kept one.
+The account of what a Migration brought in, left behind or overrode, which every Admin can read and download later: the Albums that came in, songs that couldn't be moved, podcasts, videos and songs that can't be played, songs with no file, what came of each playlist, smart playlists, and matched Tracks where the incoming file looked better than the kept one.
 _Avoid_: Log, summary
 
 ## People

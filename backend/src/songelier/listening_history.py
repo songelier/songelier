@@ -9,7 +9,7 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from songelier.itunes_library import location
+from songelier.itunes_library import song_id
 from songelier.models import LibraryEntry, MigratedPlays, Track, utcnow
 
 # Nothing is older than iTunes itself. An earlier date is a clock that was wrong.
@@ -21,6 +21,7 @@ class SongHistory(BaseModel):
     """What the library file knows about one song. It can have the song more
     than once, so the plays are kept by its id for each."""
 
+    songs: list[str] = []  # all its ids in the library file
     plays: dict[str, int] = {}
     last_played: datetime | None = None
     added_at: datetime | None = None
@@ -63,8 +64,9 @@ def history_of(entries: Iterable[Mapping[str, Any]]) -> SongHistory:
     several ratings the first counts."""
     history = SongHistory()
     for entry in entries:
+        key = song_id(entry)
+        history.songs.append(key)
         if plays := _plays(entry):
-            key = str(entry.get("Persistent ID") or location(entry))
             history.plays[key] = history.plays.get(key, 0) + plays
         history.last_played = _latest(
             history.last_played, _date(entry, "Play Date UTC")

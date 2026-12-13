@@ -286,6 +286,8 @@ class Playlist(Base):
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
     # When its name or songs last changed, for phone apps that keep a copy.
     changed_at: Mapped[datetime] = mapped_column(default=utcnow)
+    # Its id in the iTunes or Music library it came from with a Migration.
+    library_id: Mapped[str | None]
 
 
 class PlaylistEntry(Base):
@@ -315,6 +317,22 @@ class PlaylistEntry(Base):
     member_id: Mapped[int]  # the Playlist's Member
     track_id: Mapped[int]
     position: Mapped[int]  # 0, 1, 2 ... in the Playlist
+    # Its place in the library it came from with a Migration, for putting songs
+    # that come later in theirs.
+    place: Mapped[int | None]
+
+
+class PlaylistGap(Base):
+    """A song that a Playlist from a Migration is still without, as it waits in
+    an Inbox or didn't come along (migrated_playlists.py)."""
+
+    __tablename__ = "playlist_gaps"
+
+    playlist_id: Mapped[int] = mapped_column(
+        ForeignKey("playlists.id", ondelete="CASCADE"), primary_key=True
+    )
+    place: Mapped[int] = mapped_column(primary_key=True)  # as PlaylistEntry.place
+    song: Mapped[str] = mapped_column(index=True)  # its id in the library
 
 
 class Job(Base):

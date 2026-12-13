@@ -47,6 +47,13 @@ const albumLists = computed(() => {
     { title: 'Left out', albums: plan.skipped_albums },
   ].filter((list) => list.albums.length)
 })
+function playlistNote({ made, songs, waiting }: Report['playlists'][number]) {
+  if (!made) return 'Not made, as none of its songs came along'
+  const coming = waiting.length
+    ? `, and ${waiting.length.toLocaleString()} to come from the Inbox`
+    : ''
+  return songCount(songs) + coming
+}
 const nameLists = computed(() => {
   const { outcome } = report.value!
   return [
@@ -110,6 +117,24 @@ const nameLists = computed(() => {
           <span class="ml-2 text-sm text-muted"
             >{{ item.artist || 'No artist' }}, {{ songCount(item.songs) }}</span
           >
+        </LongList>
+      </FoldSection>
+      <FoldSection
+        v-if="report.playlists.length"
+        plain
+        title="Playlists"
+        :note="report.playlists.length.toLocaleString()"
+      >
+        <LongList :items="report.playlists" v-slot="{ item }">
+          <span class="text-[15px] font-bold break-words">{{ item.name }}</span>
+          <span class="ml-2 text-sm text-muted">{{ playlistNote(item) }}</span>
+          <span
+            v-for="(song, n) in item.made ? item.left_out : []"
+            :key="n"
+            class="block text-sm break-words text-warning"
+          >
+            Left out: {{ song }}
+          </span>
         </LongList>
       </FoldSection>
       <FoldSection

@@ -91,6 +91,10 @@ const REPORT: Report = {
     no_year: ['ABBA: Gold'],
   },
   waiting: [{ title: 'Arrival', artist: 'ABBA', songs: 2 }],
+  playlists: [
+    { name: 'Summer', made: true, songs: 2, waiting: ['Tiger'], left_out: ['Waterloo'] },
+    { name: 'Talks', made: false, songs: 0, waiting: [], left_out: ['Episode 1'] },
+  ],
 }
 const { id, folder, finished_at } = REPORT
 const FINISHED: FinishedMigration[] = [
@@ -218,7 +222,6 @@ describe('MigrateView', () => {
 
     expect(page.get('dialog').text()).toContain('2 Albums with 4 songs, 20 MB')
     expect(page.get('dialog').text()).toContain('1 Album is held back: it goes into your Inbox')
-    expect(page.get('dialog').text()).toContain('Playlists stay behind for now')
     expect(requests).toEqual([])
   })
 
@@ -318,6 +321,13 @@ describe('MigrateView', () => {
     expect(earlier.text()).toContain('It is no longer in the folder.')
     expect(earlier.get('a').attributes('href')).toBe('/api/migrations/3/report.txt')
     expect(button(page, 'Choose folder')).toBeDefined()
+
+    const playlists = earlier.findAll('details').find((d) => d.text().startsWith('Playlists'))!
+    ;(playlists.element as HTMLDetailsElement).open = true
+    await playlists.trigger('toggle')
+    expect(playlists.text()).toContain('2 songs, and 1 to come from the Inbox')
+    expect(playlists.text()).toContain('Left out: Waterloo')
+    expect(playlists.text()).toContain('Not made, as none of its songs came along')
   })
 
   it('discards the scan after asking', async () => {

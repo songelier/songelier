@@ -9,6 +9,7 @@ import { chooseFolder, mayRead, rememberedFolder, rememberFolder } from '@/migra
 import { FolderError, scan, type FileVersion, type Progress } from '@/migrate/scan'
 import { sendSongs } from '@/migrate/send'
 import { useInboxStore } from './inbox'
+import { usePlaylistsStore } from './playlists'
 import { UNREACHABLE } from './trackList'
 
 /** How far the music has come, on the server. */
@@ -129,6 +130,16 @@ export interface Report {
   }
   /** Held back, and still in the Admin's Inbox. */
   waiting: ArrivedAlbum[]
+  /** What came of those in the library file. */
+  playlists: {
+    name: string
+    /** Not when none of its songs came along. */
+    made: boolean
+    songs: number
+    /** Songs still in the Inbox. */
+    waiting: string[]
+    left_out: string[]
+  }[]
 }
 
 export type Choices = Partial<Pick<Migration, 'member_id' | 'skip_folders' | 'skip_albums'>>
@@ -192,6 +203,7 @@ export const useMigrationStore = defineStore('migration', () => {
         await rememberFolder(null)
         // Where the Albums that were held back are now.
         void useInboxStore().load()
+        void usePlaylistsStore().load()
       }
     }
   }

@@ -37,3 +37,11 @@ Plays, dates, ratings and marks come from the library file, and go to the chosen
 - **Where the Member has the song already**, plays are added up, the latest "last played" and the earliest "date added" count, and a rating or mark given here wins.
 - **The date added belongs to the song** as much as to the person. It also becomes the date the song was added to the Collection, with or without a Member, so that thousands of old songs don't all look new.
 - **What can't be true is left out**: ratings that iTunes made up from the rest of the Album, and dates before iTunes or in the future.
+
+## Playlists
+
+Ordinary playlists become the chosen Member's own when the Migration ends. Their songs may not all be there by then: some wait in the Inbox, others only come when the library is moved in again.
+
+- **A missing song's place is kept.** When it comes, it goes right after the song that came before it in the library, or if that is gone, after the one before that. This works however the Member has changed the Playlist meanwhile. We didn't make the Playlist wait for its songs, as the Admin may take weeks to go through the Inbox.
+- **A Playlist is remembered by its id in the library**, so moving the library in again doesn't double it. It then only gets the songs that were missing: a song the Member has taken out stays out. Changes made in iTunes since don't come along, as they can't be told from changes the Member made here.
+- **A Playlist the Member has deleted** is forgotten. Songs that come from the Inbox don't bring it back, but moving the library in again does.
