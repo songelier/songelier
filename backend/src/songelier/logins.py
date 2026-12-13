@@ -30,7 +30,9 @@ def check_login(db: Session, visitor: Visitor, username: str, password: str) -> 
     too many wrong ones. Not committed."""
     member = find_member(db, username)
     attempt = start_attempt(db, visitor, username, member)
-    if member is None or not password_matches(member, password):
+    # Checked first, as it takes as long for a username that nobody has. How long
+    # an answer takes would otherwise tell who has an account.
+    if not password_matches(member, password) or member is None:
         log_failure("Failed login", visitor, member)
         raise NotLoggedIn("Wrong username or password.")
     forget_failures(db, attempt)

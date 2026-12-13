@@ -3,9 +3,11 @@
 import sqlite3
 from datetime import datetime, timedelta
 
+import pytest
 from conftest import BASE_URL, PASSWORD, AddMember, log_in
 from fastapi.testclient import TestClient
 
+from songelier import members, passwords
 from songelier.models import utcnow
 from songelier.settings import Settings
 
@@ -90,6 +92,23 @@ def test_wrong_password_and_unknown_username_look_the_same(
     assert wrong_password.status_code == unknown.status_code == 401
     assert wrong_password.json() == unknown.json()
     assert "__Host-session" not in client.cookies
+
+
+def test_an_unknown_username_takes_as_long(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Checking a password is what takes time, so one is checked either way."""
+    checked: list[str | None] = []
+
+    def verify(password_hash: str | None, password: str) -> bool:
+        checked.append(password_hash)
+        return passwords.verify(password_hash, password)
+
+    monkeypatch.setattr(members, "verify", verify)
+
+    client.post("/api/session", json={"username": "nobody", "password": PASSWORD})
+
+    assert checked == [None]
 
 
 def test_passwords_are_stored_as_argon2_hashes(
