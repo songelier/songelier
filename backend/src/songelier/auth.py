@@ -17,7 +17,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import delete
 from sqlalchemy.orm import Session
 
-from songelier.deps import Db
+from songelier.deps import Db, MailerDep
 from songelier.devices import describe
 from songelier.limits import (
     forget_browsers,
@@ -27,7 +27,7 @@ from songelier.limits import (
     remember_browser,
     start_attempt,
 )
-from songelier.mail import Mailer, MailerDep, MailError
+from songelier.mail import Mailer, MailError
 from songelier.mailed_codes import (
     CodeSent,
     TypedCode,

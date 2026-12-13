@@ -1,5 +1,5 @@
-"""What routes ask for: a database session, the storage and the settings. The
-logged-in Member is in `auth`, the job worker in `jobs`."""
+"""What routes ask for: a database session, and what the app has one of. The
+logged-in Member is in `auth`."""
 
 from collections.abc import Iterator
 from typing import Annotated
@@ -7,8 +7,11 @@ from typing import Annotated
 from fastapi import Depends, Request
 from sqlalchemy.orm import Session
 
+from songelier.jobs import Worker
+from songelier.mail import Mailer
 from songelier.settings import Settings
 from songelier.storage import Storage
+from songelier.vault import Vault
 
 
 def get_db(request: Request) -> Iterator[Session]:
@@ -32,3 +35,24 @@ def get_settings(request: Request) -> Settings:
 
 
 SettingsDep = Annotated[Settings, Depends(get_settings)]
+
+
+def get_worker(request: Request) -> Worker:
+    return request.app.state.worker
+
+
+WorkerDep = Annotated[Worker, Depends(get_worker)]
+
+
+def get_mailer(request: Request) -> Mailer:
+    return request.app.state.mailer
+
+
+MailerDep = Annotated[Mailer, Depends(get_mailer)]
+
+
+def get_vault(request: Request) -> Vault:
+    return request.app.state.vault
+
+
+VaultDep = Annotated[Vault, Depends(get_vault)]

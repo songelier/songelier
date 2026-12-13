@@ -23,9 +23,10 @@ from pydantic import BaseModel
 from sqlalchemy import Select, select, update
 from sqlalchemy.orm import Session
 
+from songelier.api.uploads import UploadRoute
 from songelier.backup import take_backup
-from songelier.deps import Db, SettingsDep, StorageDep
-from songelier.jobs import JobContext, Worker, WorkerDep, handles
+from songelier.deps import Db, SettingsDep, StorageDep, WorkerDep
+from songelier.jobs import JobContext, Worker, handles
 from songelier.listening_history import SongHistory, add_with_history, history_of
 from songelier.migrate import (
     BEGUN,
@@ -67,7 +68,6 @@ from songelier.storage import (
     write_tags,
 )
 from songelier.tracks import delete_tracks
-from songelier.uploads import UploadRoute
 
 log = logging.getLogger(__name__)
 

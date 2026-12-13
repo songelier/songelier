@@ -17,7 +17,6 @@ from songelier import (
     covers,
     email_addresses,
     inbox,
-    jobs,
     library,
     logins,
     member_management,
@@ -28,13 +27,17 @@ from songelier import (
     stream,
     subsonic,
 )
-from songelier.browser import BrowserProtections
+from songelier.api import jobs as api_jobs
+from songelier.api.browser import BrowserProtections
+from songelier.api.errors import answer_domain_errors
 from songelier.db import create_db_engine, upgrade_schema
+from songelier.deps import MailerDep, VaultDep
+from songelier.jobs import Worker
 from songelier.logs import keep_logins_out
-from songelier.mail import Mailer, MailerDep
+from songelier.mail import Mailer
 from songelier.settings import Settings
 from songelier.storage import Storage
-from songelier.vault import Vault, VaultDep
+from songelier.vault import Vault
 
 # The most a request may send, uploads aside: room for the ids of every song
 # in a large Collection.
@@ -80,7 +83,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.vault = Vault(settings)
         api_keys.encrypt_readable_keys(engine, app.state.vault)
         app.state.storage = Storage(settings)
-        app.state.worker = jobs.Worker(
+        app.state.worker = Worker(
             engine, app.state.storage, inline=settings.run_jobs_inline
         )
         app.state.worker.start()
@@ -104,6 +107,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         openapi_url="/openapi.json" if settings.api_docs else None,
     )
     app.state.settings = settings
+    answer_domain_errors(app)
     app.state.covers = covers.CoverFinder(
         covers.web_fetch(covers.user_agent(settings.lookup_contact))
     )
@@ -115,7 +119,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(stream.router)
     app.include_router(collection.router)
     app.include_router(collection.uploads)
-    app.include_router(jobs.router)
+    app.include_router(api_jobs.router)
     app.include_router(playlists.router)
     app.include_router(member_management.router)
     app.include_router(password_links.router)

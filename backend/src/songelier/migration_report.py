@@ -30,7 +30,7 @@ from songelier.models import (
 )
 from songelier.songs_there import BetterFile, join_songs_there
 from songelier.storage import Storage, TrackMetadata
-from songelier.tags import metadata_of
+from songelier.tracks import metadata_of
 
 NOBODY = "a former Member"
 

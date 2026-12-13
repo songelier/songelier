@@ -28,9 +28,9 @@ from songelier.auth import (
     log_out_everywhere,
     start_session,
 )
-from songelier.deps import Db
+from songelier.deps import Db, MailerDep
 from songelier.limits import limit_mail_requests
-from songelier.mail import Mailer, MailerDep
+from songelier.mail import Mailer
 from songelier.members import find_member, has_joined
 from songelier.models import FailedLogin, Member, PasswordLink, utcnow
 from songelier.passwords import PasswordError, hash_password

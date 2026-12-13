@@ -5,12 +5,10 @@ The secret it takes is in the server's settings, and never in the database.
 """
 
 import base64
-from typing import Annotated
 
 from cryptography.fernet import Fernet, InvalidToken
 from cryptography.hazmat.primitives.hashes import SHA256
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
-from fastapi import Depends, Request
 
 from songelier.settings import Settings
 
@@ -42,10 +40,3 @@ class Vault:
             return self._fernet.decrypt(encrypted).decode()
         except InvalidToken:
             return None
-
-
-def get_vault(request: Request) -> Vault:
-    return request.app.state.vault
-
-
-VaultDep = Annotated[Vault, Depends(get_vault)]

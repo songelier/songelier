@@ -18,15 +18,12 @@ import logging
 import threading
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Annotated, Any
+from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel
 from sqlalchemy import Engine, select, update
 from sqlalchemy.orm import Session
 
-from songelier.auth import CurrentMember, current_member
-from songelier.deps import Db
 from songelier.models import Job, utcnow
 from songelier.storage import Storage
 
@@ -148,13 +145,6 @@ class Worker:
             self._wake.clear()
 
 
-def get_worker(request: Request) -> Worker:
-    return request.app.state.worker
-
-
-WorkerDep = Annotated[Worker, Depends(get_worker)]
-
-
 class JobOut(BaseModel):
     id: int
     kind: str
@@ -163,10 +153,6 @@ class JobOut(BaseModel):
     total: int
     result: dict[str, Any] | None
     error: str | None
-
-
-class Jobs(BaseModel):
-    jobs: list[JobOut]
 
 
 def job_out(job: Job) -> JobOut:
@@ -179,25 +165,3 @@ def job_out(job: Job) -> JobOut:
         result=job.result,
         error=job.error,
     )
-
-
-router = APIRouter(prefix="/api/jobs", dependencies=[Depends(current_member)])
-
-
-@router.get("")
-def list_jobs(member: CurrentMember, db: Db, active: bool = False) -> Jobs:
-    """The Member's latest jobs, newest first; with ``active``, only those
-    still queued or running."""
-    statement = select(Job).where(Job.member_id == member.id)
-    if active:
-        statement = statement.where(Job.status.in_(("queued", "running")))
-    jobs = db.scalars(statement.order_by(Job.id.desc()).limit(20))
-    return Jobs(jobs=[job_out(job) for job in jobs])
-
-
-@router.get("/{job_id}")
-def get_job(job_id: int, member: CurrentMember, db: Db) -> JobOut:
-    job = db.get(Job, job_id)
-    if job is None or job.member_id != member.id:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "No such job.")
-    return job_out(job)

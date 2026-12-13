@@ -28,6 +28,7 @@ from sqlalchemy.orm import Session
 
 from songelier.api_keys import PHONE_APPS_OFF, member_for_key, member_for_login
 from songelier.deps import Db
+from songelier.errors import DomainError, NotFound
 from songelier.models import Member
 from songelier.vault import Vault
 
@@ -226,9 +227,12 @@ def call_method(
         return _answer(call, {"status": "ok", **result})
     except SubsonicError as error:
         return _answer(call, _failed(error))
+    except DomainError as error:
+        code = NOT_FOUND if isinstance(error, NotFound) else GENERIC
+        return _answer(call, _failed(SubsonicError(code, str(error))))
     except HTTPException as error:
-        # From the web app's own functions, which methods share (such as the
-        # Playlist changes): "not found" is the protocol's 70, the rest 0.
+        # From functions that the web's routes share and that aren't in the
+        # domain yet, such as streaming a song.
         code = NOT_FOUND if error.status_code == 404 else GENERIC
         return _answer(call, _failed(SubsonicError(code, str(error.detail))))
 

@@ -19,10 +19,10 @@ from sqlalchemy import Engine, select, text
 from sqlalchemy.orm import Session
 
 from songelier.auth import CurrentMember, current_member
-from songelier.deps import Db
+from songelier.deps import Db, VaultDep
 from songelier.members import find_member
 from songelier.models import ApiKey, Member, utcnow
-from songelier.vault import Vault, VaultDep
+from songelier.vault import Vault
 
 logger = logging.getLogger(__name__)
 

@@ -11,13 +11,14 @@ The changes are made here for the web app and phone apps alike
 
 from typing import Annotated, NamedTuple
 
-from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi import APIRouter, Depends, Response, status
 from pydantic import BaseModel, StringConstraints
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from songelier.auth import CurrentMember, current_member
 from songelier.deps import Db
+from songelier.errors import NotFound, Refused
 from songelier.library import add_to_library
 from songelier.models import Member, Playlist, PlaylistEntry, Track, utcnow
 from songelier.track_lists import TrackRow, tracks_by_id
@@ -76,10 +77,10 @@ class Move(BaseModel):
 
 
 def own_playlist(db: Session, member: Member, playlist_id: int) -> Playlist:
-    """One of the Member's own Playlists; 404 for anyone else's."""
+    """One of the Member's own Playlists; NotFound for anyone else's."""
     playlist = db.get(Playlist, playlist_id)
     if playlist is None or playlist.member_id != member.id:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "No such Playlist.")
+        raise NotFound("No such Playlist.")
     return playlist
 
 
@@ -130,7 +131,7 @@ def own_playlists(db: Session, member: Member) -> list[PlaylistTotals]:
 
 def _check_in(entries: list[PlaylistEntry], ids: list[int]) -> None:
     if not set(ids) <= {e.id for e in entries}:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Not in this Playlist.")
+        raise Refused("Not in this Playlist.")
 
 
 def _place(

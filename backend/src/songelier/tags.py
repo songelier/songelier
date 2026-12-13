@@ -8,10 +8,11 @@ import uuid
 from pathlib import Path
 from typing import Annotated, Any
 
-from fastapi import HTTPException, UploadFile, status
+from fastapi import UploadFile
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.orm import Session
 
+from songelier.errors import Refused
 from songelier.jobs import JobContext, Worker, handles
 from songelier.models import Job, Track
 from songelier.storage import (
@@ -23,6 +24,7 @@ from songelier.storage import (
     read_metadata,
     write_tags,
 )
+from songelier.tracks import metadata_of
 
 Text = Annotated[str, Field(max_length=500)]
 Number = Annotated[int, Field(ge=1, le=999)]
@@ -83,12 +85,6 @@ def editable_tags(track: Track) -> dict[str, Any]:
     return {name: getattr(track, name) for name in TaggedTrack.model_fields}
 
 
-def metadata_of(track: Track) -> TrackMetadata:
-    return TrackMetadata(
-        **{f.name: getattr(track, f.name) for f in dataclasses.fields(TrackMetadata)}
-    )
-
-
 def retag(path: Path, track: Track, changes: dict[str, Any]) -> None:
     """Write the changes into the Track's file, then read the file back, so
     the database shows what the file says."""
@@ -115,12 +111,10 @@ def start_set_artwork(
     """Check the image and start a job embedding it into the Tracks' files."""
     data = image.file.read(MAX_IMAGE_BYTES + 1)
     if len(data) > MAX_IMAGE_BYTES:
-        raise HTTPException(
-            status.HTTP_400_BAD_REQUEST, "The image is too big: 16 MB at most."
-        )
+        raise Refused("The image is too big: 16 MB at most.")
     mime = image_type(data)
     if mime is None:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Choose a JPEG or PNG image.")
+        raise Refused("Choose a JPEG or PNG image.")
     staging = uuid.uuid4().hex
     folder = storage.staging(staging)
     folder.mkdir(parents=True)

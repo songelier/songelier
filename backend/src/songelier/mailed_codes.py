@@ -11,11 +11,11 @@ import secrets
 from datetime import datetime, timedelta
 from typing import Literal
 
-from fastapi import HTTPException, status
 from pydantic import BaseModel, Field
 from sqlalchemy import Row, delete, update
 from sqlalchemy.orm import Session
 
+from songelier.errors import NotFound, Refused
 from songelier.mail import Mailer
 from songelier.models import MailedCode, Member, utcnow
 from songelier.tokens import hash_token
@@ -89,8 +89,8 @@ def _hash_code(token: str, code: str) -> str:
 
 
 def use_code(db: Session, kind: CodeKind, typed: TypedCode) -> Row[int, str]:
-    """Use up a code: its Member's id and the address it was mailed to. With
-    400 for a wrong code, and 404 once no code works with this token."""
+    """Use up a code: its Member's id and the address it was mailed to. Refused
+    for a wrong code, and NotFound once no code works with this token."""
     this_one = MailedCode.token_hash == hash_token(typed.token)
     # Counted before looking, so that guesses at the same moment all count.
     mailed = db.execute(
@@ -105,19 +105,14 @@ def use_code(db: Session, kind: CodeKind, typed: TypedCode) -> Row[int, str]:
         .returning(MailedCode.code_hash, MailedCode.tries)
     ).one_or_none()
     db.commit()
-    gone = HTTPException(
-        status.HTTP_404_NOT_FOUND, "This code no longer works. Ask for a new one."
-    )
+    gone = NotFound("This code no longer works. Ask for a new one.")
     if mailed is None:
         raise gone
     code = "".join(typed.code.split())
     if not secrets.compare_digest(mailed.code_hash, _hash_code(typed.token, code)):
         if mailed.tries >= MAX_TRIES:
             raise gone
-        raise HTTPException(
-            status.HTTP_400_BAD_REQUEST,
-            "That isn't the code. Look in the newest mail from Songelier.",
-        )
+        raise Refused("That isn't the code. Look in the newest mail from Songelier.")
     # Of two uses at the same moment, only one finds the code to delete.
     used = db.execute(
         delete(MailedCode)

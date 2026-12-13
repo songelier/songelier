@@ -14,9 +14,6 @@ from email.errors import MessageError
 from email.headerregistry import Address
 from email.message import EmailMessage
 from email.utils import format_datetime, make_msgid
-from typing import Annotated
-
-from fastapi import Depends, Request
 
 from songelier.models import utcnow
 from songelier.settings import MailSettings, Settings
@@ -123,10 +120,3 @@ class Mailer:
 
     def stop(self) -> None:
         self._background.shutdown(wait=False, cancel_futures=True)
-
-
-def get_mailer(request: Request) -> Mailer:
-    return request.app.state.mailer
-
-
-MailerDep = Annotated[Mailer, Depends(get_mailer)]

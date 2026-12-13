@@ -21,9 +21,9 @@ from sqlalchemy import Select, delete, func, select
 from sqlalchemy.orm import Session
 
 from songelier.auth import log_out_everywhere, require_admin, reset_views
-from songelier.deps import Db, StorageDep
+from songelier.deps import Db, MailerDep, StorageDep
 from songelier.email_addresses import change_email, check_email, unconfirm
-from songelier.mail import Mailer, MailerDep, MailError
+from songelier.mail import Mailer, MailError
 from songelier.members import (
     MemberColor,
     MemberError,

@@ -27,10 +27,11 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from songelier.api.uploads import MAX_COVER_UPLOAD, UploadRoute, require_room
 from songelier.artist_names import ArtistNames
 from songelier.auth import CurrentMember, current_member
-from songelier.deps import Db, StorageDep
-from songelier.jobs import JobContext, JobOut, WorkerDep, handles, job_out
+from songelier.deps import Db, StorageDep, WorkerDep
+from songelier.jobs import JobContext, JobOut, handles, job_out
 from songelier.listening_history import SongHistory, add_with_history
 from songelier.migrated_playlists import fill_gaps
 from songelier.models import Job, Member, Migration, Track, WaitingHistory, utcnow
@@ -52,16 +53,8 @@ from songelier.tag_warnings import (
     album_warnings,
     track_warnings,
 )
-from songelier.tags import (
-    TagEdit,
-    TaggedTrack,
-    editable_tags,
-    metadata_of,
-    retag,
-    start_set_artwork,
-)
-from songelier.tracks import delete_tracks
-from songelier.uploads import MAX_COVER_UPLOAD, UploadRoute, require_room
+from songelier.tags import TagEdit, TaggedTrack, editable_tags, retag, start_set_artwork
+from songelier.tracks import delete_tracks, metadata_of
 
 log = logging.getLogger(__name__)
 

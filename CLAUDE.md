@@ -32,7 +32,7 @@ The UI follows the Household Classic style. Read `docs/design.md` before buildin
 
 ### Repo layout
 
-- `backend/`: uv project, Python package `songelier` (API, CLI, domain). Flat modules by subject, except `subsonic/` (the phone API), which only `app.py` imports; what routes depend on is in `deps.py`
+- `backend/`: uv project, Python package `songelier` (API, CLI, domain). Three layers (ADR-0011): entrances (`api/` for the web app's routes, `subsonic/` for phone apps, `cli.py`; what routes depend on is in `deps.py`), domain modules by subject, and storage (database, files). Nothing below the entrances imports FastAPI or routes; `tests/test_layers.py` guards that and lists the modules that aren't split yet (#37). New routes go into `api/`
 - `frontend/`: Vue app
 - `instances/`: for servers: the script that creates, updates and removes isolated instances, and the locked-down Compose file, which the root's `compose.yaml` extends
 - Root: multi-stage `Dockerfile`, `compose.yaml`, docs; `.github/workflows/ci.yml` runs the checks below on every push to main, builds the image, runs it locked down (`.github/check-image.sh`) and runs instances (`.github/check-instances.sh`). `image-fixes.yml` checks the published image every week (`.github/check-fixes.sh`), and Dependabot proposes new package versions (`docs/agents/issue-tracker.md`)

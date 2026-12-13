@@ -1,13 +1,21 @@
-"""Finding Tracks of the Collection by id, and deleting Tracks."""
+"""Finding Tracks of the Collection by id, what their tags say, and deleting
+Tracks."""
 
+import dataclasses
 from collections.abc import Iterable
 
-from fastapi import HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from songelier.errors import NotFound
 from songelier.models import Track
-from songelier.storage import Storage
+from songelier.storage import Storage, TrackMetadata
+
+
+def metadata_of(track: Track) -> TrackMetadata:
+    return TrackMetadata(
+        **{f.name: getattr(track, f.name) for f in dataclasses.fields(TrackMetadata)}
+    )
 
 
 def collection_track(db: Session, track_id: int) -> Track | None:
@@ -17,7 +25,7 @@ def collection_track(db: Session, track_id: int) -> Track | None:
 
 
 def collection_tracks(db: Session, ids: list[int]) -> list[Track]:
-    """Tracks of the Collection, in the order asked; 404 if any isn't one."""
+    """Tracks of the Collection, in the order asked; NotFound if any isn't one."""
     found = {
         t.id: t
         for t in db.scalars(
@@ -25,7 +33,7 @@ def collection_tracks(db: Session, ids: list[int]) -> list[Track]:
         )
     }
     if len(found) != len(set(ids)):
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Not in the Collection.")
+        raise NotFound("Not in the Collection.")
     return [found[i] for i in dict.fromkeys(ids)]
 
 

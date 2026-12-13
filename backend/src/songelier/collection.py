@@ -9,22 +9,15 @@ from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from songelier.api.uploads import MAX_COVER_UPLOAD, UploadRoute
 from songelier.auth import CurrentMember, current_member, require_admin
 from songelier.browse import add_browse_routes
-from songelier.deps import Db, StorageDep
-from songelier.jobs import JobContext, JobOut, WorkerDep, handles, job_out
+from songelier.deps import Db, StorageDep, WorkerDep
+from songelier.jobs import JobContext, JobOut, handles, job_out
 from songelier.models import LibraryEntry, Member, PlaylistEntry, Track
 from songelier.storage import Storage
-from songelier.tags import (
-    TagEdit,
-    TaggedTrack,
-    editable_tags,
-    metadata_of,
-    retag,
-    start_set_artwork,
-)
-from songelier.tracks import collection_tracks, delete_tracks
-from songelier.uploads import MAX_COVER_UPLOAD, UploadRoute
+from songelier.tags import TagEdit, TaggedTrack, editable_tags, retag, start_set_artwork
+from songelier.tracks import collection_tracks, delete_tracks, metadata_of
 
 router = APIRouter(prefix="/api/collection", dependencies=[Depends(current_member)])
 add_browse_routes(router, library_only=False)

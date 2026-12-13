@@ -17,7 +17,7 @@ from songelier.listening_history import SongHistory, add_with_history
 from songelier.models import Migration, MigrationMatch, Track
 from songelier.storage import LOSSLESS, Storage, TrackMetadata
 from songelier.tag_warnings import spelling_key
-from songelier.tags import metadata_of
+from songelier.tracks import metadata_of
 
 log = logging.getLogger(__name__)
 

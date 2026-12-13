@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session
 from songelier.auth import CurrentMember, current_member
 from songelier.browse import add_browse_routes
 from songelier.deps import Db
+from songelier.errors import NotFound
 from songelier.models import LibraryEntry, Member, Track, utcnow
 from songelier.track_lists import Mark
 from songelier.tracks import collection_track
@@ -31,8 +32,8 @@ class TrackSelection(BaseModel):
 
 def add_to_library(db: Session, member: Member, track_ids: Iterable[int]) -> int:
     """Add Collection Tracks to the Member's Library, leaving those already
-    there as they are; how many were added. Not committed. Raises 404 if any
-    id is not a Collection Track."""
+    there as they are; how many were added. Not committed. Raises NotFound if
+    any id is not a Collection Track."""
     wanted = set(track_ids)
     found = set(
         db.scalars(
@@ -40,7 +41,7 @@ def add_to_library(db: Session, member: Member, track_ids: Iterable[int]) -> int
         )
     )
     if found != wanted:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Not in the Collection.")
+        raise NotFound("Not in the Collection.")
     already = set(
         db.scalars(
             select(LibraryEntry.track_id).where(
