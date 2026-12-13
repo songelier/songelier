@@ -1,0 +1,29 @@
+# Every week: does the newest published image have a serious security problem
+# that a fix exists for? GitHub mails the maintainer when this fails. The answer
+# is a new release (see CLAUDE.md), which gets the newest packages.
+name: Fixes for the published image
+
+on:
+  schedule:
+    # Monday morning, when a build starts taking new packages from Debian.
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Fetch the newest image
+        run: docker pull --quiet ghcr.io/songelier/songelier:latest
+      - name: No serious problem has a fix
+        run: .github/check-fixes.sh ghcr.io/songelier/songelier:latest

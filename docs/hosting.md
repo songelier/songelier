@@ -65,6 +65,15 @@ songelier-instances update
 
 This updates every instance to the newest version, one at a time. Each is stopped, has its database backed up, and starts again. If the new version doesn't start, the old one and its database are put back, and the script stops there. With names it updates only those, and with `--version 0.2.0` to that version. Update the script itself first (`git pull`). Old images stay until you run `docker image prune --all`.
 
+**Security fixes reach an instance only this way,** also those for Debian and ffmpeg, which are part of the image. The published image is checked every week, and gets a new version when there are serious problems with a fix. So update regularly, and an instance with a public address at least every week. To have the server do it, put this in `/etc/cron.d/songelier`, at a time when nobody listens:
+
+```
+MAILTO=you@example.com
+30 4 * * 1 root /opt/songelier/instances/songelier-instances update
+```
+
+An update that fails is put back, and the mail shows what went wrong. If the server can't send mail, look at `songelier-instances list` now and then.
+
 Images come from `ghcr.io/songelier/songelier`. While that is private, the server has to log in to it once, with `docker login ghcr.io` and a GitHub token that may only read packages (`read:packages`).
 
 ### Removing

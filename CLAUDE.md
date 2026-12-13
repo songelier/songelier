@@ -35,7 +35,7 @@ The UI follows the Household Classic style. Read `docs/design.md` before buildin
 - `backend/`: uv project, Python package `songelier` (API, CLI, domain). Flat modules by subject, except `subsonic/` (the phone API), which only `app.py` imports; what routes depend on is in `deps.py`
 - `frontend/`: Vue app
 - `instances/`: for servers: the script that creates, updates and removes isolated instances, and the locked-down Compose file, which the root's `compose.yaml` extends
-- Root: multi-stage `Dockerfile`, `compose.yaml`, docs; `.github/workflows/ci.yml` runs the checks below on every push, builds the image, runs it locked down (`.github/check-image.sh`) and runs instances (`.github/check-instances.sh`)
+- Root: multi-stage `Dockerfile`, `compose.yaml`, docs; `.github/workflows/ci.yml` runs the checks below on every push to main, builds the image, runs it locked down (`.github/check-image.sh`) and runs instances (`.github/check-instances.sh`). `image-fixes.yml` checks the published image every week (`.github/check-fixes.sh`), and Dependabot proposes new package versions (`docs/agents/issue-tracker.md`)
 
 ### Commands
 
@@ -45,7 +45,7 @@ The UI follows the Household Classic style. Read `docs/design.md` before buildin
 - Frontend (from `frontend/`): `npm run dev` (proxies `/api` to port 8000), `npm test`, `npm run lint`, `npm run type-check`, `npm run build`
 - New schema migration (from `backend/`): `uv run alembic revision --autogenerate --rev-id NNNN -m "..."`
 - Production image (from the root): `docker compose up --build`, then http://localhost:8000. `docker compose build && .github/check-image.sh` checks that it works locked down, and `.github/check-instances.sh` checks the instances script
-- Release (only when the user asks): `uv version X.Y.Z` in `backend/`, commit, then push the tag `vX.Y.Z`. CI checks it and publishes the image to `ghcr.io/songelier/songelier`
+- Release (only when the user asks): `uv version X.Y.Z` in `backend/`, commit, then push the tag `vX.Y.Z`. CI checks it and publishes the image to `ghcr.io/songelier/songelier`. It gets Debian's newest packages, so when the weekly check of the published image fails, a new release is the answer, if need be with nothing else in it
 
 ### Dev loop
 

@@ -23,9 +23,15 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 
 # 3. Runtime: Python, ffmpeg, the virtualenv and the built SPA.
 FROM python:3.15-slim
+# CI gives the week here. A new one runs the next step again instead of taking
+# it from the cache, so that Debian's security fixes get in.
+ARG PACKAGES_OF=""
+# The app has no use for pip.
 RUN apt-get update \
+    && apt-get upgrade -y \
     && apt-get install -y --no-install-recommends ffmpeg tzdata \
-    && rm -rf /var/lib/apt/lists/*
+    && rm -rf /var/lib/apt/lists/* \
+    && pip uninstall --yes --root-user-action=ignore pip
 # An ordinary user, with a fixed id that volumes can be set up for. New Docker
 # volumes take over the owner of these folders.
 RUN groupadd --gid 10001 songelier \

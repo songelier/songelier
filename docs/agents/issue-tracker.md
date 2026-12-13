@@ -15,7 +15,16 @@ Issues and specs for this repo live as GitHub issues on [songelier/songelier](ht
 
 The repo will be open source later, so issues hold nothing personal: no details of a household's deployment, and no names or paths from a real music library.
 
-Pull requests are not used, neither for our own work nor as a place to look for requests.
+Pull requests are not used, neither for our own work nor as a place to look for requests. The one exception is Dependabot's.
+
+## Dependabot's pull requests
+
+Dependabot proposes new versions of packages (`.github/dependabot.yml`): security fixes at once, the rest once a month. See them with `gh pr list --author app/dependabot`, and the known problems with `gh api repos/songelier/songelier/dependabot/alerts`.
+
+- **Only merge when the user says so,** and CI has passed: `gh pr merge <number> --rebase --delete-branch`. Then `git pull` main.
+- **Read what changed first.** Major versions come one at a time, as they can need changes of ours. Those are made on a local branch as usual, with the new version in it; Dependabot then closes its own pull request.
+- **Not wanted?** Close it. It doesn't come back for that version.
+- **A merged security fix reaches nobody until there is a release.** Say so when it concerns something in the image.
 
 ## Before GitHub
 
