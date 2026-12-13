@@ -1,6 +1,9 @@
 # Real music for hands-on user testing: never commit
 dev-music/
 
+# A small copy of a real library (backend/scripts/make_sample_library.py)
+dev-library/
+
 # Safety net: no audio files in the repo (tests generate their own)
 *.mp3
 *.m4a

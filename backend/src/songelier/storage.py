@@ -141,9 +141,10 @@ def read_metadata(path: Path) -> TrackMetadata | None:
         title=text("title"),
         artist=text("artist"),
         album=text("album"),
-        album_artist=text("albumartist"),
+        # Some programs write it with a space in FLAC and Ogg files.
+        album_artist=text("albumartist") or text("album artist"),
         genre=text("genre"),
-        year=int(year.group()) if year else None,
+        year=(int(year.group()) or None) if year else None,
         track_number=track_number,
         track_count=track_count,
         disc_number=disc_number,
@@ -247,6 +248,8 @@ def write_tags(path: Path, metadata: TrackMetadata, fields: set[str]) -> None:
     for field, key in _TEXT_TAGS.items():
         if field in fields:
             put(key, getattr(metadata, field))
+    if vorbis and "album_artist" in fields:
+        drop("album artist")
     if "year" in fields:
         put("date", metadata.year)
     for kind in ("track", "disc"):

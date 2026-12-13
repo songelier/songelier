@@ -4,13 +4,13 @@ Songelier: Music without Noise. A self-hosted music app for a family.
 
 ## Naming
 
-"Migration" is a domain term (moving an iTunes library in; see `GLOSSARY.md`). Database schema changes (Alembic) are always called "schema migrations", in code, file names and conversation.
+"Migration" is a domain term (moving a whole music collection in; see `GLOSSARY.md`). Database schema changes (Alembic) are always called "schema migrations", in code, file names and conversation.
 
 ## v1 scope
 
 - Playback is streaming in the browser only: no offline downloads, native app or casting.
 - Original audio files are stored as they are (apart from tag rewrites, ADR-0003). Formats browsers play natively are streamed as-is; ALAC is transcoded to FLAC on first play and cached.
-- Migration runs from the CLI. The first Admin is created through the CLI (`songelier create-member <name>`), which prints an invite link; there is no signup page. Members choose their own passwords with a link, so nobody else knows them.
+- Migration is a page for Admins, in Chromium browsers only (ADR-0010). The first Admin is created through the CLI (`songelier create-member <name>`), which prints an invite link; there is no signup page. Members choose their own passwords with a link, so nobody else knows them.
 - Deferred to later: Smart Playlists, shared family Playlists, lower-bitrate streaming for mobile.
 
 ## Tech stack
@@ -42,6 +42,7 @@ The UI follows the Household Classic style. Read `docs/design.md` before buildin
 - Backend (from `backend/`): `uv run songelier serve --reload` (port 8000) (with `SONGELIER_API_DOCS=true`, the API's documentation is at `/docs`), `uv run pytest`, `uv run ruff format .`, `uv run ruff check .`, `uv run pyright`
 - Phone apps need `SONGELIER_SECRET_KEY`: put one in `.env` in the root (see `docs/hosting.md`; git-ignored), and start the backend with `uv run --env-file ../.env songelier serve --reload`. Several `--env-file` can be given
 - Mail in development: `docker compose -f compose.mailpit.yaml up -d` starts Mailpit (mails at http://localhost:8025), and `uv run --env-file mailpit.env songelier serve --reload` (from `backend/`) sends mail there, so logging in takes a code. Started without the env file, the backend sends no mail and asks for no codes
+- Migration in development: `uv run scripts/make_sample_library.py <folder with a real library> ../dev-library` (from `backend/`) makes a small copy of a real library, git-ignored, to scan. When either side's reading of tags changes, `uv run python tests/make_tag_samples.py` renews the songs that hold the server and the browser to the same answers
 - Frontend (from `frontend/`): `npm run dev` (proxies `/api` to port 8000), `npm test`, `npm run lint`, `npm run type-check`, `npm run build`
 - New schema migration (from `backend/`): `uv run alembic revision --autogenerate --rev-id NNNN -m "..."`
 - Production image (from the root): `docker compose up --build`, then http://localhost:8000. `docker compose build && .github/check-image.sh` checks that it works locked down, and `.github/check-instances.sh` checks the instances script

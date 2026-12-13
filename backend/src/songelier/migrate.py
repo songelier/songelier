@@ -1,0 +1,426 @@
+"""Migration: an Admin moves a whole music collection in from their computer.
+
+The page on that computer looks through the folder and reads the songs' tags
+(frontend/src/migrate), and sends what it finds here in small portions, so
+that a closed page loses nothing. The plan is made here (migration_plan.py).
+"""
+
+from datetime import datetime
+from typing import Annotated, Any
+
+from fastapi import (
+    APIRouter,
+    Depends,
+    File,
+    Form,
+    HTTPException,
+    UploadFile,
+    status,
+)
+from pydantic import BaseModel, Field
+from sqlalchemy import delete, func, select
+from sqlalchemy.dialects.sqlite import insert
+from sqlalchemy.orm import Session
+
+from songelier.auth import require_admin
+from songelier.deps import Db
+from songelier.itunes_library import LibraryFileError, read_library
+from songelier.migration_plan import Album, Plan, ScannedFile, make_plan
+from songelier.models import Member, Migration, MigrationFile, utcnow
+from songelier.storage import TrackMetadata
+from songelier.uploads import UploadRoute
+
+# Room for a library file of about 50,000 songs.
+MAX_LIBRARY_BYTES = 100_000_000
+
+current_admin = require_admin("Only Admins can move music in.")
+CurrentAdmin = Annotated[Member, Depends(current_admin)]
+
+router = APIRouter(prefix="/api/migrations", dependencies=[Depends(current_admin)])
+uploads = APIRouter(
+    prefix="/api/migrations",
+    dependencies=[Depends(current_admin)],
+    route_class=UploadRoute,
+)
+
+Path = Annotated[str, Field(min_length=1, max_length=4000)]
+# The page cuts longer tags off, as nobody meant them as a name.
+Text = Annotated[str, Field(max_length=500)]
+Number = Annotated[int, Field(ge=1, le=9999)]
+
+
+class Tags(BaseModel):
+    """A song's tags and sound as the page read them: a TrackMetadata."""
+
+    title: Text = ""
+    artist: Text = ""
+    album: Text = ""
+    album_artist: Text = ""
+    genre: Text = ""
+    year: Number | None = None
+    track_number: Number | None = None
+    track_count: Number | None = None
+    disc_number: Number | None = None
+    disc_count: Number | None = None
+    compilation: bool = False
+    has_artwork: bool = False
+    seconds: Annotated[float, Field(ge=0)] = 0
+    codec: Annotated[str, Field(max_length=20)] = ""
+
+
+class FileVersion(BaseModel):
+    """Which file, and which version of it."""
+
+    path: Path
+    size: Annotated[int, Field(ge=0)]
+    modified: int
+
+
+class FoundFile(FileVersion):
+    tags: Tags | None = None
+    has_video: bool = False
+
+
+class Found(BaseModel):
+    """A portion of the scan: files that are new or have changed, and paths
+    that are no longer there."""
+
+    files: Annotated[list[FoundFile], Field(max_length=1000)] = []
+    gone: list[Path] = []
+
+
+class NewMigration(BaseModel):
+    folder: Annotated[str, Field(min_length=1, max_length=500)]
+    member_id: int | None = None
+
+
+class MigrationChange(BaseModel):
+    """What to change; anything left out stays."""
+
+    member_id: int | None = None
+    skip_folders: list[Path] = []
+    skip_albums: list[str] = []
+
+
+class ScanDone(BaseModel):
+    other_files: Annotated[int, Field(ge=0)] = 0
+
+
+class MigrationOut(BaseModel):
+    id: int
+    folder: str
+    started_by: str | None  # None once that Admin is removed
+    mine: bool  # only the Admin who started it can go on with it
+    member_id: int | None
+    scanned_at: datetime | None
+    files: int
+    library_file: FileVersion | None
+    skip_folders: list[str]
+    skip_albums: list[str]
+
+
+class CurrentMigration(BaseModel):
+    migration: MigrationOut | None
+
+
+class AlbumOut(BaseModel):
+    key: str
+    title: str
+    artist: str
+    songs: int
+    size: int
+    reasons: list[str]  # why it is held back, if it is
+
+
+class FolderOut(BaseModel):
+    path: str
+    songs: int  # in it and the folders below
+
+
+class Left(BaseModel):
+    reason: str
+    names: list[str]
+
+
+class TidiedOut(BaseModel):
+    old: str
+    new: str
+    songs: int
+
+
+class FixedAlbum(BaseModel):
+    album: str
+    songs: int
+
+
+class History(BaseModel):
+    """What the library file knows about the songs that come along."""
+
+    played: int
+    rated: int
+    marked: int  # loved or disliked
+    playlists: list[str]
+    smart_playlists: list[str]
+
+
+class PlanOut(BaseModel):
+    songs: int
+    size: int
+    albums: list[AlbumOut]
+    skipped_albums: list[AlbumOut]
+    folders: list[FolderOut]
+    left_behind: list[Left]
+    other_files: int
+    tidied: list[TidiedOut]
+    genres_cleared: int
+    years: list[FixedAlbum]
+    joined: list[FixedAlbum]  # Albums that were split, and the songs brought in
+    no_cover: int  # Albums
+    no_year: int
+    history: History | None
+
+
+def _out(db: Session, migration: Migration, admin: Member) -> MigrationOut:
+    files = db.scalar(
+        select(func.count())
+        .select_from(MigrationFile)
+        .where(MigrationFile.migration_id == migration.id)
+    )
+    return MigrationOut(
+        id=migration.id,
+        folder=migration.folder,
+        started_by=migration.started_by.username if migration.started_by else None,
+        mine=migration.started_by_id == admin.id,
+        member_id=migration.member_id,
+        scanned_at=migration.scanned_at,
+        files=files or 0,
+        library_file=migration.library_file,  # type: ignore[arg-type]
+        skip_folders=migration.skip_folders,
+        skip_albums=migration.skip_albums,
+    )
+
+
+def _get(migration_id: int, db: Db) -> Migration:
+    migration = db.get(Migration, migration_id)
+    if migration is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "This Migration is gone.")
+    return migration
+
+
+AnyMigration = Annotated[Migration, Depends(_get)]
+
+
+def _get_mine(migration: AnyMigration, admin: CurrentAdmin) -> Migration:
+    if migration.started_by_id != admin.id:
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN,
+            "Only the Admin who started this Migration can go on with it.",
+        )
+    return migration
+
+
+MyMigration = Annotated[Migration, Depends(_get_mine)]
+
+
+def _check_member(db: Session, member_id: int | None) -> None:
+    if member_id is not None and db.get(Member, member_id) is None:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "There is no such Member.")
+
+
+@router.get("/current")
+def current(admin: CurrentAdmin, db: Db) -> CurrentMigration:
+    """The Migration under way, whoever started it."""
+    migration = db.scalar(select(Migration).order_by(Migration.id.desc()).limit(1))
+    return CurrentMigration(migration=migration and _out(db, migration, admin))
+
+
+@router.post("", status_code=status.HTTP_201_CREATED)
+def start(body: NewMigration, admin: CurrentAdmin, db: Db) -> MigrationOut:
+    _check_member(db, body.member_id)
+    if db.scalar(select(Migration.id).limit(1)) is not None:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, "There is a Migration under way already."
+        )
+    migration = Migration(
+        started_by_id=admin.id, member_id=body.member_id, folder=body.folder
+    )
+    db.add(migration)
+    db.commit()
+    return _out(db, migration, admin)
+
+
+@router.patch("/{migration_id}")
+def change(
+    body: MigrationChange, migration: MyMigration, admin: CurrentAdmin, db: Db
+) -> MigrationOut:
+    changes = body.model_dump(include=body.model_fields_set)
+    _check_member(db, changes.get("member_id"))
+    for name, value in changes.items():
+        setattr(migration, name, value)
+    db.commit()
+    return _out(db, migration, admin)
+
+
+@router.delete("/{migration_id}", status_code=status.HTTP_204_NO_CONTENT)
+def forget(migration: AnyMigration, db: Db) -> None:
+    """Drop the scan. Any Admin can, so that nobody's keeps the others from
+    starting one."""
+    db.delete(migration)
+    db.commit()
+
+
+@router.get("/{migration_id}/files")
+def known_files(migration: MyMigration, db: Db) -> list[FileVersion]:
+    """What the scan has found so far, so that the page reads only the rest."""
+    rows = db.execute(
+        select(MigrationFile.path, MigrationFile.size, MigrationFile.modified).where(
+            MigrationFile.migration_id == migration.id
+        )
+    )
+    return [FileVersion(path=p, size=s, modified=m) for p, s, m in rows]
+
+
+@router.post("/{migration_id}/files", status_code=status.HTTP_204_NO_CONTENT)
+def add_files(body: Found, migration: MyMigration, db: Db) -> None:
+    if body.files:
+        new = insert(MigrationFile)
+        db.execute(
+            new.on_conflict_do_update(
+                index_elements=["migration_id", "path"],
+                set_={
+                    name: new.excluded[name]
+                    for name in ("size", "modified", "tags", "has_video")
+                },
+            ),
+            [{"migration_id": migration.id, **f.model_dump()} for f in body.files],
+        )
+    gone = set(body.gone)
+    if gone:
+        db.execute(
+            delete(MigrationFile).where(
+                MigrationFile.migration_id == migration.id, MigrationFile.path.in_(gone)
+            )
+        )
+    if migration.library_file and migration.library_file["path"] in gone:
+        migration.library_file = migration.library = None
+    db.commit()
+
+
+@uploads.post("/{migration_id}/library", status_code=status.HTTP_204_NO_CONTENT)
+def add_library(
+    file: Annotated[UploadFile, File()],
+    path: Annotated[str, Form()],
+    modified: Annotated[int, Form()],
+    migration: MyMigration,
+    db: Db,
+) -> None:
+    """The library file in the folder. A new one takes the place of the old."""
+    data = file.file.read()
+    try:
+        migration.library = read_library(data)
+    except LibraryFileError as error:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, str(error)) from error
+    migration.library_file = {"path": path, "size": len(data), "modified": modified}
+    db.commit()
+
+
+@router.post("/{migration_id}/scanned", status_code=status.HTTP_204_NO_CONTENT)
+def scanned(body: ScanDone, migration: MyMigration, db: Db) -> None:
+    """The page has been through the whole folder."""
+    migration.other_files = body.other_files
+    migration.scanned_at = utcnow()
+    db.commit()
+
+
+@router.get("/{migration_id}/plan")
+def plan(migration: AnyMigration, db: Db) -> PlanOut:
+    """What would happen, with the folders and Albums the Admin unticked left
+    out."""
+    rows = db.execute(
+        select(
+            MigrationFile.path,
+            MigrationFile.size,
+            MigrationFile.tags,
+            MigrationFile.has_video,
+        ).where(MigrationFile.migration_id == migration.id)
+    )
+    files = [
+        ScannedFile(path, size, TrackMetadata(**tags) if tags else None, has_video)
+        for path, size, tags, has_video in rows
+    ]
+    library = migration.library
+    made = make_plan(files, library, migration.skip_folders, migration.skip_albums)
+    return _plan_out(migration, files, library, made)
+
+
+def _plan_out(
+    migration: Migration,
+    files: list[ScannedFile],
+    library: dict[str, Any] | None,
+    made: Plan,
+) -> PlanOut:
+    def albums(some: list[Album]) -> list[AlbumOut]:
+        return [
+            AlbumOut(
+                key=a.key,
+                title=a.title,
+                artist=a.artist,
+                songs=len(a.songs),
+                size=a.size,
+                reasons=a.reasons,
+            )
+            for a in some
+        ]
+
+    fixes = made.fixes
+    return PlanOut(
+        songs=len(made.songs),
+        size=sum(a.size for a in made.albums),
+        albums=albums(made.albums),
+        skipped_albums=albums(made.left_out),
+        folders=_folders(files),
+        left_behind=[Left(reason=r, names=n) for r, n in made.left_behind.items()],
+        other_files=migration.other_files,
+        tidied=[
+            TidiedOut(old=old, new=new, songs=n)
+            for (old, new), n in sorted(fixes.tidied.items())
+        ],
+        genres_cleared=fixes.genres_cleared,
+        years=[FixedAlbum(album=a, songs=n) for a, n in sorted(fixes.years.items())],
+        joined=[FixedAlbum(album=a, songs=n) for a, n in sorted(fixes.joined.items())],
+        no_cover=sum(
+            not any(s.metadata.has_artwork for s in a.songs) for a in made.albums
+        ),
+        no_year=sum(not any(s.metadata.year for s in a.songs) for a in made.albums),
+        history=_history(library, made) if library else None,
+    )
+
+
+def _folders(files: list[ScannedFile]) -> list[FolderOut]:
+    """Every folder with songs in or below it."""
+    counts: dict[str, int] = {}
+    for file in files:
+        if file.metadata is None:
+            continue
+        folder = file.folder
+        while folder:
+            counts[folder] = counts.get(folder, 0) + 1
+            folder = folder.rpartition("/")[0]
+    return [FolderOut(path=p, songs=n) for p, n in sorted(counts.items())]
+
+
+def _history(library: dict[str, Any], made: Plan) -> History:
+    entries = [e for s in made.songs for e in s.entries]
+    playlists = library["playlists"]
+    return History(
+        played=sum(bool(e.get("Play Count")) for e in entries),
+        # iTunes also makes ratings up, from those of the rest of the Album.
+        rated=sum(
+            bool(e.get("Rating") and not e.get("Rating Computed")) for e in entries
+        ),
+        marked=sum(
+            any(e.get(k) for k in ("Loved", "Favorited", "Disliked")) for e in entries
+        ),
+        playlists=[p["name"] for p in playlists if p["songs"] and not p["smart"]],
+        smart_playlists=[p["name"] for p in playlists if p["smart"]],
+    )

@@ -11,6 +11,7 @@ import ForgotPasswordView from '@/views/ForgotPasswordView.vue'
 import ImportView from '@/views/ImportView.vue'
 import LoginView from '@/views/LoginView.vue'
 import MembersView from '@/views/MembersView.vue'
+import MigrateView from '@/views/MigrateView.vue'
 import PlaylistsView from '@/views/PlaylistsView.vue'
 import PlaylistView from '@/views/PlaylistView.vue'
 import SetPasswordView from '@/views/SetPasswordView.vue'
@@ -89,6 +90,7 @@ const routes: RouteRecordRaw[] = [
   { path: '/import', name: 'import', component: ImportView },
   { path: '/settings', name: 'settings', component: SettingsView },
   { path: '/members', name: 'members', component: MembersView, meta: { admin: true } },
+  { path: '/migrate', name: 'migrate', component: MigrateView, meta: { admin: true } },
   { path: '/login', name: 'login', component: LoginView, meta: { bare: true, public: true } },
   // Where invite and reset links lead (password_links.py in the backend).
   {

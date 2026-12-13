@@ -7,7 +7,15 @@ Timestamps are stored as naive UTC datetimes (SQLite has no time zones); use
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import JSON, ForeignKey, ForeignKeyConstraint, Index, String, Text
+from sqlalchemy import (
+    JSON,
+    BigInteger,
+    ForeignKey,
+    ForeignKeyConstraint,
+    Index,
+    String,
+    Text,
+)
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 
@@ -293,3 +301,55 @@ class Job(Base):
     error: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
     finished_at: Mapped[datetime | None]
+
+
+class Migration(Base):
+    """An Admin moving a music collection in from a folder on their computer
+    (migrate.py). Not a schema migration. There is one at a time."""
+
+    __tablename__ = "migrations"
+    __table_args__ = {"sqlite_autoincrement": True}
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    # The Admin who runs it, on the computer with the music.
+    started_by_id: Mapped[int | None] = mapped_column(
+        ForeignKey("members.id", ondelete="SET NULL")
+    )
+    # Whose Library the music goes into. None: only into the Collection.
+    member_id: Mapped[int | None] = mapped_column(
+        ForeignKey("members.id", ondelete="SET NULL")
+    )
+    folder: Mapped[str]  # its name, for recognising it
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+    # When the folder was last looked through to the end.
+    scanned_at: Mapped[datetime | None]
+    # Files in the folder that aren't music, which are left alone.
+    other_files: Mapped[int] = mapped_column(default=0)
+    # What the Admin unticked: folders, and Albums by their key.
+    skip_folders: Mapped[list[str]] = mapped_column(JSON, default=list)
+    skip_albums: Mapped[list[str]] = mapped_column(JSON, default=list)
+    # The iTunes or Music library file in the folder: where it is, with its
+    # size and time, and what it says (itunes_library.py). Only loaded when asked.
+    library_file: Mapped[dict[str, Any] | None] = mapped_column(JSON)
+    library: Mapped[dict[str, Any] | None] = mapped_column(JSON, deferred=True)
+
+    started_by: Mapped[Member | None] = relationship(foreign_keys=[started_by_id])
+
+
+class MigrationFile(Base):
+    """A file in the folder of a Migration, as the scan found it."""
+
+    __tablename__ = "migration_files"
+
+    migration_id: Mapped[int] = mapped_column(
+        ForeignKey("migrations.id", ondelete="CASCADE"), primary_key=True
+    )
+    path: Mapped[str] = mapped_column(primary_key=True)  # in the folder
+    size: Mapped[int] = mapped_column(BigInteger)
+    # Milliseconds since 1970, as the browser gives it. With the size it tells
+    # whether the file must be read again.
+    modified: Mapped[int] = mapped_column(BigInteger)
+    # The tags as storage.TrackMetadata. None when it can't be read, or isn't
+    # something to read tags from.
+    tags: Mapped[dict[str, Any] | None] = mapped_column(JSON)
+    has_video: Mapped[bool] = mapped_column(default=False)

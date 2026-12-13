@@ -31,15 +31,23 @@ A Member bringing new audio files into the app. The new Tracks land in that Memb
 _Avoid_: Upload, add, sync
 
 **Inbox**:
-One Member's private holding area for Tracks they have Imported but not yet added to the Collection. There the Member checks and fixes the tags, discards what they don't want, and adds the rest to the Collection. Tracks in an Inbox are not part of the Collection, and no other Member, not even an Admin, sees them.
+One Member's private holding area for Tracks they have Imported but not yet added to the Collection, and for an Admin, the Albums a Migration held back. There the Member checks and fixes the tags, discards what they don't want, and adds the rest to the Collection. Tracks in an Inbox are not part of the Collection, and no other Member, not even an Admin, sees them.
 _Avoid_: Staging, scratchpad, drafts, pending
 
 **Migration**:
-The one-time move of one existing iTunes library into the app, run by an Admin for a chosen Member. It brings the library's Tracks, playlists, ratings and play counts to that Member, and merges Albums already in the Collection instead of duplicating them.
+The move of a whole music collection into the app from a folder on an Admin's computer, run by that Admin on the Migrate page. With an iTunes or Music library file in the folder it also brings playlists, ratings and play counts, to the Member the Admin chooses; without a Member, the music only joins the Collection. It merges Albums already in the Collection instead of duplicating them. There is one Migration at a time.
 _Avoid_: Initial import, sync. Database schema changes are always "schema migrations", never bare "migrations".
 
+**Scan**:
+The first part of a Migration: the browser looks through the folder and reads every song's tags, and Songelier works out what will happen. The Admin reviews that, and chooses which folders and Albums come along, before any music is sent.
+_Avoid_: Dry run, analysis
+
+**Held back**:
+Said of an Album in a Migration whose tags would put songs in the wrong place: a missing title, artist, album or track number, one number used for different songs, or an Album split over several album artists. It goes into the Admin's Inbox instead of straight into the Collection.
+_Avoid_: Rejected, quarantined, flagged
+
 **Migration report**:
-The account of what a Migration left behind or overrode: Tracks with no copyable file, Smart Playlists, and matched Tracks where the incoming file looked better than the kept one.
+The account of what a Migration left behind or overrode: podcasts, videos and songs that can't be played, songs with no file, smart playlists, and matched Tracks where the incoming file looked better than the kept one.
 _Avoid_: Log, summary
 
 ## People

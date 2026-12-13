@@ -2,7 +2,7 @@
 
 Every Import creates new Tracks, even when a byte-identical file is already in the Collection. Storage is plentiful, and we want the files on disk to reflect each Import as it came in, rather than having one Member's Import silently point at another Member's files. Do not add deduplication to Import. If a duplicate is unwanted, an Admin deletes it from the Collection by hand.
 
-Migration is the deliberate exception. An Import is usually a single album, so the odd duplicate is cheap. Merging overlapping family iTunes libraries could produce 20-40 duplicate Albums, and the goal is to never have two instances of an Album.
+Migration is the deliberate exception. An Import is usually a single album, so the odd duplicate is cheap. Merging the overlapping collections of a household could produce 20-40 duplicate Albums, and the goal is to never have two instances of an Album.
 
 ## Migration merge rule
 

@@ -187,6 +187,7 @@ describe('TabBar', () => {
       'Import music (3 in your Inbox)',
       'Settings',
       'Members',
+      'Migrate music',
       'Log out',
     ])
     expect(await labels(false)).not.toContain('Members')

@@ -8,6 +8,10 @@ import tailwindcss from '@tailwindcss/vite'
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [vue(), vueDevTools(), tailwindcss()],
+  // The worker that reads tags loads the code for each format when it needs it.
+  worker: { format: 'es' },
+  // Found only when the worker starts, it would reload the page in the dev loop.
+  optimizeDeps: { include: ['music-metadata'] },
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url)),

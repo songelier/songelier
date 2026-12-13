@@ -23,6 +23,7 @@ import { useJobsStore } from '@/stores/jobs'
 import { usePlayerStore } from '@/stores/player'
 import { useBrowseStores } from '@/stores/browse'
 import { useMembersStore } from '@/stores/members'
+import { useMigrationStore } from '@/stores/migration'
 import { NEW_PLAYLIST, usePlaylistsStore } from '@/stores/playlists'
 import { everyTrackList } from '@/stores/trackList'
 import { useSessionStore } from '@/stores/session'
@@ -61,6 +62,7 @@ watch(
     jobs.reset()
     playlists.reset()
     useMembersStore().reset()
+    useMigrationStore().reset()
     if (username) {
       inbox.load()
       playlists.load()

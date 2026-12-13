@@ -1,5 +1,5 @@
-"""Warnings about likely tag problems: shown in the Inbox (ADR-0005), and used
-by the Migration to hold doubtful Albums back in the Inbox.
+"""Warnings about likely tag problems: shown in the Inbox (ADR-0005). What
+holds an Album back in a Migration is stricter: see migration_plan.py.
 
 Warnings never block anything: they point at what is probably worth fixing.
 """

@@ -32,7 +32,7 @@ describe('MemberRow', () => {
     const { wrapper, router } = setUp(true)
 
     const items = await menuItems(wrapper)
-    expect(items.map((i) => i.text())).toEqual(['Settings', 'Members', 'Log out'])
+    expect(items.map((i) => i.text())).toEqual(['Settings', 'Members', 'Migrate music', 'Log out'])
 
     await items[1]!.trigger('click')
     await router.isReady()
