@@ -2,7 +2,7 @@
 
 What to know when you run an instance, beyond starting the image.
 
-A private network, such as a tailnet, is the safest place for it. An instance with a public address needs a mail server (see Email) and HTTPS. So far only the database is backed up by itself, not the music (see Backups).
+A private network, such as a tailnet, is the safest place for it. An instance with a public address needs a mail server (see Email) and HTTPS. Have every instance copied to somewhere else as well, music included: the app doesn't do that itself (see Backups).
 
 ## One household, one instance
 
@@ -139,7 +139,72 @@ The mailbox is the key to an account: reset links and codes both go there. So it
 
 ## Backups
 
-Every night at 03:30 the app backs up the database to `/backups`, and keeps the newest 14. **The music isn't in there,** and the backups are on the same server. Copy both to somewhere else yourself until [the app does it](https://github.com/songelier/songelier/issues/20).
+Every night at 03:30 the app saves a copy of the database in `/backups`, and keeps the newest 14. Those are on the same server, and **the music isn't in them.** Copying an instance to somewhere else is a job for whatever backs up the rest of your server. For each instance it has to copy:
+
+| What | Where | |
+|---|---|---|
+| Music | the volume `songelier-smith_music` | The app makes no copies of it |
+| Database | the volume `songelier-smith_backups` | Not `songelier-smith_data`: a copy of a database in use can be broken. Run your backup some time after 03:30 |
+| Inbox | the volume `songelier-smith_inbox` | Uploads that nobody has added to the Collection yet |
+| Settings | the folder `/srv/songelier/smith` | It has the secret key. Keep it apart from the copies of the database, as whoever has both can read the API keys |
+
+- **Where volumes are:** Docker keeps them in `/var/lib/docker/volumes/<volume>/_data`, which only root can read. Check that your backup takes that folder along, as many leave it out. If an override keeps the music on a network share or in a folder of yours, copy that instead.
+- **Keep older versions too,** not just the newest copy. Otherwise a song that is deleted or damaged today is gone from the copy tomorrow.
+- **Encrypt what leaves the server,** and keep the copies of different households apart.
+- **The transcode cache can be left out.** The app fills it again.
+
+### Restoring
+
+This brings back a whole instance on a server where it no longer is. Try it once before you need it (see below).
+
+You need the instance's settings folder, and a folder with the copies in `music`, `inbox` and `backups`, here `/restore/smith`. Use copies from the same night if you can. **If the music is on a network share that is still fine,** leave `music` out of step 3.
+
+1. Put the settings back in `/srv/songelier/smith`: `settings.env`, `version`, and `compose.override.yaml` if it had one.
+2. Make its network and its empty volumes:
+
+   ```
+   docker network create songelier-smith
+   songelier-instances compose smith create
+   ```
+
+3. Copy the files in. The app's own user does it, so they get the right owner:
+
+   ```
+   sudo tar -C /restore/smith -cf - music inbox backups |
+     songelier-instances compose smith run --rm --no-TTY app tar -C / --no-overwrite-dir -xf -
+   ```
+
+4. Put the newest copy of the database in its place:
+
+   ```
+   songelier-instances compose smith run --rm app \
+     sh -c 'cp "$(ls /backups/songelier-*.db | tail -n 1)" /data/songelier.db'
+   ```
+
+5. Start it, and let the reverse proxy join its network again:
+
+   ```
+   songelier-instances compose smith up --detach --wait
+   ```
+
+Everybody can log in as before, and phone apps keep working if the secret key is the same. What happened after the copy was made is lost. Play a few songs to see that the music is all there.
+
+A file made by `remove --save` has the same folders, and the database as it was at the end. Step 3 is then `songelier-instances compose smith run --rm --no-TTY app tar -C / --no-overwrite-dir -xf - < smith.tar`, and step 4 isn't needed. The settings aren't in that file, so keep those yourself.
+
+**If only the database is broken,** stop the instance, put a copy from before the trouble in its place, and start it again:
+
+```
+songelier-instances compose smith stop
+songelier-instances compose smith run --rm app ls /backups
+songelier-instances compose smith run --rm app \
+  sh -c 'rm -f /data/songelier.db-*; cp /backups/songelier-2026-01-31_033000.db /data/songelier.db'
+songelier-instances compose smith up --detach --wait
+```
+
+**To try a restore,** use another name in every step, such as `smith-test`, and remove that instance afterwards. Two things to change in its settings folder first:
+
+- Leave out `compose.override.yaml` if it says where the music is. Otherwise the trial writes to the real music, and removing the trial deletes it.
+- Take `SONGELIER_SMTP_HOST` out of `settings.env`, so that the trial mails nobody.
 
 ## Logs
 
