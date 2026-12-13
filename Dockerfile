@@ -45,3 +45,7 @@ EXPOSE 8000
 HEALTHCHECK --interval=1m --timeout=5s --start-period=30s --start-interval=1s \
     CMD ["python", "-c", "import urllib.request as r; r.urlopen('http://127.0.0.1:8000/api/health', timeout=4)"]
 CMD ["songelier", "serve", "--host", "0.0.0.0", "--port", "8000"]
+# Last, so that a new number doesn't rebuild the rest. CI sets it for a release.
+ARG VERSION=""
+LABEL org.opencontainers.image.source="https://github.com/songelier/songelier" \
+      org.opencontainers.image.version="$VERSION"

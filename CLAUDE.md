@@ -34,7 +34,8 @@ The UI follows the Household Classic style. Read `docs/design.md` before buildin
 
 - `backend/`: uv project, Python package `songelier` (API, CLI, domain). Flat modules by subject, except `subsonic/` (the phone API), which only `app.py` imports; what routes depend on is in `deps.py`
 - `frontend/`: Vue app
-- Root: multi-stage `Dockerfile`, `compose.yaml`, docs; `.github/workflows/ci.yml` runs the checks below on every push, builds the image and runs it locked down (`.github/check-image.sh`)
+- `instances/`: for servers: the script that creates, updates and removes isolated instances, and the locked-down Compose file, which the root's `compose.yaml` extends
+- Root: multi-stage `Dockerfile`, `compose.yaml`, docs; `.github/workflows/ci.yml` runs the checks below on every push, builds the image, runs it locked down (`.github/check-image.sh`) and runs instances (`.github/check-instances.sh`)
 
 ### Commands
 
@@ -43,7 +44,8 @@ The UI follows the Household Classic style. Read `docs/design.md` before buildin
 - Mail in development: `docker compose -f compose.mailpit.yaml up -d` starts Mailpit (mails at http://localhost:8025), and `uv run --env-file mailpit.env songelier serve --reload` (from `backend/`) sends mail there, so logging in takes a code. Started without the env file, the backend sends no mail and asks for no codes
 - Frontend (from `frontend/`): `npm run dev` (proxies `/api` to port 8000), `npm test`, `npm run lint`, `npm run type-check`, `npm run build`
 - New schema migration (from `backend/`): `uv run alembic revision --autogenerate --rev-id NNNN -m "..."`
-- Production image (from the root): `docker compose up --build`, then http://localhost:8000. `docker compose build && .github/check-image.sh` checks that it works locked down
+- Production image (from the root): `docker compose up --build`, then http://localhost:8000. `docker compose build && .github/check-image.sh` checks that it works locked down, and `.github/check-instances.sh` checks the instances script
+- Release (only when the user asks): `uv version X.Y.Z` in `backend/`, commit, then push the tag `vX.Y.Z`. CI checks it and publishes the image to `ghcr.io/songelier/songelier`
 
 ### Dev loop
 

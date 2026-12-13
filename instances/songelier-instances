@@ -1,0 +1,327 @@
+#!/usr/bin/env bash
+# Runs isolated instances of Songelier on one server, one for each household
+# (ADR-0008). Needs Docker with Compose, and nothing else. See docs/hosting.md.
+#
+# An instance called "anna" is:
+# - a folder, /srv/songelier/anna, with its settings.env (secrets among them),
+#   its version, and if the server needs it a compose.override.yaml
+# - a Compose project, network and address for the proxy, all "songelier-anna"
+set -euo pipefail
+umask 077 # the settings are secret
+
+usage() {
+  cat <<'USAGE'
+Usage: songelier-instances <command>
+
+  create <name> --admin <username> [--email <address>]
+         [--address <https://...>] [--version <number>]
+      Create an instance, and print the invite link for its first Admin.
+      Put settings.env or compose.override.yaml in its folder first if it
+      needs a mail server, or folders of its own.
+
+  update [<name> ...] [--version <number>]
+      Update every instance, or the ones named, to the newest version or the
+      one given. One that doesn't start is put back as it was.
+
+  remove <name> [--save <file.tar>]
+      Delete an instance with all its music and data, after asking. Can save
+      a copy of those first.
+
+  list
+      Show the instances, with their version, state and address.
+
+  compose <name> <arguments>
+      Run docker compose on an instance. Some examples:
+        compose anna logs --tail 50
+        compose anna up --detach            (after changing its settings)
+        compose anna exec app songelier reset-password bo
+
+Settings, from the environment:
+  SONGELIER_INSTANCES   the folder with the instances (/srv/songelier)
+  SONGELIER_REPOSITORY  where the image comes from (ghcr.io/songelier/songelier)
+USAGE
+}
+
+here=$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")
+home=${SONGELIER_INSTANCES:-/srv/songelier}
+repository=${SONGELIER_REPOSITORY:-ghcr.io/songelier/songelier}
+# More than a start takes, also one that has to change the database.
+start_timeout=${SONGELIER_START_TIMEOUT:-300}
+
+say() { echo "==> $*"; }
+fail() {
+  echo "songelier-instances: $*" >&2
+  exit 1
+}
+
+# --- One instance -----------------------------------------------------------
+
+check_name() {
+  [[ $1 =~ ^[a-z0-9][a-z0-9-]{0,30}$ ]] ||
+    fail "\"$1\" can't be a name. Use small letters, digits and dashes."
+}
+
+check_exists() {
+  check_name "$1"
+  [ -f "$home/$1/version" ] || fail "There is no instance called $1 in $home."
+}
+
+version_of() { cat "$home/$1/version"; }
+
+# The addresses on the instance's network: its own and the proxy's.
+subnets_of() {
+  docker network inspect "songelier-$1" 2>/dev/null \
+    --format '{{range $i, $c := .IPAM.Config}}{{if $i}},{{end}}{{$c.Subnet}}{{end}}' || true
+}
+
+compose() {
+  local name=$1 folder=$home/$1
+  shift
+  local files=(--file "$here/compose.yaml")
+  if [ -f "$folder/compose.override.yaml" ]; then
+    files+=(--file "$folder/compose.override.yaml")
+  fi
+  SONGELIER_IMAGE=$repository:$(version_of "$name") \
+    SONGELIER_ENV_FILE=$folder/settings.env \
+    SONGELIER_NETWORK=songelier-$name \
+    SONGELIER_PROXY_NETWORK=$(subnets_of "$name") \
+    docker compose --project-name "songelier-$name" --project-directory "$folder" \
+    "${files[@]}" "$@"
+}
+
+# Run a command in the instance's image, with its volumes, while it is stopped.
+in_stopped() {
+  local name=$1
+  shift
+  compose "$name" --progress quiet run --rm --no-TTY app "$@" </dev/null
+}
+
+start() {
+  compose "$1" up --detach --wait --wait-timeout "$start_timeout"
+}
+
+setting() { sed -n "s/^$2=//p" "$home/$1/settings.env" | tail -n 1; }
+
+# Add a setting, unless the file already has it.
+add_setting() {
+  local file=$home/$1/settings.env
+  if ! grep -q "^$2=" "$file"; then
+    [ -z "$(tail -c 1 "$file")" ] || echo >>"$file"
+    echo "$2=$3" >>"$file"
+  fi
+}
+
+# Fetch a version of the image, or the newest, and set `version` to its number.
+fetch() {
+  version=${1:-}
+  docker pull --quiet "$repository:${version:-latest}" >/dev/null ||
+    fail "Can't fetch the image. Does this server need to log in to its registry?"
+  if [ -z "$version" ]; then
+    version=$(docker image inspect "$repository:latest" \
+      --format '{{index .Config.Labels "org.opencontainers.image.version"}}')
+    [ -n "$version" ] || fail "The newest image doesn't say which version it is."
+    docker pull --quiet "$repository:$version" >/dev/null
+  fi
+}
+
+# --- Commands ---------------------------------------------------------------
+
+create() {
+  local name=${1:-} admin="" email="" address="" wanted=""
+  [ -n "$name" ] || fail "Which name? See: songelier-instances help"
+  check_name "$name"
+  shift
+  while [ $# -gt 0 ]; do
+    [ $# -gt 1 ] || fail "$1 needs a value."
+    case $1 in
+      --admin) admin=$2 ;;
+      --email) email=$2 ;;
+      --address) address=${2%/} ;;
+      --version) wanted=$2 ;;
+      *) fail "Unknown option: $1" ;;
+    esac
+    shift 2
+  done
+  [ -n "$admin" ] || fail "Who is the first Admin? Add --admin <username>."
+
+  local folder=$home/$name
+  # With "creating" there, an earlier try didn't finish: carry on with it.
+  if [ -f "$folder/version" ] && [ ! -f "$folder/creating" ]; then
+    fail "There already is an instance called $name."
+  fi
+  fetch "$wanted"
+  mkdir -p "$folder"
+  touch "$folder/creating" "$folder/settings.env"
+  chmod 600 "$folder/settings.env"
+  echo "$version" >"$folder/version"
+  add_setting "$name" SONGELIER_SECRET_KEY "$(openssl rand -base64 32)"
+  [ -z "$address" ] || add_setting "$name" SONGELIER_PUBLIC_ADDRESS "$address"
+  address=$(setting "$name" SONGELIER_PUBLIC_ADDRESS)
+
+  say "Creating $name, version $version"
+  if [ -z "$(subnets_of "$name")" ]; then
+    docker network create "songelier-$name" >/dev/null
+  fi
+  if ! start "$name"; then
+    compose "$name" logs --tail 30 >&2 || true
+    compose "$name" stop >/dev/null 2>&1 || true
+    fail "It doesn't start. Correct what is in $folder and run this again, or remove $name."
+  fi
+  echo
+  compose "$name" exec -T app songelier create-member "$admin" ${email:+--email "$email"} </dev/null ||
+    fail "The instance runs, but has no Admin yet. Correct that and run this again."
+  rm "$folder/creating"
+
+  echo
+  say "Before the link works, set up the reverse proxy:"
+  echo "    1. Let it join the network songelier-$name."
+  echo "    2. Send ${address:-the address of this instance} to http://songelier-$name:8000"
+  if [ -z "$(setting "$name" SONGELIER_SMTP_HOST)" ]; then
+    echo
+    say "It has no mail server, so logging in takes only a password. Keep it on a"
+    echo "    private network, or add one (docs/hosting.md, Email)."
+  fi
+}
+
+update_one() {
+  local name=$1 new=$2 old backup
+  old=$(version_of "$name")
+  if [ "$old" = "$new" ]; then
+    say "$name already has version $new"
+    start "$name" || fail "$name doesn't start."
+    return
+  fi
+
+  say "Updating $name from $old to $new"
+  compose "$name" stop
+  # Stopped, so that nothing is lost if the backup has to be put back.
+  backup=$(in_stopped "$name" songelier backup | sed -n 's/^Backed up the database to //p') || true
+  if [ -z "$backup" ]; then
+    start "$name" || true
+    fail "Can't back up the database of $name, so it isn't updated."
+  fi
+
+  echo "$new" >"$home/$name/version"
+  if start "$name"; then
+    say "$name has version $new"
+    return
+  fi
+  compose "$name" logs --tail 30 >&2 || true
+  say "Version $new doesn't start. Putting back $old, and the database as it was"
+  compose "$name" stop || true
+  echo "$old" >"$home/$name/version"
+  # shellcheck disable=SC2016 # $1 is for the shell in the container
+  in_stopped "$name" sh -ec '
+    cp "$1" /data/put-back.db
+    rm -f /data/songelier.db /data/songelier.db-wal /data/songelier.db-shm
+    mv /data/put-back.db /data/songelier.db' sh "$backup" ||
+    fail "Can't put back the database of $name. Its backup is $backup in the backups volume."
+  start "$name" || fail "$name doesn't start with $old either."
+  fail "$name still has version $old. Instances after it weren't updated."
+}
+
+update() {
+  local wanted="" names=()
+  while [ $# -gt 0 ]; do
+    case $1 in
+      --version)
+        [ $# -gt 1 ] || fail "$1 needs a value."
+        wanted=$2
+        shift
+        ;;
+      -*) fail "Unknown option: $1" ;;
+      *)
+        check_exists "$1"
+        names+=("$1")
+        ;;
+    esac
+    shift
+  done
+  if [ ${#names[@]} -eq 0 ]; then
+    local file
+    for file in "$home"/*/version; do
+      [ -f "$file" ] && names+=("$(basename "$(dirname "$file")")")
+    done
+  fi
+  [ ${#names[@]} -gt 0 ] || fail "There are no instances in $home."
+  fetch "$wanted"
+  local name
+  for name in "${names[@]}"; do
+    update_one "$name" "$version"
+  done
+}
+
+remove() {
+  local name=${1:-} file="" answer="" container
+  [ -n "$name" ] || fail "Which instance?"
+  check_exists "$name"
+  shift
+  if [ $# -gt 0 ]; then
+    [ "$1" = --save ] && [ $# -eq 2 ] || fail "Unknown option: $*"
+    file=$2
+    [ ! -e "$file" ] || fail "$file already exists."
+  fi
+
+  echo "This deletes the instance $name: its music, Members, Playlists and backups,"
+  echo "also those on a network share. It can't be undone."
+  if [ -n "$file" ]; then
+    echo "A copy of the music and data is saved in $file first."
+  else
+    echo "No copy is kept. To save one, stop here and add --save <file.tar>."
+  fi
+  read -r -p "Type the name of the instance to delete it: " answer || true
+  [ "$answer" = "$name" ] || fail "Nothing is deleted."
+
+  compose "$name" stop
+  if [ -n "$file" ]; then
+    say "Saving a copy in $file"
+    if ! in_stopped "$name" tar -C / -cf - music data inbox backups >"$file" ||
+      ! tar -tf "$file" >/dev/null; then
+      rm -f "$file"
+      start "$name" || true
+      fail "Can't save the copy. Nothing is deleted."
+    fi
+  fi
+
+  say "Deleting $name"
+  # Removing a volume leaves the files if they are on a network share or in a
+  # folder of the server's, so the instance deletes its own.
+  in_stopped "$name" find /music /data /inbox /transcode-cache /backups -mindepth 1 -delete ||
+    fail "Some files can't be deleted. Correct that and run this again."
+  compose "$name" down --volumes --remove-orphans
+  for container in $(docker network inspect "songelier-$name" 2>/dev/null \
+    --format '{{range .Containers}}{{.Name}} {{end}}'); do
+    docker network disconnect "songelier-$name" "$container"
+  done
+  docker network rm "songelier-$name" >/dev/null
+  rm -r "${home:?}/$name"
+  say "$name is gone. Take the network songelier-$name and its address out of the proxy's setup."
+}
+
+list() {
+  local file name state
+  printf '%-20s %-10s %-12s %s\n' NAME VERSION STATE ADDRESS
+  for file in "$home"/*/version; do
+    [ -f "$file" ] || continue
+    name=$(basename "$(dirname "$file")")
+    state=$(compose "$name" ps --all --format '{{or .Health .State}}')
+    printf '%-20s %-10s %-12s %s\n' "$name" "$(version_of "$name")" \
+      "${state:-stopped}" "$(setting "$name" SONGELIER_PUBLIC_ADDRESS)"
+  done
+}
+
+command=${1:-help}
+[ $# -eq 0 ] || shift
+case $command in
+  create | update | remove | list) "$command" "$@" ;;
+  compose)
+    [ $# -gt 1 ] || fail "Which instance, and what? See: songelier-instances help"
+    check_exists "$1"
+    compose "$@"
+    ;;
+  help | --help | -h) usage ;;
+  *)
+    usage >&2
+    exit 1
+    ;;
+esac

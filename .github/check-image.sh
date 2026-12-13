@@ -36,7 +36,7 @@ fail() { echo "FAILED: $*" >&2; exit 1; }
 app() { docker compose exec -T app "$@"; }
 
 docker compose up --detach --no-build --wait
-curl -sS --fail "$url/" | grep -q 'id="app"' || fail "the web app isn't served"
+grep -q 'id="app"' <<<"$(curl -sS --fail "$url/")" || fail "the web app isn't served"
 say "the app is healthy"
 
 [ "$(app id -u)" = 10001 ] || fail "the app runs as $(app id -u)"
@@ -91,7 +91,7 @@ say "backup, without a usable API key in it"
 
 docker compose restart --timeout 10 app >/dev/null 2>&1
 docker compose up --detach --no-build --wait >/dev/null 2>&1
-api "$url/api/me" | grep -q anna || fail "the data didn't survive a restart"
+grep -q anna <<<"$(api "$url/api/me")" || fail "the data didn't survive a restart"
 say "a restart keeps the data"
 
 link=$(app songelier create-member bo | sed -n 's/.*set-password#//p')
@@ -101,6 +101,8 @@ curl -sS --fail -H 'Content-Type: application/json' -o /dev/null \
   fail "the invite link doesn't work"
 say "joining with an invite link"
 
-docker compose logs app | grep -q "$link" && fail "the invite link is in the log"
-docker compose logs app | grep -q "$key" && fail "the API key is in the log"
+log=$(docker compose logs app)
+grep -q "Failed login\|api/session" <<<"$log" || fail "the log says nothing"
+grep -q "$link" <<<"$log" && fail "the invite link is in the log"
+grep -q "$key" <<<"$log" && fail "the API key is in the log"
 say "no API key or invite link in the log"

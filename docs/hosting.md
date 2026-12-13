@@ -2,15 +2,82 @@
 
 What to know when you run an instance, beyond starting the image.
 
-**The app isn't ready for a public address yet.** Until [the login is hardened](https://github.com/songelier/songelier/issues/6), keep it on a private network such as a tailnet.
+A private network, such as a tailnet, is the safest place for it. An instance with a public address needs a mail server (see Email) and HTTPS. So far only the database is backed up by itself, not the music (see Backups).
 
 ## One household, one instance
 
-An instance is for one household (ADR-0008). To host for another, run another: a container, network, volumes and address of its own, sharing nothing but the image.
+An instance is for one household (ADR-0008). To host for another, run another: a container, network, volumes, secret and address of its own, sharing nothing but the image. The script `instances/songelier-instances` does that. It needs Docker with Compose, and the file next to it, `compose.yaml`, which locks the container down. Clone this repo on the server, or copy that folder.
+
+```
+songelier-instances create smith --admin anna --address https://music.example.com
+```
+
+This makes the instance and prints an invite link for Anna, its first Admin. What belongs to your server you set up yourself: the web address, HTTPS and the reverse proxy, a firewall, and how much disk each instance may use.
+
+### Where things are
+
+Each instance has a folder in `/srv/songelier` (or in `SONGELIER_INSTANCES`):
+
+| File | |
+|---|---|
+| `settings.env` | Its settings, with the secrets among them. `create` adds a secret key, and the address if you give one |
+| `version` | The version it runs |
+| `compose.override.yaml` | Only if your server needs it: what to add to the Compose file, such as other folders or limits |
+
+Settings and an override can be there before you run `create`. An instance with a mail server needs that, and an email address for its Admin:
+
+```
+mkdir -p /srv/songelier/smith && chmod 700 /srv/songelier/smith
+nano /srv/songelier/smith/settings.env      # SONGELIER_SMTP_HOST and so on, see Email
+songelier-instances create smith --admin anna --email anna@example.com --address https://music.example.com
+```
+
+Put a value with a `$` or `#` in it between single quotes. With `TZ=Europe/London` the nightly backup runs at 03:30 there, rather than in UTC. After changing settings, run `songelier-instances compose smith up --detach`.
+
+Docker keeps the files in volumes, unless the override says otherwise. This one keeps the music on a network share. The folder there must belong to user 10001. With `nocopy` Docker leaves its permissions alone; otherwise it tries to change them, which the share refuses, and the instance doesn't start.
+
+```yaml
+services:
+  app:
+    volumes:
+      - type: volume
+        source: music
+        target: /music
+        volume:
+          nocopy: true
+volumes:
+  music:
+    driver_opts:
+      type: nfs
+      o: addr=192.0.2.10,rw,nfsvers=4
+      device: ":/volume1/smith"
+```
+
+### The reverse proxy
+
+Each instance is on a Docker network of its own, called `songelier-smith` here, and publishes no port. Let the proxy's container join that network, and send the instance's address to `http://songelier-smith:8000`. The app trusts whatever is on that network to say where visitors come from, so put nothing else on it. See also HTTPS and Logs.
+
+### Updating
+
+```
+songelier-instances update
+```
+
+This updates every instance to the newest version, one at a time. Each is stopped, has its database backed up, and starts again. If the new version doesn't start, the old one and its database are put back, and the script stops there. With names it updates only those, and with `--version 0.2.0` to that version. Update the script itself first (`git pull`). Old images stay until you run `docker image prune --all`.
+
+Images come from `ghcr.io/songelier/songelier`. While that is private, the server has to log in to it once, with `docker login ghcr.io` and a GitHub token that may only read packages (`read:packages`).
+
+### Removing
+
+```
+songelier-instances remove smith --save smith.tar
+```
+
+This deletes the instance with everything in it, also music on a network share, after you type its name. With `--save` it first saves a copy of the music, the database, the Inbox and the backups. The secret key isn't in there. Then take the instance out of the proxy's setup, as its network is gone.
 
 ## The first Admin
 
-There is no signup page. Once the container runs, make the first Member, who is always an Admin:
+There is no signup page. `create` makes the first Member, who is always an Admin. Without the script, do it once the container runs:
 
 ```
 docker compose exec app songelier create-member <name>
@@ -22,7 +89,7 @@ An Admin who is locked out gets a new link with `songelier reset-password <name>
 
 ## The secret key
 
-Phone apps log in with API keys, which are stored encrypted. That takes a secret of your own, in `SONGELIER_SECRET_KEY`. Without it phone apps are off, and the rest works. `compose.yaml` reads settings from a file called `.env` beside it; this adds a secret to it:
+Phone apps log in with API keys, which are stored encrypted. That takes a secret of your own, in `SONGELIER_SECRET_KEY`. Without it phone apps are off, and the rest works. `songelier-instances create` makes one. Without the script, `compose.yaml` reads settings from a file called `.env` beside it; this adds a secret to it:
 
 ```
 echo "SONGELIER_SECRET_KEY=$(openssl rand -base64 32)" >> .env
@@ -62,13 +129,17 @@ The mailbox is the key to an account: reset links and codes both go there. So it
 
 ## The container
 
-`compose.yaml` shows how to lock the container down: a read-only image, no capabilities, no way to gain privileges, and limits on memory, CPU and processes. Keep all of that in your own setup. `.github/check-image.sh` starts the image that way and checks that the app works; CI runs it on every push.
+`instances/compose.yaml` locks the container down: a read-only image, no capabilities, no way to gain privileges, and limits on memory, CPU, processes and the log. Keep all of that if you use a setup of your own. `.github/check-image.sh` starts the image that way and checks that the app works; CI runs it on every push.
 
-- **User:** the app runs as user and group 10001. New Docker volumes get the right owner by themselves. A folder or network share that you mount must be writable for that user. Instances on the same server are better off with a different user each, set with `user:`, and folders that belong to it.
+- **User:** the app runs as user and group 10001. New Docker volumes get the right owner by themselves. A folder or network share that you mount must be writable for that user. If you mount folders of your own for every instance, better give each instance a different user too, with `user:` in its override.
 - **Storage:** the app writes to `/music`, `/data`, `/inbox`, `/transcode-cache`, `/backups` and `/tmp`, and nothing else. `/data` holds the database and must be a local disk, not a network share (ADR-0004). `/tmp` must be on disk too, not in memory: uploads arrive there first, and an Import may be 10 GB (`SONGELIER_MAX_IMPORT_GB`).
 - **Size:** uploads stop when a disk has less than 1 GB free, but Docker doesn't limit how large a volume grows. When instances share a disk, give each a file system or dataset with a quota, or one can fill it for all.
-- **Network:** the app needs to be reached by the reverse proxy and by nothing else, so publish no port on a server. Give each instance a network of its own with the proxy, so that instances can't reach each other.
+- **Network:** the app needs to be reached by the reverse proxy and by nothing else, so publish no port on a server. Give each instance a network of its own with the proxy, so that instances can't reach each other. The script does both.
 - **Outgoing:** the cover search goes to `musicbrainz.org`, `coverartarchive.org` and `archive.org` (ADR-0006), and mail to your mail server, if you set one. Nothing else goes out. Block the rest if you can, and at least your home network and the server itself: a container can reach those by default.
+
+## Backups
+
+Every night at 03:30 the app backs up the database to `/backups`, and keeps the newest 14. **The music isn't in there,** and the backups are on the same server. Copy both to somewhere else yourself until [the app does it](https://github.com/songelier/songelier/issues/20).
 
 ## Logs
 
@@ -91,6 +162,6 @@ New passwords need 10 characters, and can't be ones that many people use. The ap
 
 Serve the app over HTTPS, at an address of its own (not under a path). The login cookie only works over HTTPS, except on `localhost`. The reverse proxy must pass on the `Host` header unchanged: the app compares it with where a request says it comes from, to keep other sites from acting for a Member.
 
-Tell the app which address the proxy has, with `FORWARDED_ALLOW_IPS`. It then sees each visitor's own address. Without it all visitors look like one, and wrong passwords from one of them can keep everybody from logging in on a new device.
+Tell the app which address the proxy has, with `FORWARDED_ALLOW_IPS`; the script does that by itself. It then sees each visitor's own address. Without it all visitors look like one, and wrong passwords from one of them can keep everybody from logging in on a new device.
 
 The app sends its own security headers, a Content-Security-Policy among them. Don't let the proxy replace them.

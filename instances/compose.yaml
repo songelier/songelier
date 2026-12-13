@@ -1,0 +1,58 @@
+# How an instance runs, locked down. `songelier-instances` starts every
+# instance with this file; ../compose.yaml builds on it, so what is checked on
+# a developer's computer and in CI is what runs on a server.
+#
+# Don't change it for one server: an instance's own compose.override.yaml goes
+# on top (docs/hosting.md).
+services:
+  app:
+    image: ${SONGELIER_IMAGE:-songelier}
+    restart: unless-stopped
+    # The image runs as user 10001. It can write to its volumes and nothing
+    # else, and has none of root's powers, nor a way to get them.
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 1g
+    cpus: 2
+    pids_limit: 256
+    # Or the log grows until the disk is full.
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "5"
+    # Settings (docs/hosting.md), and the secrets among them. Not in the repo.
+    env_file:
+      - path: ${SONGELIER_ENV_FILE:-../.env}
+        required: false
+    environment:
+      # Only the reverse proxy is on the instance's network with it, so what
+      # comes from there is trusted to say who the visitor is.
+      FORWARDED_ALLOW_IPS: ${SONGELIER_PROXY_NETWORK:-127.0.0.1}
+    volumes:
+      - music:/music
+      - data:/data
+      - inbox:/inbox
+      - transcode-cache:/transcode-cache
+      - backups:/backups
+      # Uploads arrive here first. On disk, as an Import may be 10 GB.
+      - tmp:/tmp
+    networks:
+      instance:
+        # What the proxy calls it. Docker would only give it the name "app",
+        # which every instance has.
+        aliases: ["${SONGELIER_NETWORK:-songelier}"]
+
+networks:
+  instance:
+    name: ${SONGELIER_NETWORK:-songelier}
+    external: true
+
+volumes:
+  music:
+  data:
+  inbox:
+  transcode-cache:
+  backups:
+  tmp:

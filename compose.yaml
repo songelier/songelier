@@ -1,36 +1,21 @@
-# Local verification of the production image, and an example of how to lock it
-# down. A real deployment (music on a network share, behind a reverse proxy, no
-# published port) is set up outside this repo: see docs/hosting.md.
+# Local verification of the production image, locked down as on a server. To
+# run instances on a server, see docs/hosting.md.
 name: songelier
 services:
   app:
+    extends:
+      file: instances/compose.yaml
+      service: app
     build: .
     image: songelier
+    restart: "no"
     # Only this computer can reach it.
     ports:
       - "127.0.0.1:${SONGELIER_PORT:-8000}:8000"
-    # The image runs as user 10001. It can write to its volumes and nothing
-    # else, and has none of root's powers, nor a way to get them.
-    read_only: true
-    cap_drop: [ALL]
-    security_opt: ["no-new-privileges:true"]
-    mem_limit: 1g
-    cpus: 2
-    pids_limit: 256
-    # Settings (docs/hosting.md), and the secrets among them. Not in the repo.
-    env_file:
-      - path: ${SONGELIER_ENV_FILE:-.env}
-        required: false
     volumes:
       - ${SONGELIER_MUSIC:-./dev-music}:/music
-      - data:/data
-      - inbox:/inbox
-      - transcode-cache:/transcode-cache
-      - backups:/backups
-      # Uploads arrive here first. On disk, as an Import may be 10 GB.
-      - tmp:/tmp
+    networks: !reset []
 
-# Compose gives the project a network of its own.
 volumes:
   data:
   inbox:
