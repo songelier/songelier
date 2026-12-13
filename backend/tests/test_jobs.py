@@ -20,8 +20,7 @@ from conftest import (
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
-from songelier import inbox as inbox_module
-from songelier import jobs
+from songelier import imports, jobs
 from songelier.app import create_app
 from songelier.audio_files import TrackMetadata, read_artwork
 from songelier.models import Job
@@ -253,7 +252,7 @@ def test_one_bad_song_does_not_stop_an_import(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Whatever goes wrong with it: here reading, embedding a cover, saving."""
-    real = inbox_module.read_metadata
+    real = imports.read_metadata
 
     def odd(path: Path) -> TrackMetadata | None:
         metadata = real(path)
@@ -263,7 +262,7 @@ def test_one_bad_song_does_not_stop_an_import(
             return dataclasses.replace(metadata, year=10**30)
         return metadata
 
-    monkeypatch.setattr(inbox_module, "read_metadata", odd)
+    monkeypatch.setattr(imports, "read_metadata", odd)
     names = ("1 unreadable.flac", "2 good.mp3", "3 unsavable.mp3", "4 good.mp3")
     files = [
         (name, song(make_audio, name.rsplit(".")[1], name[2:-5], n))

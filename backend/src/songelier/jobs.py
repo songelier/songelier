@@ -48,7 +48,7 @@ class JobContext:
 
 
 Handler = Callable[[JobContext], None]
-# Job kinds and their handlers. Modules add theirs, e.g. inbox.py's "import".
+# Job kinds and their handlers. Modules add theirs, e.g. imports.py's "import".
 HANDLERS: dict[str, Handler] = {}
 
 
@@ -143,6 +143,10 @@ class Worker:
                 log.exception("The job worker hit an error")
             self._wake.wait(timeout=30)
             self._wake.clear()
+
+
+# The statuses of a job that isn't over.
+UNDER_WAY = ("queued", "running")
 
 
 class JobOut(BaseModel):

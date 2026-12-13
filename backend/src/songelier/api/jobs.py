@@ -7,7 +7,7 @@ from sqlalchemy import select
 from songelier.auth import CurrentMember, current_member
 from songelier.deps import Db
 from songelier.errors import NotFound
-from songelier.jobs import JobOut, job_out
+from songelier.jobs import UNDER_WAY, JobOut, job_out
 from songelier.models import Job
 
 
@@ -24,7 +24,7 @@ def list_jobs(member: CurrentMember, db: Db, active: bool = False) -> Jobs:
     still queued or running."""
     statement = select(Job).where(Job.member_id == member.id)
     if active:
-        statement = statement.where(Job.status.in_(("queued", "running")))
+        statement = statement.where(Job.status.in_(UNDER_WAY))
     jobs = db.scalars(statement.order_by(Job.id.desc()).limit(20))
     return Jobs(jobs=[job_out(job) for job in jobs])
 

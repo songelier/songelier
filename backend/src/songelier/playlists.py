@@ -5,75 +5,21 @@ Adding a Collection song to a Playlist adds it to the Library too. Removing
 it from the Library removes it from the Playlists: each entry points at the
 Library entry, and the database cascades (see PlaylistEntry).
 
-The changes are made here for the web app and phone apps alike
-(`subsonic.playlists`), and each notes when the Playlist changed.
+The web app and phone apps make their changes here alike, and each change notes
+when the Playlist changed.
 """
 
-from typing import Annotated, NamedTuple
+from typing import NamedTuple
 
-from fastapi import APIRouter, Depends, Response, status
-from pydantic import BaseModel, StringConstraints
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
-from songelier.auth import CurrentMember, current_member
-from songelier.deps import Db
 from songelier.errors import NotFound, Refused
 from songelier.library import add_to_library
 from songelier.models import Member, Playlist, PlaylistEntry, Track, utcnow
 from songelier.track_lists import TrackRow, tracks_by_id
 
-router = APIRouter(prefix="/api/playlists", dependencies=[Depends(current_member)])
-
 LONGEST_NAME = 200
-Name = Annotated[
-    str,
-    StringConstraints(strip_whitespace=True, min_length=1, max_length=LONGEST_NAME),
-]
-
-
-class PlaylistSummary(BaseModel):
-    id: int
-    name: str
-    songs: int
-    seconds: float
-
-
-class Playlists(BaseModel):
-    playlists: list[PlaylistSummary]
-
-
-class EntryRow(TrackRow):
-    """A song in a Playlist; ``entry_id`` tells repeats apart."""
-
-    entry_id: int
-
-
-class PlaylistOut(PlaylistSummary):
-    entries: list[EntryRow]
-
-
-class NewPlaylist(BaseModel):
-    name: Name
-    track_ids: list[int] = []
-
-
-class Rename(BaseModel):
-    name: Name
-
-
-class AddSongs(BaseModel):
-    track_ids: list[int]
-    before: int | None = None  # an entry id; None adds at the end
-
-
-class Entries(BaseModel):
-    entry_ids: list[int]
-
-
-class Move(BaseModel):
-    entry_ids: list[int]
-    before: int | None = None  # an entry id; None moves to the end
 
 
 def own_playlist(db: Session, member: Member, playlist_id: int) -> Playlist:
@@ -152,20 +98,6 @@ def _place(
         entry.position = position
 
 
-def _out(db: Session, member: Member, playlist: Playlist) -> PlaylistOut:
-    out = [
-        EntryRow(**row.model_dump(), entry_id=entry.id)
-        for entry, row in playlist_songs(db, member, playlist)
-    ]
-    return PlaylistOut(
-        id=playlist.id,
-        name=playlist.name,
-        songs=len(out),
-        seconds=sum(row.seconds for row in out),
-        entries=out,
-    )
-
-
 def add_songs_to(
     db: Session,
     member: Member,
@@ -219,84 +151,13 @@ def remove_entries_from(db: Session, playlist: Playlist, entry_ids: list[int]) -
     playlist.changed_at = utcnow()
 
 
-@router.get("")
-def list_playlists(member: CurrentMember, db: Db) -> Playlists:
-    return Playlists(
-        playlists=[
-            PlaylistSummary(
-                id=p.playlist.id, name=p.playlist.name, songs=p.songs, seconds=p.seconds
-            )
-            for p in own_playlists(db, member)
-        ]
-    )
-
-
-@router.post("", status_code=status.HTTP_201_CREATED)
-def create_playlist(body: NewPlaylist, member: CurrentMember, db: Db) -> PlaylistOut:
-    """A new Playlist, optionally with songs (such as the selected ones)."""
-    playlist = new_playlist(db, member, body.name, body.track_ids)
-    db.commit()
-    return _out(db, member, playlist)
-
-
-@router.get("/{playlist_id}")
-def get_playlist(playlist_id: int, member: CurrentMember, db: Db) -> PlaylistOut:
-    return _out(db, member, own_playlist(db, member, playlist_id))
-
-
-@router.patch("/{playlist_id}")
-def rename_playlist(
-    playlist_id: int, body: Rename, member: CurrentMember, db: Db
-) -> PlaylistOut:
-    playlist = own_playlist(db, member, playlist_id)
-    rename(playlist, body.name)
-    db.commit()
-    return _out(db, member, playlist)
-
-
-@router.delete("/{playlist_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_playlist(playlist_id: int, member: CurrentMember, db: Db) -> Response:
-    """Delete the Playlist. Its songs stay in the Library."""
-    db.delete(own_playlist(db, member, playlist_id))
-    db.commit()
-    return Response(status_code=status.HTTP_204_NO_CONTENT)
-
-
-@router.post("/{playlist_id}/add")
-def add_songs(
-    playlist_id: int, body: AddSongs, member: CurrentMember, db: Db
-) -> PlaylistOut:
-    """Add songs above an entry, or at the end. Collection songs not yet in
-    the Library are added to it."""
-    playlist = own_playlist(db, member, playlist_id)
-    add_songs_to(db, member, playlist, body.track_ids, body.before)
-    db.commit()
-    return _out(db, member, playlist)
-
-
-@router.post("/{playlist_id}/remove")
-def remove_entries(
-    playlist_id: int, body: Entries, member: CurrentMember, db: Db
-) -> PlaylistOut:
-    """Take entries out of the Playlist. The songs stay in the Library."""
-    playlist = own_playlist(db, member, playlist_id)
-    remove_entries_from(db, playlist, body.entry_ids)
-    db.commit()
-    return _out(db, member, playlist)
-
-
-@router.post("/{playlist_id}/move")
-def move_entries(
-    playlist_id: int, body: Move, member: CurrentMember, db: Db
-) -> PlaylistOut:
-    """Move entries, keeping their order, above another entry or to the end."""
-    playlist = own_playlist(db, member, playlist_id)
+def move_entries_in(
+    db: Session, playlist: Playlist, entry_ids: list[int], before: int | None
+) -> None:
+    """Move entries, keeping their order, above another entry or to the end.
+    Not committed."""
     entries = playlist_entries(db, playlist)
-    _check_in(
-        entries, [*body.entry_ids, *([] if body.before is None else [body.before])]
-    )
-    moving = set(body.entry_ids)
-    _place(entries, [e for e in entries if e.id in moving], body.before)
+    _check_in(entries, [*entry_ids, *([] if before is None else [before])])
+    moving = set(entry_ids)
+    _place(entries, [e for e in entries if e.id in moving], before)
     playlist.changed_at = utcnow()
-    db.commit()
-    return _out(db, member, playlist)

@@ -66,7 +66,7 @@ from songelier.models import (
 )
 from songelier.songs_there import SongThere
 from songelier.storage import KEEP_FREE, Storage
-from songelier.tracks import delete_tracks
+from songelier.tracks import columns_of, delete_tracks
 
 log = logging.getLogger(__name__)
 
@@ -507,8 +507,7 @@ def _add(
         metadata = TrackMetadata(**song.tags)
         history = SongHistory(**song.history)
         track = Track(
-            **dataclasses.asdict(metadata),
-            album_key=metadata.album_key,
+            **columns_of(metadata),
             path=song.target,
             source_name=PurePosixPath(song.path).name,
             in_inbox=album.held,

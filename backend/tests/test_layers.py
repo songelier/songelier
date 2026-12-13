@@ -6,6 +6,8 @@ from functools import cache
 from pathlib import Path
 
 import songelier
+from songelier.api.errors import STATUS
+from songelier.errors import DomainError
 
 ROOT = Path(songelier.__file__).parent
 
@@ -30,23 +32,17 @@ WEB = {"fastapi", "starlette"}
 EXCEPTIONS = {
     "api_keys",
     "auth",
-    "browse",
     "collection",
     "covers",
     "email_addresses",
-    "inbox",
-    "library",
     "limits",
     "logins",
     "member_management",
     "migrate",
-    "migrated_playlists",
     "migration_report",
     "migration_upload",
     "password_links",
-    "playlists",
     "stream",
-    "tags",
 }
 
 
@@ -104,3 +100,7 @@ def test_what_keeps_things_knows_nothing_of_the_domain() -> None:
     assert imports().keys() >= STORAGE
     for module in STORAGE:
         assert imports()[module] <= STORAGE, module
+
+
+def test_the_web_has_an_answer_for_every_error_of_the_domain() -> None:
+    assert STATUS.keys() == set(DomainError.__subclasses__())

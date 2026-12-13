@@ -23,6 +23,7 @@ from sqlalchemy.orm import Session
 from songelier.auth import log_out_everywhere, require_admin, reset_views
 from songelier.deps import Db, MailerDep, StorageDep
 from songelier.email_addresses import change_email, check_email, unconfirm
+from songelier.jobs import UNDER_WAY
 from songelier.mail import Mailer, MailError
 from songelier.members import (
     MemberColor,
@@ -297,7 +298,7 @@ def remove_member(
         raise _refuse(LAST_ADMIN)
     busy = db.scalar(
         select(func.count()).where(
-            Job.member_id == member.id, Job.status.in_(("queued", "running"))
+            Job.member_id == member.id, Job.status.in_(UNDER_WAY)
         )
     )
     if busy:

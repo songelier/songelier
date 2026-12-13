@@ -9,9 +9,9 @@ from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from songelier.api.uploads import MAX_COVER_UPLOAD, UploadRoute
+from songelier.api.browse import add_browse_routes
+from songelier.api.uploads import MAX_COVER_UPLOAD, UploadRoute, cover_bytes
 from songelier.auth import CurrentMember, current_member, require_admin
-from songelier.browse import add_browse_routes
 from songelier.deps import Db, StorageDep, WorkerDep
 from songelier.jobs import JobContext, JobOut, handles, job_out
 from songelier.models import LibraryEntry, Member, PlaylistEntry, Track
@@ -58,8 +58,6 @@ def edit(
     or several at once (such as a whole Album). Any Member may. A job
     rewrites the files' tags and moves them to where the new tags put them."""
     changes = body.changes.given()
-    if not changes:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Nothing to change.")
     tracks = collection_tracks(db, body.track_ids)
     payload = {"track_ids": [t.id for t in tracks], "changes": changes}
     return job_out(worker.submit(db, "edit_collection", payload, member_id=member.id))
@@ -82,7 +80,9 @@ def set_artwork(
     Album, in their files, for every Member."""
     tracks = collection_tracks(db, track_ids)
     return job_out(
-        start_set_artwork(db, worker, storage, member.id, tracks, image, inbox=False)
+        start_set_artwork(
+            db, worker, storage, member.id, tracks, cover_bytes(image), inbox=False
+        )
     )
 
 

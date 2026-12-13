@@ -8,13 +8,11 @@ import uuid
 from pathlib import Path
 from typing import Annotated, Any
 
-from fastapi import UploadFile
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.orm import Session
 
 from songelier.audio_files import (
     MAX_IMAGE_BYTES,
-    TrackMetadata,
     embed_artwork,
     image_type,
     read_metadata,
@@ -24,7 +22,7 @@ from songelier.errors import Refused
 from songelier.jobs import JobContext, Worker, handles
 from songelier.models import Job, Track
 from songelier.storage import Storage
-from songelier.tracks import metadata_of
+from songelier.tracks import columns_of, metadata_of
 
 Text = Annotated[str, Field(max_length=500)]
 Number = Annotated[int, Field(ge=1, le=999)]
@@ -50,8 +48,11 @@ class TagChanges(BaseModel):
     compilation: bool | None = None
 
     def given(self) -> dict[str, Any]:
-        """The fields sent, with a null text meaning an empty one."""
+        """The fields sent, with a null text meaning an empty one. Refused when
+        there are none."""
         changes = self.model_dump(include=self.model_fields_set)
+        if not changes:
+            raise Refused("Nothing to change.")
         return {
             k: ("" if k in TEXT_FIELDS and v is None else v) for k, v in changes.items()
         }
@@ -93,9 +94,8 @@ def retag(path: Path, track: Track, changes: dict[str, Any]) -> None:
     written = read_metadata(path)
     if written is None:
         raise RuntimeError(f"Couldn't read {track.source_name} back.")
-    for field in dataclasses.fields(TrackMetadata):
-        setattr(track, field.name, getattr(written, field.name))
-    track.album_key = written.album_key
+    for column, value in columns_of(written).items():
+        setattr(track, column, value)
 
 
 def start_set_artwork(
@@ -104,21 +104,20 @@ def start_set_artwork(
     storage: Storage,
     member_id: int,
     tracks: list[Track],
-    image: UploadFile,
+    image: bytes,
     *,
     inbox: bool,
 ) -> Job:
     """Check the image and start a job embedding it into the Tracks' files."""
-    data = image.file.read(MAX_IMAGE_BYTES + 1)
-    if len(data) > MAX_IMAGE_BYTES:
+    if len(image) > MAX_IMAGE_BYTES:
         raise Refused("The image is too big: 16 MB at most.")
-    mime = image_type(data)
+    mime = image_type(image)
     if mime is None:
         raise Refused("Choose a JPEG or PNG image.")
     staging = uuid.uuid4().hex
     folder = storage.staging(staging)
     folder.mkdir(parents=True)
-    (folder / "cover").write_bytes(data)
+    (folder / "cover").write_bytes(image)
     payload = {
         "track_ids": [t.id for t in tracks],
         "staging": staging,

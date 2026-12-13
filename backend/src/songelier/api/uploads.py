@@ -14,7 +14,7 @@ from collections.abc import Callable, Coroutine
 from pathlib import Path
 from typing import Any
 
-from fastapi import HTTPException, Request, Response, status
+from fastapi import HTTPException, Request, Response, UploadFile, status
 from fastapi.concurrency import run_in_threadpool
 from fastapi.routing import APIRoute
 from sqlalchemy.orm import Session
@@ -22,6 +22,7 @@ from starlette.types import Message
 
 from songelier.audio_files import MAX_IMAGE_BYTES
 from songelier.auth import valid_session
+from songelier.errors import NO_ROOM
 from songelier.storage import has_room
 
 # For the routes that take one cover: the picture, and the form around it.
@@ -30,12 +31,17 @@ MAX_COVER_UPLOAD = MAX_IMAGE_BYTES + 1024 * 1024
 CHECK_EVERY = 64 * 1024 * 1024
 
 
-def require_room(folder: Path, needed: int = 0) -> None:
+def cover_bytes(image: UploadFile) -> bytes:
+    """What was sent as a cover. No more of it is read than shows that it is too
+    big, which is for the domain to say."""
+    return image.file.read(MAX_IMAGE_BYTES + 1)
+
+
+def _require_room(folder: Path, needed: int = 0) -> None:
+    # Not the domain's NoRoom: while a form is read, FastAPI takes any error
+    # but its own for a garbled form.
     if not has_room(folder, needed):
-        raise HTTPException(
-            status.HTTP_507_INSUFFICIENT_STORAGE,
-            "The server has too little disk space left for this.",
-        )
+        raise HTTPException(status.HTTP_507_INSUFFICIENT_STORAGE, NO_ROOM)
 
 
 def _check(request: Request) -> None:
@@ -50,7 +56,7 @@ def _check(request: Request) -> None:
     for folder in folders:
         disk = folder.stat().st_dev
         needed[disk] += size
-        require_room(folder, needed[disk])
+        _require_room(folder, needed[disk])
 
 
 class UploadRoute(APIRoute):
@@ -67,7 +73,7 @@ class UploadRoute(APIRoute):
                 unchecked += len(message.get("body", b""))
                 if unchecked >= CHECK_EVERY:
                     unchecked = 0
-                    require_room(Path(tempfile.gettempdir()))
+                    _require_room(Path(tempfile.gettempdir()))
                 return message
 
             return await handle(Request(request.scope, receive))
