@@ -44,6 +44,7 @@ MAX_EXTENSION = 10
 # that is neither audio nor a cover image (PDFs, cue sheets) is ignored.
 READABLE_AUDIO = {".mp3", ".m4a", ".mp4", ".flac", ".ogg", ".oga", ".opus"}
 OTHER_AUDIO = {".aac", ".wav", ".aif", ".aiff", ".wma", ".ape", ".alac", ".m4p", ".mka"}
+LOSSLESS = {"alac", "flac"}  # as TrackMetadata.codec
 IMAGES = {".jpg", ".jpeg", ".png"}
 COVER_NAMES = {"cover", "folder", "front", "album", "artwork"}
 # Files that operating systems leave behind; dropped without a mention.

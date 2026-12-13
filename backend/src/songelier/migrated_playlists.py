@@ -12,13 +12,14 @@ from typing import Any
 
 from pydantic import BaseModel
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, aliased
 
 from songelier.itunes_library import described, song_id
 from songelier.models import (
     LibraryEntry,
     Migration,
     MigrationAlbum,
+    MigrationMatch,
     MigrationSong,
     Playlist,
     PlaylistEntry,
@@ -106,27 +107,38 @@ def bring_playlists(db: Session, migration: Migration) -> list[BroughtPlaylist]:
 def _arrived(
     db: Session, migration: Migration
 ) -> tuple[dict[str, int], dict[str, int]]:
-    """The Tracks this Migration brought, by the songs' ids in the library file:
-    those in the Member's Library, and those waiting in the Inbox."""
-    rows = db.execute(
-        select(MigrationSong.history, Track.id, Track.in_inbox, LibraryEntry.track_id)
+    """The Tracks this Migration brought or found, by the songs' ids in the
+    library file: those in the Member's Library, and those that will go there from
+    the Inbox."""
+    held_back = aliased(Migration)
+    columns = (Track.id, Track.in_inbox, held_back.member_id, LibraryEntry.track_id)
+    brought = (
+        select(MigrationSong.history, *columns)
         .join(MigrationAlbum, MigrationAlbum.id == MigrationSong.album_id)
         .join(Track, Track.id == MigrationSong.track_id)
-        .outerjoin(
-            LibraryEntry,
-            (LibraryEntry.track_id == Track.id)
-            & (LibraryEntry.member_id == migration.member_id),
-        )
         .where(MigrationAlbum.migration_id == migration.id)
+    )
+    found = (
+        select(MigrationMatch.history, *columns)
+        .join(Track, Track.id == MigrationMatch.track_id)
+        .where(MigrationMatch.migration_id == migration.id)
     )
     here: dict[str, int] = {}
     waiting: dict[str, int] = {}
-    for history, track_id, in_inbox, in_library in rows:
-        for song in history.get("songs", []):
-            if in_inbox:
-                waiting[song] = track_id
-            elif in_library:  # unless the Member has removed it already
-                here[song] = track_id
+    for songs in (brought, found):
+        rows = db.execute(
+            songs.outerjoin(held_back, held_back.id == Track.migration_id).outerjoin(
+                LibraryEntry,
+                (LibraryEntry.track_id == Track.id)
+                & (LibraryEntry.member_id == migration.member_id),
+            )
+        )
+        for history, track_id, in_inbox, for_member, entry in rows:
+            for song in history.get("songs", []):
+                if entry:
+                    here[song] = track_id
+                elif in_inbox and for_member == migration.member_id:
+                    waiting[song] = track_id
     return here, waiting
 
 

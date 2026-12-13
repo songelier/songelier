@@ -31,6 +31,8 @@ const album = (title: string, reasons: string[] = []): PlannedAlbum => ({
   title,
   artist: 'ABBA',
   songs: 2,
+  there: 0,
+  in_inbox: 0,
   size: 1e7,
   reasons,
 })
@@ -39,6 +41,7 @@ const PLAN: Plan = {
   songs: 4,
   size: 2e7,
   albums: [album('Gold'), album('Arrival', ['No track number: Tiger'])],
+  complete_albums: [],
   skipped_albums: [],
   folders: [
     { path: 'Music', songs: 4 },
@@ -86,6 +89,8 @@ const REPORT: Report = {
     held_back: [{ title: 'Arrival', artist: 'ABBA', songs: 2 }],
     not_sent: [],
     removed: false,
+    there: 12,
+    better: [{ song: 'ABBA: Gold: Fernando', path: 'Music/2.flac', why: 'FLAC instead of MP3' }],
     problems: [{ song: 'Music/1.mp3', reason: 'It is no longer in the folder.' }],
     no_cover: [],
     no_year: ['ABBA: Gold'],
@@ -158,7 +163,7 @@ describe('MigrateView', () => {
     const page = await open(MIGRATION)
 
     expect(page.text()).toContain('4 songs in 2 Albums, 20 MB')
-    expect(page.text()).toContain('1 Album goes straight into the Collection')
+    expect(page.text()).toContain('1 new Album goes straight into the Collection')
     expect(page.text()).toContain('No track number: Tiger')
     expect(page.text()).toContain('Left behind')
     // Without a Member, what is lost is said.
@@ -260,6 +265,49 @@ describe('MigrateView', () => {
     expect(page.text()).toContain('Earlier Migrations')
   })
 
+  it('shows what is in the Collection already, and what that gets', async () => {
+    const page = await open(MIGRATION, {
+      plan: {
+        ...PLAN,
+        songs: 2,
+        albums: [{ ...album('Gold'), there: 17 }],
+        complete_albums: [
+          { ...album('Voulez-Vous'), songs: 0, there: 10 },
+          { ...album('Ring Ring'), songs: 0, there: 3, in_inbox: 3 },
+        ],
+      },
+    })
+
+    expect(page.text()).toContain(
+      '30 songs are in Songelier already, 3 of them still waiting in an Inbox.',
+    )
+    expect(page.text()).toContain('1 Album gets its missing songs.')
+    const section = page
+      .findAll('details')
+      .find((d) => d.text().startsWith('In Songelier already'))!
+    expect(section.text()).toContain('3 Albums, get 2 songs')
+    ;(section.element as HTMLDetailsElement).open = true
+    await section.trigger('toggle')
+    expect(section.text()).toContain('17 songs there, gets 2 more')
+    expect(section.text()).toContain('all 10 songs there')
+    expect(section.text()).toContain('all 3 songs in the Inbox')
+  })
+
+  it('can start with nothing to send, for the Library and the history', async () => {
+    const complete_albums = [{ ...album('Gold'), songs: 0, there: 19 }]
+    const page = await open(MIGRATION, {
+      plan: { ...PLAN, songs: 0, size: 0, albums: [], complete_albums },
+    })
+
+    expect(page.text()).toContain('No new songs')
+    await button(page, 'Move the music in')!.trigger('click')
+
+    expect(page.get('dialog').text()).toContain(
+      "19 songs are in Songelier already and aren't sent again.",
+    )
+    expect(page.get('dialog').text()).not.toContain('This can take hours')
+  })
+
   it('cannot start without a finished scan, or music to move', async () => {
     const unfinished = await open({ ...MIGRATION, scanned_at: null })
     expect(button(unfinished, 'Move the music in')).toBeUndefined()
@@ -316,6 +364,10 @@ describe('MigrateView', () => {
     expect(earlier.text()).toContain(
       '2 songs in 1 Album came into the Collection and the Library of mette.',
     )
+    expect(earlier.text()).toContain(
+      '12 songs were in the Collection already, and joined the Library of mette.',
+    )
+    expect(earlier.text()).toContain('Better files on the computer')
     expect(earlier.text()).toContain('1 Album held back went into the Inbox of michael.')
     expect(earlier.text()).toContain('Still waiting in the Inbox of michael')
     expect(earlier.text()).toContain('It is no longer in the folder.')

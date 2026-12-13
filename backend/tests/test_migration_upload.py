@@ -25,7 +25,6 @@ from migrating import (
     AddSong,
     begin,
     current,
-    left,
     member_id,
     plan_of,
     report,
@@ -230,30 +229,6 @@ def test_an_album_comes_in_without_a_song_that_cannot(
             "song": "Music/The Owls/Night/03 Clouds.mp3",
             "reason": "The computer couldn't read it.",
         },
-    ]
-
-
-def test_albums_that_are_there_already_are_not_sent(
-    admin: TestClient, music: Path, add: AddSong, make_audio: AudioFactory
-) -> None:
-    add_songs(
-        admin,
-        make_audio(
-            "mp3", title="Sunrise", artist="The Larks", album="Dawn", tracknumber="1"
-        ),
-    )
-    add("The Larks/Dawn/01 Sunrise.mp3")
-    add("The Owls/Night/01 Moon.mp3")
-    at = scan(admin, music)
-
-    assert left(plan_of(admin, at)) == {
-        "Albums that are in the Collection already": [
-            "Music/The Larks/Dawn/01 Sunrise.mp3"
-        ]
-    }
-    begin(admin, at)
-    assert [s["path"] for s in to_send(admin, at)] == [
-        "Music/The Owls/Night/01 Moon.mp3"
     ]
 
 

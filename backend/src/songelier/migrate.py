@@ -36,9 +36,9 @@ from songelier.models import (
     MigrationAlbum,
     MigrationFile,
     MigrationSong,
-    Track,
     utcnow,
 )
+from songelier.songs_there import songs_there
 from songelier.storage import TrackMetadata
 from songelier.uploads import UploadRoute
 
@@ -154,7 +154,9 @@ class AlbumOut(BaseModel):
     key: str
     title: str
     artist: str
-    songs: int
+    songs: int  # those to send
+    there: int = 0  # those that Songelier has already, and aren't sent
+    in_inbox: int = 0  # of those, the ones that still wait in an Inbox
     size: int
     reasons: list[str]  # why it is held back, if it is
 
@@ -181,7 +183,8 @@ class FixedAlbum(BaseModel):
 
 
 class History(BaseModel):
-    """What the library file knows about the songs that come along."""
+    """What the library file knows about the songs that come along, or are here
+    already."""
 
     played: int
     rated: int
@@ -194,6 +197,7 @@ class PlanOut(BaseModel):
     songs: int
     size: int
     albums: list[AlbumOut]
+    complete_albums: list[AlbumOut] = []  # nothing to send: all there already
     skipped_albums: list[AlbumOut]
     folders: list[FolderOut]
     left_behind: list[Left]
@@ -440,13 +444,12 @@ def work_out(db: Session, migration: Migration) -> tuple[list[ScannedFile], Plan
         ScannedFile(path, size, TrackMetadata(**tags) if tags else None, has_video)
         for path, size, tags, has_video in rows
     ]
-    there = select(Track.album_key).where(Track.in_inbox.is_(False)).distinct()
     made = make_plan(
         files,
         migration.library,
         migration.skip_folders,
         migration.skip_albums,
-        set(db.scalars(there)),
+        songs_there(db),
     )
     return files, made
 
@@ -459,6 +462,8 @@ def plan_out(migration: Migration, files: list[ScannedFile], made: Plan) -> Plan
                 title=a.title,
                 artist=a.artist,
                 songs=len(a.songs),
+                there=len(a.there),
+                in_inbox=sum(is_it.in_inbox for _, is_it in a.there),
                 size=a.size,
                 reasons=a.reasons,
             )
@@ -466,10 +471,12 @@ def plan_out(migration: Migration, files: list[ScannedFile], made: Plan) -> Plan
         ]
 
     fixes, library = made.fixes, migration.library
+    new_albums = [a for a in made.albums if not a.there]
     return PlanOut(
         songs=len(made.songs),
         size=sum(a.size for a in made.albums),
         albums=albums(made.albums),
+        complete_albums=albums(made.complete),
         skipped_albums=albums(made.left_out),
         folders=_folders(files),
         left_behind=[Left(reason=r, names=n) for r, n in made.left_behind.items()],
@@ -482,9 +489,9 @@ def plan_out(migration: Migration, files: list[ScannedFile], made: Plan) -> Plan
         years=[FixedAlbum(album=a, songs=n) for a, n in sorted(fixes.years.items())],
         joined=[FixedAlbum(album=a, songs=n) for a, n in sorted(fixes.joined.items())],
         no_cover=sum(
-            not any(s.metadata.has_artwork for s in a.songs) for a in made.albums
+            not any(s.metadata.has_artwork for s in a.songs) for a in new_albums
         ),
-        no_year=sum(not any(s.metadata.year for s in a.songs) for a in made.albums),
+        no_year=sum(not any(s.metadata.year for s in a.songs) for a in new_albums),
         history=_history(library, made) if library else None,
     )
 
@@ -503,7 +510,8 @@ def _folders(files: list[ScannedFile]) -> list[FolderOut]:
 
 
 def _history(library: dict[str, Any], made: Plan) -> History:
-    songs = [history_of(s.entries) for s in made.songs]
+    coming = made.songs + [song for song, _ in made.there]
+    songs = [history_of(s.entries) for s in coming]
     return History(
         played=sum(bool(s.plays) for s in songs),
         rated=sum(bool(s.rating) for s in songs),

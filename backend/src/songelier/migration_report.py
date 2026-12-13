@@ -23,10 +23,12 @@ from songelier.models import (
     Migration,
     MigrationAlbum,
     MigrationFile,
+    MigrationMatch,
     MigrationSong,
     Track,
     utcnow,
 )
+from songelier.songs_there import BetterFile, join_songs_there
 from songelier.storage import Storage, TrackMetadata
 from songelier.tags import metadata_of
 
@@ -59,6 +61,8 @@ class Outcome(BaseModel):
     no_cover: list[str]  # Albums
     no_year: list[str]
     playlists: list[BroughtPlaylist] = []
+    there: int = 0  # songs that were there already, and joined the Library
+    better: list[BetterFile] = []
 
 
 class PlaylistReport(BaseModel):
@@ -111,15 +115,28 @@ def finish(
     stopped: whether what had arrived was removed again."""
     outcome = _outcome(db, migration, bool(removed))
     if not removed:
+        outcome.better = join_songs_there(db, storage, migration)
+        outcome.there = _count_there(db, migration)
         outcome.playlists = bring_playlists(db, migration)
     migration.outcome = outcome.model_dump(mode="json")
     migration.status = "done" if removed is None else "stopped"
     migration.finished_at = utcnow()
     migration.library = None
-    for table in (MigrationFile, MigrationAlbum):  # the songs go with the Albums
+    # The songs go with the Albums.
+    for table in (MigrationFile, MigrationAlbum, MigrationMatch):
         db.execute(delete(table).where(table.migration_id == migration.id))
     db.commit()
     shutil.rmtree(storage.staging(staging_name(migration.id)), ignore_errors=True)
+
+
+def _count_there(db: Session, migration: Migration) -> int:
+    in_collection = (
+        select(func.count())
+        .select_from(MigrationMatch)
+        .join(Track, Track.id == MigrationMatch.track_id)
+        .where(MigrationMatch.migration_id == migration.id, Track.in_inbox.is_(False))
+    )
+    return db.scalar(in_collection) or 0
 
 
 def _outcome(db: Session, migration: Migration, removed: bool) -> Outcome:
@@ -162,6 +179,8 @@ def _outcome(db: Session, migration: Migration, removed: bool) -> Outcome:
             continue
         outcome.albums.append(summary)
         outcome.songs += len(here)
+        if album.completes:  # the songs that were there have those
+            continue
         name = f"{album.artist}: {album.title}"
         if not any(tags.has_artwork for tags in here):
             outcome.no_cover.append(name)
@@ -294,12 +313,24 @@ def _lines(report: ReportOut) -> Iterator[str]:
     if outcome.removed:
         yield "What had arrived was removed again."
     else:
+        library = f" and in the Library of {outcome.member}" if outcome.member else ""
         yield (
             f"{_songs(outcome.songs)} in {len(outcome.albums)} Albums are in the"
-            " Collection"
-            + (f" and in the Library of {outcome.member}." if outcome.member else ".")
+            f" Collection{library}."
+            if outcome.songs
+            else "No new songs came in."
         )
 
+        if outcome.there:
+            yield (
+                f"{_songs(outcome.there)} were in the Collection already, and were"
+                " not sent again."
+            )
+
+    yield from part(
+        "Songs whose file on the computer looks better than the one kept",
+        [f"{b.song}: {b.why} ({b.path})" for b in outcome.better],
+    )
     yield from part(
         "Songs that could not be moved",
         [f"{p.song}: {p.reason}" for p in outcome.problems],

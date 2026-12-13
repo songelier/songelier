@@ -87,8 +87,12 @@ const canSend = computed(
     !!store.migration?.mine &&
     !!store.migration.scanned_at &&
     supported &&
-    !!store.plan?.albums.length,
+    !!(store.plan?.albums.length || store.plan?.complete_albums.length),
 )
+const there = computed(() => {
+  const { albums = [], complete_albums = [] } = store.plan ?? {}
+  return [...albums, ...complete_albums].reduce((sum, a) => sum + a.there, 0)
+})
 
 const sending = ref(false)
 function send() {
@@ -295,11 +299,17 @@ async function discard() {
 
   <AppDialog v-if="sending && store.plan" title="Move the music in?" @close="sending = false">
     <p>
-      {{ count(store.plan.albums.length, 'Album') }} with {{ songCount(store.plan.songs) }},
-      {{ fileSize(store.plan.size) }}, will be copied into the Collection. Songelier makes a backup
-      of its database first.
+      <template v-if="store.plan.albums.length">
+        {{ count(store.plan.albums.length, 'Album') }} with {{ songCount(store.plan.songs) }},
+        {{ fileSize(store.plan.size) }}, will be copied into the Collection.
+      </template>
+      <template v-if="there">
+        {{ count(there, 'song is', 'songs are') }} in Songelier already and
+        {{ there === 1 ? "isn't" : "aren't" }} sent again.
+      </template>
+      Songelier makes a backup of its database first.
     </p>
-    <p>
+    <p v-if="store.plan.albums.length">
       This can take hours. Keep this tab open and the computer awake. You can pause and go on
       another day, and until the last Album is in, you can stop and remove it all again.
     </p>

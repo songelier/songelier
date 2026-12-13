@@ -34,7 +34,14 @@ const summary = computed(() => {
   const inbox = held
     ? ` ${count(held, 'Album')} held back went into the Inbox of ${outcome.started_by}.`
     : ''
-  return `${songCount(outcome.songs)} in ${count(outcome.albums.length, 'Album')} came into ${where}.${inbox}`
+  const joined = outcome.member ? `, and joined the Library of ${outcome.member}` : ''
+  const there = outcome.there
+    ? ` ${count(outcome.there, 'song was', 'songs were')} in the Collection already${joined}.`
+    : ''
+  const arrived = outcome.songs
+    ? `${songCount(outcome.songs)} in ${count(outcome.albums.length, 'Album')} came into ${where}.`
+    : 'No new songs came in.'
+  return arrived + there + inbox
 })
 
 const heldBack = computed(() => report.value!.plan.albums.filter((a) => a.reasons.length))
@@ -87,6 +94,22 @@ const nameLists = computed(() => {
         <LongList :items="report.outcome.problems" v-slot="{ item }">
           <span class="text-[15px] break-words">{{ item.song }}</span>
           <span class="block text-sm text-warning">{{ item.reason }}</span>
+        </LongList>
+      </FoldSection>
+      <FoldSection
+        v-if="report.outcome.better.length"
+        plain
+        title="Better files on the computer"
+        :note="songCount(report.outcome.better.length)"
+      >
+        <p class="mb-1 max-w-[70ch] text-sm text-muted">
+          These songs were in the Collection already, and that file was kept. The one on the
+          computer looks better. To use it, delete the song from the Collection and import the file.
+        </p>
+        <LongList :items="report.outcome.better" v-slot="{ item }">
+          <span class="text-[15px] font-bold break-words">{{ item.song }}</span>
+          <span class="ml-2 text-sm text-muted">{{ item.why }}</span>
+          <span class="block text-sm break-words text-muted">{{ item.path }}</span>
         </LongList>
       </FoldSection>
       <FoldSection

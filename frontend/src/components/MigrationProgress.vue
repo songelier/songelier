@@ -57,7 +57,7 @@ async function end(keep: boolean) {
         {{ state }}
         <span v-if="timeLeft" class="text-muted">{{ timeLeft }}</span>
       </p>
-      <ProgressBar label="Music moved" :share="now.size ? now.size_done / now.size : 0" />
+      <ProgressBar label="Music moved" :share="now.size ? now.size_done / now.size : 1" />
       <p class="text-sm text-muted">
         {{ now.albums_done.toLocaleString() }} of {{ count(now.albums, 'Album') }} arrived.
         {{ now.songs_done.toLocaleString() }} of {{ songCount(now.songs) }} sent,

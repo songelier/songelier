@@ -20,7 +20,7 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
 from pydantic import BaseModel
-from sqlalchemy import select, update
+from sqlalchemy import Select, select, update
 from sqlalchemy.orm import Session
 
 from songelier.backup import take_backup
@@ -40,16 +40,18 @@ from songelier.migrate import (
     waits,
     work_out,
 )
-from songelier.migration_plan import Album, ScannedFile
+from songelier.migration_plan import Album, ScannedFile, Song
 from songelier.migration_report import finish, staging_name
 from songelier.models import (
     Migration,
     MigrationAlbum,
+    MigrationMatch,
     MigrationSong,
     Track,
     WaitingHistory,
     utcnow,
 )
+from songelier.songs_there import SongThere
 from songelier.storage import (
     EDITABLE,
     IMAGES,
@@ -122,7 +124,7 @@ def begin(
         albums = sorted(plan.albums, key=lambda a: bool(a.reasons))
         if migration.scanned_at is None:
             raise HTTPException(status.HTTP_409_CONFLICT, "Finish the scan first.")
-        if not albums:
+        if not albums and not plan.there:
             raise HTTPException(
                 status.HTTP_409_CONFLICT, "There is no music to move in."
             )
@@ -136,7 +138,7 @@ def begin(
                 "The database couldn't be backed up first, so nothing was started.",
             ) from error
         migration.plan = plan_out(migration, files, plan).model_dump(mode="json")
-        _remember(db, migration, albums, files)
+        _remember(db, migration, albums, plan.there, files)
     elif migration.status == "upload":
         # Albums that are all here, but couldn't be put in place.
         whole = select(MigrationAlbum.id).where(
@@ -148,6 +150,10 @@ def begin(
             _put_in_place(db, worker, album_id)
     else:
         raise HTTPException(status.HTTP_409_CONFLICT, "This Migration has ended.")
+    if db.scalar(_not_arrived(migration)) is None:  # nothing to wait for
+        payload = {"migration_id": migration.id}
+        worker.submit(db, "migration_finish", payload, member_id=None)
+        db.refresh(migration)
     return migration_out(db, migration, admin)
 
 
@@ -159,7 +165,7 @@ def _require_room(storage: Storage, albums: list[Album]) -> None:
     needed: Counter[int] = Counter()
     for folder, size in (
         (storage.music_root, straight_in),
-        (storage.inbox_dir, held + max(a.size for a in albums)),
+        (storage.inbox_dir, held + max((a.size for a in albums), default=0)),
     ):
         disk = folder.stat().st_dev
         needed[disk] += size
@@ -174,9 +180,14 @@ def _require_room(storage: Storage, albums: list[Album]) -> None:
 
 
 def _remember(
-    db: Session, migration: Migration, albums: list[Album], files: list[ScannedFile]
+    db: Session,
+    migration: Migration,
+    albums: list[Album],
+    there: list[tuple[Song, SongThere]],
+    files: list[ScannedFile],
 ) -> None:
-    """Write down what is to be sent, and that the sending has begun."""
+    """Write down what is to be sent, what is there already, and that the sending
+    has begun."""
     covers: dict[str, ScannedFile] = {}
     for file in files:
         if file.suffix not in IMAGES or file.size > MAX_IMAGE_BYTES:
@@ -200,6 +211,7 @@ def _remember(
             title=album.title,
             artist=album.artist,
             held=bool(album.reasons),
+            completes=bool(album.there),
         )
         db.add(row)
         db.flush()
@@ -218,6 +230,18 @@ def _remember(
                     history=history_of(song.entries).model_dump(mode="json"),
                 )
             )
+    for song, is_it in there:
+        db.add(
+            MigrationMatch(
+                migration_id=migration.id,
+                track_id=is_it.track_id,
+                path=song.file.path,
+                size=song.file.size,
+                seconds=song.metadata.seconds,
+                codec=song.metadata.codec,
+                history=history_of(song.entries).model_dump(mode="json"),
+            )
+        )
     db.commit()
 
 
@@ -408,11 +432,30 @@ def run_put_in_place(context: JobContext) -> None:
             ) or "Something went wrong on the server."
             db.commit()
             raise
-    left = select(MigrationAlbum.id).where(
-        MigrationAlbum.migration_id == migration.id, MigrationAlbum.arrived_at.is_(None)
+    _finish_if_done(db, storage, migration)
+
+
+def _not_arrived(migration: Migration) -> Select[int]:
+    return (
+        select(MigrationAlbum.id)
+        .where(
+            MigrationAlbum.migration_id == migration.id,
+            MigrationAlbum.arrived_at.is_(None),
+        )
+        .limit(1)
     )
-    if migration.status == "upload" and db.scalar(left.limit(1)) is None:
+
+
+def _finish_if_done(db: Session, storage: Storage, migration: Migration) -> None:
+    if migration.status == "upload" and db.scalar(_not_arrived(migration)) is None:
         finish(db, storage, migration)
+
+
+@handles("migration_finish")
+def run_finish(context: JobContext) -> None:
+    """End a Migration that has nothing left to send, or never had."""
+    migration = context.db.get_one(Migration, context.job.payload["migration_id"])
+    _finish_if_done(context.db, context.storage, migration)
 
 
 def _move(
@@ -469,6 +512,7 @@ def _add(
             imported_by_id=migration.started_by_id,
             imported_at=now if album.held else history.added_at or now,
             migration_id=migration.id if album.held else None,
+            source_path=song.path,
         )
         db.add(track)
         db.flush()

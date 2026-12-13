@@ -50,7 +50,12 @@ export interface PlannedAlbum {
   key: string
   title: string
   artist: string
+  /** Those to send. */
   songs: number
+  /** Those that Songelier has already. */
+  there: number
+  /** Of those, the ones that still wait in an Inbox. */
+  in_inbox: number
   size: number
   /** Why it is held back in the Inbox; empty when it goes straight in. */
   reasons: string[]
@@ -66,6 +71,8 @@ export interface Plan {
   songs: number
   size: number
   albums: PlannedAlbum[]
+  /** Those with nothing to send: all of it is there already. */
+  complete_albums: PlannedAlbum[]
   skipped_albums: PlannedAlbum[]
   folders: PlannedFolder[]
   left_behind: { reason: string; names: string[] }[]
@@ -124,6 +131,10 @@ export interface Report {
     not_sent: ArrivedAlbum[]
     /** Stopped, and what had arrived was removed again. */
     removed: boolean
+    /** Songs that were in the Collection already, and weren't sent. */
+    there: number
+    /** Of those, the ones whose file in the folder looks better. */
+    better: { song: string; path: string; why: string }[]
     problems: { song: string; reason: string }[]
     no_cover: string[]
     no_year: string[]

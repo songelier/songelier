@@ -215,6 +215,9 @@ class Track(Base):
     migration_id: Mapped[int | None] = mapped_column(
         ForeignKey("migrations.id"), index=True
     )
+    # Where it was in the folder of the Migration it came with. It tells the song
+    # when the same folder is moved in again, whatever its tags are by then.
+    source_path: Mapped[str | None]
 
     imported_by: Mapped[Member | None] = relationship()
 
@@ -237,6 +240,28 @@ class LibraryEntry(Base):
     added_at: Mapped[datetime] = mapped_column(default=utcnow)
 
     track: Mapped[Track] = relationship()
+
+
+class MigrationMatch(Base):
+    """A song of a Migration that Songelier has already, until that is finished.
+    It isn't sent, but joins the Member's Library at the end (songs_there.py)."""
+
+    __tablename__ = "migration_matches"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    migration_id: Mapped[int] = mapped_column(
+        ForeignKey("migrations.id", ondelete="CASCADE"), index=True
+    )
+    track_id: Mapped[int] = mapped_column(
+        ForeignKey("tracks.id", ondelete="CASCADE"), index=True
+    )
+    # The file in the folder, for telling whether it is the better one.
+    path: Mapped[str]
+    size: Mapped[int] = mapped_column(BigInteger)
+    seconds: Mapped[float]
+    codec: Mapped[str] = mapped_column(String(20))
+    # What the library file knows, as listening_history.SongHistory.
+    history: Mapped[dict[str, Any]] = mapped_column(JSON)
 
 
 class MigratedPlays(Base):
@@ -434,6 +459,8 @@ class MigrationAlbum(Base):
     artist: Mapped[str]
     # Whether it goes into the Admin's Inbox instead of the Collection.
     held: Mapped[bool] = mapped_column(default=False)
+    # Whether the Collection has songs of it already, and gets the rest.
+    completes: Mapped[bool] = mapped_column(default=False)
     # When it joined the Collection or the Inbox, with all its songs at once.
     arrived_at: Mapped[datetime | None]
     # Why it couldn't, if it has been tried. It is tried again.

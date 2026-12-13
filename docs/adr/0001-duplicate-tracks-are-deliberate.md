@@ -9,6 +9,8 @@ Migration is the deliberate exception. An Import is usually a single album, so t
 Migration matches against the whole Collection, including Tracks that arrived through Import.
 
 - **Album match:** same album title and album artist, ignoring case and surrounding whitespace.
-- **Track match within a matched Album:** same disc and track number. If those are missing, same title.
+- **Track match within a matched Album:** same disc and track number. Titles are often spelled differently, so they may differ, but when both the title and the length do, it is another song: then the incoming one is held back, as one number is used for two songs. A song whose number is missing or differs is matched by its title and length.
+- **The same folder again:** a Track remembers where in the folder it came from, and is known by that and its length, whatever has been done to its tags since. This also finds songs that still wait in the Inbox.
 - **Matched Track:** the existing Track is kept and added to the target Member's Library, with that Member's rating and play count. The incoming file is not used, even if it is of better quality; the Migration report lists such cases so an upgrade can be done by hand.
+- **Never earlier than needed:** matched Tracks join the Member's Library at the end of the Migration, so that one that is stopped and removed has nothing to undo there. Other Members' Libraries never change.
 - **Unmatched Track:** added as a new Track, so a partial Album gets completed.

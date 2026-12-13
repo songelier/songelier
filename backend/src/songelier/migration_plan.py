@@ -8,13 +8,14 @@ import dataclasses
 import itertools
 import re
 from collections import Counter, defaultdict
-from collections.abc import Container, Iterable, Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from pathlib import PurePosixPath
 from typing import Any
 
 from songelier.itunes_library import described, find_files, location, metadata_from
-from songelier.storage import IMAGES, READABLE_AUDIO, TrackMetadata
+from songelier.songs_there import SongsThere, SongThere
+from songelier.storage import IMAGES, LOSSLESS, READABLE_AUDIO, TrackMetadata
 from songelier.tag_warnings import shared_numbers, some
 
 PODCAST = "Podcasts"
@@ -26,7 +27,6 @@ FORMAT = "Formats Songelier doesn't play"
 UNREADABLE = "Files that can't be read"
 NO_FILE = "Songs in the library file that have no file here"
 DOUBLE = "The same song twice in an Album: the best file is used"
-ALREADY_THERE = "Albums that are in the Collection already"
 
 VIDEOS = {".m4v", ".mov", ".avi", ".mkv", ".mpg", ".mpeg", ".wmv"}
 AUDIOBOOKS = {".m4b", ".aa", ".aax"}
@@ -37,7 +37,6 @@ PODCAST_GENRES = {"podcast", "podcasts"}
 PODCAST_FOLDER = "podcasts"
 AUDIOBOOK_FOLDER = "audiobooks"
 MEANINGLESS_GENRES = {"255"}
-LOSSLESS = {"alac", "flac"}
 # A dash garbled by an old Windows encoding, left at the end of a name.
 _GARBLED_END = re.compile(r"[\s\x96]+$")
 
@@ -67,6 +66,11 @@ class Song:
     metadata: TrackMetadata
     # Its entries in the library file; the first one's tags are used.
     entries: list[Mapping[str, Any]] = field(default_factory=list)
+    # What was put right in its tags: names, and the kinds of fix.
+    tidied: list[tuple[str, str]] = field(default_factory=list)
+    genre_cleared: bool = False
+    year_filled_in: bool = False
+    brought_in: bool = False  # into an Album that was split
 
     @property
     def place(self) -> tuple[int, int | None]:
@@ -85,17 +89,23 @@ class Song:
 @dataclass
 class Album:
     key: str
-    songs: list[Song]
+    songs: list[Song]  # those to send
+    # Those that Songelier has already, with what they are here.
+    there: list[tuple[Song, SongThere]] = field(default_factory=list)
     # Why it waits in the Inbox instead of going straight into the Collection.
     reasons: list[str] = field(default_factory=list)
 
     @property
+    def all_songs(self) -> list[Song]:
+        return self.songs + [song for song, _ in self.there]
+
+    @property
     def title(self) -> str:
-        return self.songs[0].metadata.album
+        return self.all_songs[0].metadata.album
 
     @property
     def artist(self) -> str:
-        return self.songs[0].metadata.grouping_artist
+        return self.all_songs[0].metadata.grouping_artist
 
     @property
     def size(self) -> int:
@@ -104,7 +114,7 @@ class Album:
 
 @dataclass
 class Fixes:
-    """What is put right in the tags, by kind."""
+    """What is put right in the tags of the songs to send, by kind."""
 
     tidied: Counter[tuple[str, str]] = field(default_factory=Counter)
     genres_cleared: int = 0
@@ -113,17 +123,34 @@ class Fixes:
     # Albums that were split, and how many songs were brought into them.
     joined: Counter[str] = field(default_factory=Counter)
 
+    def count(self, album: Album) -> None:
+        name = f"{album.artist}: {album.title}"
+        for song in album.songs:
+            self.tidied.update(song.tidied)
+            self.genres_cleared += song.genre_cleared
+            if song.year_filled_in:
+                self.years[name] += 1
+            if song.brought_in:
+                self.joined[name] += 1
+
 
 @dataclass
 class Plan:
-    albums: list[Album] = field(default_factory=list)  # by artist and title
+    # By artist and title, both here and below.
+    albums: list[Album] = field(default_factory=list)  # with songs to send
+    complete: list[Album] = field(default_factory=list)  # all there already
     left_out: list[Album] = field(default_factory=list)  # unticked by the Admin
     left_behind: dict[str, list[str]] = field(default_factory=dict)  # by reason
     fixes: Fixes = field(default_factory=Fixes)
 
     @property
     def songs(self) -> list[Song]:
+        """Those to send."""
         return [s for a in self.albums for s in a.songs]
+
+    @property
+    def there(self) -> list[tuple[Song, SongThere]]:
+        return [s for a in self.albums + self.complete for s in a.there]
 
 
 def _reason_to_leave(
@@ -166,21 +193,21 @@ def _tidy(value: str) -> str:
     return " ".join(_GARBLED_END.sub("", value).split())
 
 
-def _fix_tags(song: Song, fixes: Fixes) -> None:
+def _fix_tags(song: Song) -> None:
     changes: dict[str, str] = {}
     for name in ("title", "artist", "album", "album_artist", "genre"):
         value = getattr(song.metadata, name)
         if (tidy := _tidy(value)) != value:
             changes[name] = tidy
-            fixes.tidied[(value, tidy)] += 1
+            song.tidied.append((value, tidy))
     if song.metadata.genre in MEANINGLESS_GENRES:
         changes["genre"] = ""
-        fixes.genres_cleared += 1
+        song.genre_cleared = True
     if changes:
         song.metadata = dataclasses.replace(song.metadata, **changes)
 
 
-def _join_split(albums: dict[str, list[Song]], fixes: Fixes) -> None:
+def _join_split(albums: dict[str, list[Song]]) -> None:
     """Bring Albums together that are only split because some songs don't say
     whose Album it is: a song that isn't marked as part of a compilation like
     the rest, a compilation nobody marked, or a guest on someone's Album.
@@ -203,7 +230,7 @@ def _join_split(albums: dict[str, list[Song]], fixes: Fixes) -> None:
             (main,) = marked
             for key in loose:
                 if _fits(albums[key], albums[main]):
-                    _bring_into(albums, main, [key], fixes, compilation=True)
+                    _bring_into(albums, main, [key], compilation=True)
         elif all(
             _fits(albums[a], albums[b]) for a, b in itertools.permutations(loose, 2)
         ):
@@ -211,9 +238,9 @@ def _join_split(albums: dict[str, list[Song]], fixes: Fixes) -> None:
             artist = albums[main][0].metadata.artist
             rest = [k for k in loose if k != main]
             if 2 * len(albums[main]) > sum(len(albums[k]) for k in loose):
-                _bring_into(albums, main, rest, fixes, album_artist=artist)
+                _bring_into(albums, main, rest, album_artist=artist)
             elif len(loose) > 2:
-                _bring_into(albums, main, rest, fixes, compilation=True)
+                _bring_into(albums, main, rest, compilation=True)
 
 
 def _fits(part: list[Song], whole: list[Song]) -> bool:
@@ -235,7 +262,6 @@ def _bring_into(
     albums: dict[str, list[Song]],
     main: str,
     others: list[str],
-    fixes: Fixes,
     **changes: Any,
 ) -> None:
     """Make one Album of these, whose songs all get the changed tags."""
@@ -243,12 +269,13 @@ def _bring_into(
     joined = [s for key in others for s in albums.pop(key)]
     for song in songs + joined:
         song.metadata = dataclasses.replace(song.metadata, **changes)
-    metadata = songs[0].metadata
-    albums.setdefault(metadata.album_key, []).extend(songs + joined)
-    fixes.joined[f"{metadata.grouping_artist}: {metadata.album}"] += len(joined)
+    for song in joined:
+        song.brought_in = True
+    key = songs[0].metadata.album_key
+    albums.setdefault(key, []).extend(songs + joined)
 
 
-def _fill_years(album: Album, fixes: Fixes) -> None:
+def _fill_years(album: Album) -> None:
     """Give songs without a year their Album's, when the others agree on one."""
     years = {s.metadata.year for s in album.songs if s.metadata.year}
     if len(years) != 1 or not album.title:
@@ -256,7 +283,7 @@ def _fill_years(album: Album, fixes: Fixes) -> None:
     for song in album.songs:
         if not song.metadata.year:
             song.metadata = dataclasses.replace(song.metadata, year=min(years))
-            fixes.years[f"{album.artist}: {album.title}"] += 1
+            song.year_filled_in = True
 
 
 def _keep_best(album: Album) -> list[Song]:
@@ -280,9 +307,19 @@ def _keep_best(album: Album) -> list[Song]:
     return others
 
 
-def _reasons(album: Album, same_title: list[Album]) -> list[str]:
-    """What would put songs of this Album in the wrong place. A missing year or
-    cover doesn't."""
+def _set_apart(album: Album, there: SongsThere) -> None:
+    """Take out the songs that Songelier has already."""
+    found = there.match(album.key, [(s.file.path, s.metadata) for s in album.songs])
+    pairs = list(zip(album.songs, found, strict=True))
+    album.there = [(song, is_it) for song, is_it in pairs if is_it]
+    album.songs = [song for song, is_it in pairs if not is_it]
+
+
+def _reasons(
+    album: Album, same_title: list[Album], there: list[SongThere]
+) -> list[str]:
+    """What would put songs of this Album in the wrong place, next to those that
+    are `there` already. A missing year or cover doesn't."""
     reasons = []
     for label, name in (
         ("title", "title"),
@@ -295,7 +332,10 @@ def _reasons(album: Album, same_title: list[Album]) -> list[str]:
             reasons.append(f"No {label}: {some(missing)}")
 
     if album.title:
-        reasons += shared_numbers(s.metadata for s in album.songs)
+        here = [s.metadata for s in there]
+        before = shared_numbers(here)
+        shared = shared_numbers([*here, *(s.metadata for s in album.songs)])
+        reasons += [reason for reason in shared if reason not in before]
 
     # Two artists can both have a "Greatest Hits". When both have a track 1
     # they are two Albums; when their numbers fit together, they are one.
@@ -303,7 +343,7 @@ def _reasons(album: Album, same_title: list[Album]) -> list[str]:
     others = {
         other.artist
         for other in same_title
-        if other is not album and not numbers & {s.place for s in other.songs}
+        if other is not album and not numbers & {s.place for s in other.all_songs}
     }
     if album.title and others:
         reasons.append(
@@ -322,12 +362,13 @@ def make_plan(
     library: Mapping[str, Any] | None = None,
     skip_folders: Iterable[str] = (),
     skip_albums: Iterable[str] = (),
-    collection: Container[str] = (),
+    there: SongsThere | None = None,
 ) -> Plan:
     """Work out the plan. `library` is what `read_library` gives; folders and
-    Albums (by their key) to skip are the ones the Admin unticked, and
-    `collection` has the keys of the Albums that are there already."""
+    Albums (by their key) to skip are the ones the Admin unticked, and `there`
+    has the songs that Songelier has already."""
     plan = Plan()
+    there = there or SongsThere()
     left: dict[str, list[str]] = defaultdict(list)
     folders_with_cover = {f.folder for f in files if f.suffix in IMAGES}
     music = [f for f in files if f.suffix not in IMAGES]
@@ -354,7 +395,7 @@ def make_plan(
         if file.folder in folders_with_cover:
             metadata = dataclasses.replace(metadata, has_artwork=True)
         song = Song(file, metadata, known)
-        _fix_tags(song, plan.fixes)
+        _fix_tags(song)
         albums[song.metadata.album_key].append(song)
 
     matched = {id(entry) for known in entries.values() for entry in known}
@@ -362,7 +403,7 @@ def make_plan(
         if id(entry) not in matched and (reason := _reason_to_leave(None, entry)):
             left[reason].append(described(entry))
 
-    _join_split(albums, plan.fixes)
+    _join_split(albums)
     by_title: dict[str, list[Album]] = defaultdict(list)
     skipped = set(skip_albums)
     for key, songs in albums.items():
@@ -371,22 +412,22 @@ def make_plan(
         if key in skipped:
             plan.left_out.append(album)
             continue
-        if album.title and key in collection:
-            left[ALREADY_THERE].extend(s.file.path for s in songs)
-            continue
         left[DOUBLE].extend(s.file.path for s in _keep_best(album))
-        _fill_years(album, plan.fixes)
-        plan.albums.append(album)
+        _fill_years(album)
+        _set_apart(album, there)
+        (plan.albums if album.songs else plan.complete).append(album)
         by_title[album.title.strip().lower()].append(album)
     for album in plan.albums:
-        album.reasons = _reasons(album, by_title[album.title.strip().lower()])
+        same_title = by_title[album.title.strip().lower()]
+        album.reasons = _reasons(album, same_title, there.album(album.key))
+        plan.fixes.count(album)
 
-    for albums_shown in (plan.albums, plan.left_out):
+    for albums_shown in (plan.albums, plan.complete, plan.left_out):
         albums_shown.sort(key=lambda a: (a.artist.lower(), a.title.lower()))
     plan.left_behind = {
         reason: sorted(left[reason], key=str.lower)
         for reason in (
-            *(PROTECTED, FORMAT, UNREADABLE, NO_FILE, DOUBLE, ALREADY_THERE),
+            *(PROTECTED, FORMAT, UNREADABLE, NO_FILE, DOUBLE),
             *(PODCAST, VIDEO, AUDIOBOOK, STREAM),
         )
         if left[reason]
