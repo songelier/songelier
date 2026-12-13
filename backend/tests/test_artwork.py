@@ -15,7 +15,7 @@ from conftest import (
     upload,
 )
 from fastapi.testclient import TestClient
-from PIL import Image, ImageCms
+from PIL import ExifTags, Image, ImageCms
 from sqlalchemy import update
 from sqlalchemy.orm import Session
 from subsonic_schema import failure, make_key
@@ -171,6 +171,34 @@ def test_shrunk_artwork_keeps_its_colour_profile(
     _, image = shrunk(michael, make_audio, picture("JPEG", icc_profile=profile), 150)
 
     assert image.info["icc_profile"] == profile
+
+
+def test_a_photo_that_a_phone_kept_sideways_is_shrunk_upright(
+    michael: TestClient, make_audio: AudioFactory
+) -> None:
+    photo = Image.new("RGB", (900, 600))
+    photo.paste("white", (0, 0, 450, 600))  # the left half, which is the top
+    exif = Image.Exif()
+    exif[ExifTags.Base.Orientation] = 6  # to be turned a quarter to the right
+    out = io.BytesIO()
+    photo.save(out, "JPEG", exif=exif)
+
+    _, image = shrunk(michael, make_audio, out.getvalue(), 150)
+
+    assert image.size == (100, 150)
+    assert ExifTags.Base.Orientation not in image.getexif()  # or it's turned again
+    top, bottom = (image.convert("L").getpixel((50, y)) for y in (30, 120))
+    assert (top, bottom) == (255, 0)
+
+
+def test_a_garbled_note_of_how_to_turn_a_photo_is_passed_over(
+    michael: TestClient, make_audio: AudioFactory
+) -> None:
+    cover = picture("PNG", exif=b"Exif\0\0MM\0*\0")  # cut off
+
+    _, image = shrunk(michael, make_audio, cover, 150)
+
+    assert image.size == (150, 100)
 
 
 def damaged(cover: bytes) -> bytes:

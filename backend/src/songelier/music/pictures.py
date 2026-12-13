@@ -2,8 +2,9 @@
 
 import io
 import threading
+from contextlib import suppress
 
-from PIL import Image
+from PIL import Image, ImageOps
 
 # A page of Albums asks for many covers at once, and a large one takes tens of
 # megabytes of memory while it is shrunk.
@@ -24,6 +25,10 @@ def fitted(data: bytes, media_type: str, size: int) -> tuple[bytes, str]:
             if image.mode == "P":  # few colours shrink badly
                 image = image.convert("RGBA" if png else "RGB")
             image.thumbnail((size, size))
+            # Phones keep photos sideways, with a note of how to turn them. A
+            # garbled note fails in many ways, and isn't worth the picture.
+            with suppress(Exception):
+                ImageOps.exif_transpose(image, in_place=True)
             if not png and image.mode not in ("RGB", "L"):
                 image = image.convert("RGB")
             out = io.BytesIO()
