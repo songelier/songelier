@@ -40,8 +40,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from songelier import storage
-from songelier.api import migration as api_migration
 from songelier.audio_files import embed_artwork, read_artwork, read_metadata
+from songelier.migration import sending
 from songelier.models import Job, MigrationSong, Track
 from songelier.settings import Settings
 from songelier.storage import Storage
@@ -458,7 +458,7 @@ def test_it_does_not_start_without_a_backup(
     def fail(settings: Settings) -> Path:
         raise OSError(errno.EIO, "The share is gone")
 
-    monkeypatch.setattr(api_migration, "take_backup", fail)
+    monkeypatch.setattr(sending, "take_backup", fail)
 
     response = admin.post(f"{at}/upload")
 

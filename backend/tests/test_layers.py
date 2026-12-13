@@ -27,10 +27,6 @@ STORAGE = {
 }
 WEB = {"fastapi", "starlette"}
 
-# Modules that aren't split into routes and domain yet, or that use one that
-# isn't. It only gets shorter: issue #37 has the steps.
-EXCEPTIONS: set[str] = set()
-
 
 def package(module: str) -> str:
     return module.partition(".")[0]
@@ -64,22 +60,10 @@ def imported(tree: ast.Module) -> list[str]:
 
 
 def test_nothing_below_the_entrances_knows_about_the_web() -> None:
-    domain = {m: i for m, i in imports().items() if package(m) not in ENTRANCES}
-    about_the_web = {
-        module
-        for module, used in domain.items()
-        if any(name == "web" or package(name) in ENTRANCES for name in used)
-    }
-    # Using one of those brings the web in as well.
-    while more := {
-        module
-        for module, used in domain.items()
-        if module not in about_the_web and used & about_the_web
-    }:
-        about_the_web |= more
-
-    assert about_the_web - EXCEPTIONS == set(), "These have to do without the web"
-    assert EXCEPTIONS - about_the_web == set(), "These are no exception any more"
+    for module, used in imports().items():
+        if package(module) not in ENTRANCES:
+            web = {name for name in used if name == "web" or package(name) in ENTRANCES}
+            assert not web, module
 
 
 def test_the_command_line_does_without_the_web() -> None:

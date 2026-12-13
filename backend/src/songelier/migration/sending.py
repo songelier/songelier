@@ -11,11 +11,13 @@ closed, or the server restarted, at any moment.
 """
 
 import dataclasses
+import hashlib
 import logging
 import shutil
+import uuid
 from collections import Counter
 from pathlib import Path, PurePosixPath
-from typing import Literal
+from typing import BinaryIO, Literal
 
 from pydantic import BaseModel
 from sqlalchemy import ColumnElement, func, select, update
@@ -33,17 +35,21 @@ from songelier.audio_files import (
     read_metadata,
     write_tags,
 )
-from songelier.errors import Conflict, NoRoom
+from songelier.backup import take_backup
+from songelier.errors import Conflict, NoRoom, NotFound
 from songelier.jobs import Worker
 from songelier.migration.listening_history import history_of
+from songelier.migration.placing import not_arrived
 from songelier.migration.plan import Album, ScannedFile, Song
+from songelier.migration.report import staging_name
+from songelier.migration.review import plan_out, work_out
+from songelier.migration.scan import BEGUN
 from songelier.migration.songs_there import SongThere
 from songelier.models import Migration, MigrationAlbum, MigrationMatch, MigrationSong
+from songelier.settings import Settings
 from songelier.storage import KEEP_FREE, Storage
 
 log = logging.getLogger(__name__)
-
-BEGUN = "The music of this Migration is being sent already."
 
 # Why a song doesn't come along after all.
 Skipped = Literal["gone", "unreadable"]
@@ -113,7 +119,60 @@ def progress(db: Session, migration: Migration) -> Sending:
     )
 
 
-def require_room(storage: Storage, albums: list[Album]) -> None:
+def begin(
+    db: Session,
+    settings: Settings,
+    storage: Storage,
+    worker: Worker,
+    migration: Migration,
+) -> None:
+    """Start sending the music, or go on with it."""
+    if migration.status == "scan":
+        _start(db, settings, storage, migration)
+    elif migration.status == "upload":
+        _try_again(db, worker, migration)
+    else:
+        raise Conflict("This Migration has ended.")
+    if db.scalar(not_arrived(migration)) is None:  # nothing to wait for
+        payload = {"migration_id": migration.id}
+        worker.submit(db, "migration_finish", payload, member_id=None)
+        db.refresh(migration)
+
+
+def _start(
+    db: Session, settings: Settings, storage: Storage, migration: Migration
+) -> None:
+    """Settle what is to be sent, after a backup."""
+    files, plan = work_out(db, migration)
+    albums = sorted(plan.albums, key=lambda a: bool(a.reasons))
+    if migration.scanned_at is None:
+        raise Conflict("Finish the scan first.")
+    if not albums and not plan.there:
+        raise Conflict("There is no music to move in.")
+    _require_room(storage, albums)
+    try:
+        take_backup(settings)
+    except OSError as error:
+        log.exception("The backup before a Migration failed")
+        raise Conflict(
+            "The database couldn't be backed up first, so nothing was started.",
+        ) from error
+    migration.plan = plan_out(migration, files, plan).model_dump(mode="json")
+    _remember(db, migration, albums, plan.there, files)
+
+
+def _try_again(db: Session, worker: Worker, migration: Migration) -> None:
+    """Put Albums in place that are all here, but couldn't be before."""
+    whole = select(MigrationAlbum.id).where(
+        MigrationAlbum.migration_id == migration.id,
+        MigrationAlbum.arrived_at.is_(None),
+        ~_waiting_songs.exists(),
+    )
+    for album_id in db.scalars(whole).all():
+        _put_in_place(db, worker, album_id)
+
+
+def _require_room(storage: Storage, albums: list[Album]) -> None:
     """Room for all the music, which may be on two disks: what goes into the
     Inbox, and an Album waiting to be whole, are on the Inbox folder's."""
     held = sum(a.size for a in albums if a.reasons)
@@ -134,7 +193,7 @@ def require_room(storage: Storage, albums: list[Album]) -> None:
             )
 
 
-def remember(
+def _remember(
     db: Session,
     migration: Migration,
     albums: list[Album],
@@ -204,7 +263,80 @@ def _likeliness(picture: ScannedFile) -> tuple[bool, int]:
     return cover_likeliness(PurePosixPath(picture.path).name, picture.size)
 
 
-def make_ready(
+def songs_to_send(db: Session, migration: Migration) -> list[SongToSend]:
+    """What hasn't arrived yet, Album by Album."""
+    rows = db.execute(
+        select(
+            MigrationSong.id,
+            MigrationSong.path,
+            MigrationSong.size,
+            MigrationSong.cover,
+        )
+        .join(MigrationAlbum, MigrationAlbum.id == MigrationSong.album_id)
+        .where(MigrationAlbum.migration_id == migration.id, waits(MigrationSong))
+        .order_by(MigrationAlbum.id, MigrationSong.id)
+    )
+    return [SongToSend(**row._mapping) for row in rows]
+
+
+def waited_for(db: Session, migration: Migration, song_id: int) -> MigrationSong:
+    """A song of this Migration, while its music is being sent."""
+    song = db.scalar(
+        select(MigrationSong)
+        .join(MigrationAlbum, MigrationAlbum.id == MigrationSong.album_id)
+        .where(MigrationSong.id == song_id, MigrationAlbum.migration_id == migration.id)
+    )
+    if song is None or migration.status != "upload":
+        raise NotFound("This Migration has ended.")
+    return song
+
+
+def receive(
+    db: Session,
+    storage: Storage,
+    worker: Worker,
+    migration: Migration,
+    song: MigrationSong,
+    sent: BinaryIO,
+    sha256: str,
+    picture: bytes,
+) -> str | None:
+    """Take in a song, with a picture for its cover if it has none. Gives why it
+    doesn't come along after all, if it doesn't. Sending one again that is here
+    already changes nothing."""
+    if song.inbox_path or song.problem:
+        return song.problem
+    # The last song ends the Migration, which forgets its songs.
+    album_id = song.album_id
+    path = storage.staging(staging_name(migration.id)) / (
+        uuid.uuid4().hex + PurePosixPath(song.path).suffix.lower()
+    )
+    path.parent.mkdir(parents=True, exist_ok=True)
+    kept = False
+    try:
+        with path.open("xb") as out:
+            shutil.copyfileobj(sent, out)
+        with path.open("rb") as saved:
+            if hashlib.file_digest(saved, "sha256").hexdigest() != sha256.lower():
+                raise Conflict("The song was damaged on the way.")
+        tags, problem = _make_ready(path, TrackMetadata(**song.tags), picture)
+        if tags is None:
+            _settle(db, song.id, problem=problem)
+        else:
+            kept = _settle(
+                db,
+                song.id,
+                inbox_path=path.relative_to(storage.inbox_dir).as_posix(),
+                tags=dataclasses.asdict(tags),
+            )
+    finally:
+        if not kept:
+            path.unlink(missing_ok=True)
+    _put_in_place_if_whole(db, worker, album_id)
+    return problem
+
+
+def _make_ready(
     path: Path, wanted: TrackMetadata, picture: bytes
 ) -> tuple[TrackMetadata | None, str | None]:
     """Give the copy the tags of the plan, and a cover if it has none. What it
@@ -235,7 +367,7 @@ def make_ready(
     return written, None if written else NOT_TAGGED
 
 
-def settle(db: Session, song_id: int, **values: object) -> bool:
+def _settle(db: Session, song_id: int, **values: object) -> bool:
     """Write down what became of a song. False when that is settled already, as
     by a second tab, or the Migration was stopped meanwhile."""
     settled = db.scalar(
@@ -248,19 +380,45 @@ def settle(db: Session, song_id: int, **values: object) -> bool:
     return settled is not None
 
 
+def skip(db: Session, worker: Worker, song: MigrationSong, reason: Skipped) -> str:
+    """Go on without a song that the page can't send, so that the rest of its
+    Album can come in. Gives the reason in words."""
+    album_id, problem = song.album_id, PROBLEMS[reason]
+    _settle(db, song.id, problem=problem)
+    _put_in_place_if_whole(db, worker, album_id)
+    return problem
+
+
 # Those of an Album, in a query of Albums.
-waiting_songs = select(MigrationSong.id).where(
+_waiting_songs = select(MigrationSong.id).where(
     MigrationSong.album_id == MigrationAlbum.id, waits(MigrationSong)
 )
 
 
-def put_in_place_if_whole(db: Session, worker: Worker, album_id: int) -> None:
+def _put_in_place_if_whole(db: Session, worker: Worker, album_id: int) -> None:
     waiting = select(MigrationSong.id).where(
         MigrationSong.album_id == album_id, waits(MigrationSong)
     )
     if db.scalar(waiting.limit(1)) is None:
-        put_in_place(db, worker, album_id)
+        _put_in_place(db, worker, album_id)
 
 
-def put_in_place(db: Session, worker: Worker, album_id: int) -> None:
+def _put_in_place(db: Session, worker: Worker, album_id: int) -> None:
     worker.submit(db, "migration_album", {"album_id": album_id}, member_id=None)
+
+
+def stop(db: Session, worker: Worker, migration: Migration, *, keep: bool) -> None:
+    """End a Migration early, with or without what has arrived. A job does it,
+    after Albums that are being put in place."""
+    claimed = db.scalar(
+        update(Migration)
+        .where(Migration.id == migration.id, Migration.status == "upload")
+        .values(status="stopping")
+        .returning(Migration.id)
+    )
+    db.commit()
+    if claimed is None:
+        raise Conflict("The music of this Migration isn't being sent.")
+    payload = {"migration_id": migration.id, "keep": keep}
+    worker.submit(db, "migration_stop", payload, member_id=None)
+    db.refresh(migration)
