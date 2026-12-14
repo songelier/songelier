@@ -343,9 +343,19 @@ export const usePlayerStore = defineStore('player', () => {
     loadAround()
   }
 
+  /** Carry on. After an error the element is of no use until it gets its
+   * address again, so the song starts over from where it was. */
+  function resume(): void {
+    if (!error.value) return start()
+    const at = elapsed.value
+    playCurrent()
+    seek(at)
+  }
+
   function toggle(): void {
     if (!audio || !entry.value) return
-    if (audio.paused) start()
+    // An element that failed doesn't count as paused.
+    if (audio.paused || error.value) resume()
     else audio.pause()
   }
 
@@ -438,7 +448,7 @@ export const usePlayerStore = defineStore('player', () => {
   function connectMediaSession(): void {
     if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return
     const session = navigator.mediaSession
-    session.setActionHandler('play', start)
+    session.setActionHandler('play', resume)
     session.setActionHandler('pause', () => audio?.pause())
     session.setActionHandler('nexttrack', next)
     session.setActionHandler('previoustrack', previous)

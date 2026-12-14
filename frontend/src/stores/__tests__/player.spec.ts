@@ -158,6 +158,26 @@ describe('player store: playing', () => {
     expect(player.playing).toBe(false)
   })
 
+  it('tries a song that failed again, from where it was', () => {
+    const { audio, player } = setUp()
+    player.playList(songs(7), '7', 'My Library')
+    audio.currentTime = 63
+    audio.fire('timeupdate')
+    // The connection drops: the element stays "playing", but is of no use
+    // until it gets its address again.
+    audio.src = 'broken'
+    audio.fire('error')
+
+    player.toggle()
+
+    expect(audio.pause).not.toHaveBeenCalled()
+    expect(audio.src).toBe('/api/tracks/7/stream')
+    expect(audio.currentTime).toBe(63)
+    expect(player.elapsed).toBe(63)
+    expect(player.playing).toBe(true)
+    expect(player.error).toBeNull()
+  })
+
   it('a refused play leaves the song paused', async () => {
     const { audio, player } = setUp()
     audio.refuse = true
