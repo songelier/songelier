@@ -37,6 +37,13 @@ import { usePlaylistsStore } from '@/stores/playlists'
 import { usePreferencesStore } from '@/stores/preferences'
 import { useSessionStore } from '@/stores/session'
 import {
+  addAllToLibrary,
+  addToLibrary,
+  removeAllFromLibrary,
+  removeFromLibrary,
+  setOwnData,
+} from '@/stores/songChanges'
+import {
   type SongFilter,
   useCollectionByAlbumStore,
   useCollectionPartStore,
@@ -143,11 +150,12 @@ async function run(action: (ids: number[]) => Promise<string | null>, ids: strin
   error.value = await action(ids.map(Number))
   busy.value = false
   if (!error.value && !collection) clear()
+  emit('changed')
 }
 
 function removeSelected() {
   return run(
-    list.removeFromLibrary,
+    removeFromLibrary,
     canRemove.value.map((r) => r.id),
   )
 }
@@ -185,8 +193,8 @@ async function queueAlbum(key: string, next: boolean) {
 async function changeAlbum(key: string, add: boolean) {
   busy.value = true
   error.value = add
-    ? await list.addAllToLibrary({ album: key })
-    : await list.removeAllFromLibrary({ album: key })
+    ? await addAllToLibrary({ album: key })
+    : await removeAllFromLibrary({ album: key })
   busy.value = false
   emit('changed')
 }
@@ -242,7 +250,7 @@ watch(
     if (status !== 'done' || !followed.value || !props.filter?.album) return
     const { song } = followed.value
     followed.value = null
-    await list.load()
+    await list.reload()
     if (list.total > 0) return
     const { tracks } = await api<{ tracks: { album_key: string }[] }>(`/tracks?ids=${song}`)
     const key = tracks[0]?.album_key
@@ -328,7 +336,7 @@ const actions = computed(() => {
     },
     addToLibrary: () =>
       run(
-        list.addToLibrary,
+        addToLibrary,
         canAdd.value.map((r) => r.id),
       ),
     removeFromLibrary: removeSelected,
@@ -456,9 +464,9 @@ defineExpose({ list })
       :playing-id="player.current?.id"
       @select="select"
       @play="play"
-      @add-to-library="(id) => run(list.addToLibrary, [id])"
-      @rate="async (id, rating) => (error = await list.setOwnData(id, { rating }))"
-      @mark="async (id, mark) => (error = await list.setOwnData(id, { mark }))"
+      @add-to-library="(id) => run(addToLibrary, [id])"
+      @rate="async (id, rating) => (error = await setOwnData(id, { rating }))"
+      @mark="async (id, mark) => (error = await setOwnData(id, { mark }))"
       @play-album="playAlbum"
       @play-next="(key) => queueAlbum(key, true)"
       @add-to-up-next="(key) => queueAlbum(key, false)"
@@ -480,7 +488,7 @@ defineExpose({ list })
       :menu="actions"
       @select="select"
       @play="play"
-      @add-to-library="(id) => run(list.addToLibrary, [id])"
+      @add-to-library="(id) => run(addToLibrary, [id])"
     />
     <SongTable
       v-else
@@ -498,9 +506,9 @@ defineExpose({ list })
       @sort="(key) => key !== 'position' && sortBy(key)"
       @select="select"
       @play="play"
-      @add-to-library="(id) => run(list.addToLibrary, [id])"
-      @rate="async (id, rating) => (error = await list.setOwnData(id, { rating }))"
-      @mark="async (id, mark) => (error = await list.setOwnData(id, { mark }))"
+      @add-to-library="(id) => run(addToLibrary, [id])"
+      @rate="async (id, rating) => (error = await setOwnData(id, { rating }))"
+      @mark="async (id, mark) => (error = await setOwnData(id, { mark }))"
     />
     <TagEditor
       v-if="editing"

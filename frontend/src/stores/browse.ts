@@ -1,7 +1,7 @@
 import { computed, ref, type Ref } from 'vue'
 import { defineStore } from 'pinia'
 
-import { api } from '@/api'
+import { fetchRows, PAGE_SIZE } from '@/paging'
 import { filterParams, type SongFilter } from './trackList'
 
 export interface ArtistRow {
@@ -30,8 +30,6 @@ export function searchOf(query: Record<string, unknown>): string {
   return typeof query.q === 'string' ? query.q : ''
 }
 
-const PAGE_SIZE = 200
-
 /**
  * Artists of My Library or the Collection, loaded a page at a time,
  * optionally only one (`filter`).
@@ -45,21 +43,24 @@ function defineGroupStore<Row>(name: string, path: string, field: 'albums' | 'ar
     const loading = ref(false)
     const error = ref<string | null>(null)
     let generation = 0
+    // How far the list is loaded, or being loaded.
+    let extent = 0
 
     const hasMore = computed(() => rows.value.length < total.value)
 
-    async function fetchPage(offset: number): Promise<void> {
+    async function fetchFrom(from: number): Promise<void> {
       const mine = generation
-      const params = filterParams(filter.value)
-      params.set('offset', String(offset))
-      params.set('limit', String(PAGE_SIZE))
       loading.value = true
       try {
-        const page = await api<{ total: number } & Record<typeof field, Row[]>>(
-          `${path}/${field}?${params}`,
+        const { rows: fetched, page } = await fetchRows(
+          `${path}/${field}`,
+          filterParams(filter.value),
+          (answer: { total: number } & Record<typeof field, Row[]>) => answer[field],
+          from,
+          extent,
         )
         if (mine !== generation) return
-        rows.value = offset === 0 ? page[field] : [...rows.value, ...page[field]]
+        rows.value = from === 0 ? fetched : [...rows.value, ...fetched]
         total.value = page.total
         loaded.value = true
         error.value = null
@@ -77,12 +78,21 @@ function defineGroupStore<Row>(name: string, path: string, field: 'albums' | 'ar
         filter.value = only
       }
       generation++
-      return fetchPage(0)
+      extent = PAGE_SIZE
+      return fetchFrom(0)
+    }
+
+    /** Load a list in use again, as much of it as there was. */
+    function reload(): Promise<void> {
+      if (!loaded.value && !loading.value) return Promise.resolve()
+      generation++
+      return fetchFrom(0)
     }
 
     function loadMore(): Promise<void> {
       if (loading.value || !hasMore.value) return Promise.resolve()
-      return fetchPage(rows.value.length)
+      extent = rows.value.length + PAGE_SIZE
+      return fetchFrom(rows.value.length)
     }
 
     function reset(): void {
@@ -94,7 +104,7 @@ function defineGroupStore<Row>(name: string, path: string, field: 'albums' | 'ar
       error.value = null
     }
 
-    return { filter, rows, total, loaded, loading, error, hasMore, load, loadMore, reset }
+    return { filter, rows, total, loaded, loading, error, hasMore, load, reload, loadMore, reset }
   })
 }
 

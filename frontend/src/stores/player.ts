@@ -3,8 +3,8 @@ import { defineStore } from 'pinia'
 
 import { api } from '@/api'
 import { artworkUrl, type NowPlaying, type SongRow } from '@/music'
-import { everyTrackList, toSongRow, type TrackRow } from './trackList'
-import { usePlaylistsStore } from './playlists'
+import { showOwnData as showEverywhere } from './songChanges'
+import { type OwnData, toSongRow, type TrackRow } from './trackList'
 
 /** What the store needs from an <audio> element; tests pass a fake. */
 export type AudioLike = Pick<
@@ -105,36 +105,50 @@ export const usePlayerStore = defineStore('player', () => {
     songs.value = next
   }
 
-  /** Fetch details of queued songs we haven't seen yet. */
-  async function loadSongs(ids: string[]): Promise<void> {
-    const missing = [...new Set(ids)].filter((id) => !songs.value.has(id))
-    for (let i = 0; i < missing.length; i += 500) {
+  async function fetchSongs(ids: string[]): Promise<void> {
+    for (let i = 0; i < ids.length; i += 500) {
       const params = new URLSearchParams()
-      for (const id of missing.slice(i, i + 500)) params.append('ids', id)
+      for (const id of ids.slice(i, i + 500)) params.append('ids', id)
       try {
         const { tracks } = await api<{ tracks: TrackRow[] }>(`/tracks?${params}`)
         remember(tracks.map(toSongRow))
       } catch {
-        return // Shown as blank rows; tried again when the queue moves on.
+        return // Shown as they are, or as blank rows.
       }
     }
   }
 
-  /** Fetch the current song again: it may have been rated in a list since. */
-  async function refreshCurrent(): Promise<void> {
-    if (!entry.value) return
-    try {
-      const { tracks } = await api<{ tracks: TrackRow[] }>(`/tracks?ids=${entry.value.id}`)
-      remember(tracks.map(toSongRow))
-    } catch {
-      // What we have will do.
-    }
+  /** Fetch details of queued songs we haven't seen yet. Those that fail are
+   * tried again when the queue moves on. */
+  function loadSongs(ids: string[]): Promise<void> {
+    return fetchSongs([...new Set(ids)].filter((id) => !songs.value.has(id)))
   }
 
-  /** Show a new rating or mark of a song in the queue. */
-  function showOwnData(id: string, data: Partial<Pick<SongRow, 'rating' | 'mark'>>): void {
-    const song = songs.value.get(id)
-    if (song) remember([{ ...song, ...data }])
+  /** Songs may have other tags or covers: fetch those of the queue again, and
+   * forget the others. The song playing isn't interrupted. */
+  function refresh(): Promise<void> {
+    const queued = new Set(queue.value.map((e) => e.id))
+    songs.value = new Map([...songs.value].filter(([id]) => queued.has(id)))
+    return fetchSongs([...songs.value.keys()])
+  }
+
+  function change(ids: string[], data: Partial<SongRow>): void {
+    const known = ids.flatMap((id) => songs.value.get(id) ?? [])
+    if (known.length) remember(known.map((song) => ({ ...song, ...data })))
+  }
+
+  /** Show a new rating, mark or play count of a song in the queue. */
+  function showOwnData(id: string, data: Partial<OwnData>): void {
+    change([id], data)
+  }
+
+  /** Songs were added to my Library, or removed with what I had on them. */
+  function noteAdded(ids: number[]): void {
+    change(ids.map(String), { inLibrary: true })
+  }
+
+  function noteRemoved(ids: number[]): void {
+    change(ids.map(String), { inLibrary: false, rating: 0, mark: null, plays: 0 })
   }
 
   function loadAround(): void {
@@ -405,10 +419,7 @@ export const usePlayerStore = defineStore('player', () => {
   async function countPlay(id: string): Promise<void> {
     try {
       const { plays } = await api<{ plays: number }>(`/library/${id}/plays`, { method: 'POST' })
-      for (const list of everyTrackList()) list.notePlays(id, plays)
-      usePlaylistsStore().showOwnData(id, { plays })
-      const song = songs.value.get(id)
-      if (song) remember([{ ...song, plays }])
+      showEverywhere(id, { plays })
     } catch {
       // Not in my Library (nothing to count), or a lost count that isn't
       // worth interrupting the music for.
@@ -503,7 +514,9 @@ export const usePlayerStore = defineStore('player', () => {
     stop,
     forget,
     loadSongs,
-    refreshCurrent,
+    refresh,
+    noteAdded,
+    noteRemoved,
     showOwnData,
   }
 })

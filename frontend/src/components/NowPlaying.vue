@@ -15,7 +15,7 @@ import {
   SkipBack,
   SkipForward,
 } from '@lucide/vue'
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 
 import ActionSheet from './ActionSheet.vue'
@@ -27,7 +27,7 @@ import { artistKeyOf, artworkUrl, formatDuration, type Mark } from '@/music'
 import { useAddToPlaylist } from '@/songActions'
 import { usePlayerStore } from '@/stores/player'
 import { usePlaylistsStore } from '@/stores/playlists'
-import { useLibraryStore } from '@/stores/trackList'
+import { setOwnData } from '@/stores/songChanges'
 
 const emit = defineEmits<{ close: [] }>()
 const player = usePlayerStore()
@@ -40,7 +40,6 @@ const smallCover = computed(() => ({
 
 const dialog = ref<HTMLDialogElement>()
 onMounted(() => dialog.value?.showModal())
-watch(() => player.current?.id, player.refreshCurrent, { immediate: true })
 
 const upNext = ref(false)
 const repeatLabel = computed(
@@ -51,15 +50,10 @@ const position = computed(() => {
   return { elapsed, seconds, fill: `${seconds ? (elapsed / seconds) * 100 : 0}%` }
 })
 
-// Ratings and marks are my Library's, which shows them in every list.
-const library = useLibraryStore()
 const error = ref<string | null>(null)
 
-async function setOwnData(change: { rating?: number; mark?: Mark | null }) {
-  const { id, rating, mark } = song.value!
-  player.showOwnData(id, change)
-  error.value = await library.setOwnData(id, change)
-  if (error.value) player.showOwnData(id, { rating, mark })
+async function rate(change: { rating?: number; mark?: Mark | null }) {
+  error.value = await setOwnData(song.value!.id, change)
 }
 
 const router = useRouter()
@@ -171,7 +165,7 @@ function closeMenu() {
               editable
               :mark="song.mark ?? null"
               :title="song.title"
-              @mark="(mark) => setOwnData({ mark })"
+              @mark="(mark) => rate({ mark })"
             />
           </div>
           <StarRating
@@ -181,7 +175,7 @@ function closeMenu() {
             :size="24"
             :value="song.rating"
             :label="`Rating for “${song.title}”`"
-            @rate="(rating) => setOwnData({ rating })"
+            @rate="(rating) => rate({ rating })"
           />
           <p v-if="error || player.error" class="text-sm text-danger" role="alert">
             {{ error || player.error }}

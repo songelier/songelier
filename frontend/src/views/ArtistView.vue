@@ -12,6 +12,7 @@ import TrackListPage from '@/components/TrackListPage.vue'
 import { listLength, songCount } from '@/music'
 import { type ArtistRow, browseRoute, type Scope } from '@/stores/browse'
 import { usePlayerStore } from '@/stores/player'
+import { addAllToLibrary, removeAllFromLibrary } from '@/stores/songChanges'
 import {
   filterParams,
   UNREACHABLE,
@@ -88,7 +89,7 @@ async function play(): Promise<void> {
         <BaseButton
           v-if="scope === 'collection' && artist.in_library < artist.songs"
           :disabled="busy"
-          @click="change(() => songs.addAllToLibrary())"
+          @click="change(() => addAllToLibrary({ artist: artistKey }))"
         >
           <Plus :size="16" aria-hidden="true" /> Add everything to my Library
         </BaseButton>
@@ -97,7 +98,7 @@ async function play(): Promise<void> {
           variant="danger"
           :disabled="busy"
           :title="`Remove every song by ${artist.name} from my Library. They stay in the Collection.`"
-          @click="change(() => songs.removeAllFromLibrary())"
+          @click="change(() => removeAllFromLibrary({ artist: artistKey }))"
         >
           <Trash2 :size="16" aria-hidden="true" /> Remove all
         </BaseButton>

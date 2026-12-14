@@ -2,10 +2,7 @@
 // first a preview of whose Libraries and Playlists hold them, then the
 // deletion itself, after which every list showing songs is loaded again.
 import { api, ApiError } from '@/api'
-import { useBrowseStores } from './browse'
-import { usePlayerStore } from './player'
-import { usePlaylistsStore } from './playlists'
-import { everyTrackList } from './trackList'
+import { songsDeleted } from './songChanges'
 
 /** A Member whose Library holds some of the songs. */
 export interface Holder {
@@ -48,12 +45,6 @@ export async function deleteFromCollection(ids: number[]): Promise<string | null
   } catch (error) {
     return message(error, "Couldn't delete the songs.")
   }
-  usePlayerStore().forget(ids.map(String))
-  const playlists = usePlaylistsStore()
-  await Promise.all([
-    ...[...everyTrackList(), ...useBrowseStores()].filter((l) => l.loaded).map((l) => l.load()),
-    playlists.load(),
-    playlists.open ? playlists.openPlaylist(playlists.open.id) : null,
-  ])
+  await songsDeleted(ids)
   return null
 }

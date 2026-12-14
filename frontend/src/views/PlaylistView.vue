@@ -36,7 +36,7 @@ import { songActions, useAddToPlaylist } from '@/songActions'
 import { usePlayerStore } from '@/stores/player'
 import { usePlaylistsStore } from '@/stores/playlists'
 import { usePreferencesStore } from '@/stores/preferences'
-import { useLibraryStore } from '@/stores/trackList'
+import { setOwnData } from '@/stores/songChanges'
 
 const props = defineProps<{
   id: number
@@ -120,17 +120,10 @@ function playRow(key: string) {
   play(shownRows.value.findIndex((r) => rowKey(r) === key))
 }
 
-// Ratings and marks are saved through my Library, which shows them in every
-// list; the Playlist shows them on every copy of the song.
-const library = useLibraryStore()
 const error = ref<string | null>(null)
 
-async function setOwnData(id: string, change: { rating?: number; mark?: Mark | null }) {
-  const row = rows.value.find((r) => r.id === id)
-  const before = row && { rating: row.rating, mark: row.mark ?? null }
-  playlists.showOwnData(id, change)
-  error.value = await library.setOwnData(id, change)
-  if (error.value && before) playlists.showOwnData(id, before)
+async function rate(id: string, change: { rating?: number; mark?: Mark | null }) {
+  error.value = await setOwnData(id, change)
 }
 
 // Naming: a new Playlist starts here, and "Rename…" comes back to it.
@@ -418,8 +411,8 @@ const selectedSeconds = computed(() => selectedRows.value.reduce((sum, r) => sum
         @sort="sortBy"
         @columns="(columns) => preferences.setColumns('playlists', columns)"
         @play="playRow"
-        @rate="(id, stars) => setOwnData(id, { rating: stars })"
-        @mark="(id, mark) => setOwnData(id, { mark })"
+        @rate="(id, stars) => rate(id, { rating: stars })"
+        @mark="(id, mark) => rate(id, { mark })"
       />
       <p v-else-if="rows.length" class="mt-16 text-center text-muted">
         Nothing in this Playlist matches “{{ search }}”.

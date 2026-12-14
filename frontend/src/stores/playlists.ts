@@ -6,7 +6,8 @@ import { ref } from 'vue'
 
 import { api, ApiError } from '@/api'
 import type { SongRow } from '@/music'
-import { everyTrackList, toSongRow, type TrackRow, UNREACHABLE } from './trackList'
+import { addedToLibrary } from './songChanges'
+import { type OwnData, toSongRow, type TrackRow, UNREACHABLE } from './trackList'
 
 export interface PlaylistSummary {
   id: number
@@ -82,11 +83,6 @@ export const usePlaylistsStore = defineStore('playlists', () => {
     }
   }
 
-  /** Songs added to a Playlist are in my Library now: the lists show it. */
-  function noteInLibrary(trackIds: number[]): void {
-    if (trackIds.length) for (const list of everyTrackList()) list.noteInLibrary(trackIds)
-  }
-
   async function load(): Promise<void> {
     try {
       playlists.value = (await api<{ playlists: PlaylistSummary[] }>('/playlists')).playlists
@@ -95,10 +91,15 @@ export const usePlaylistsStore = defineStore('playlists', () => {
     }
   }
 
-  /** Open a Playlist on its page. */
+  /** Load the Playlists again, and the open one, whose songs changed. */
+  async function reload(): Promise<void> {
+    await Promise.all([load(), open.value && openPlaylist(open.value.id)])
+  }
+
   // The Playlist asked for last: a slow answer for an earlier one is dropped.
   let wanted: number | null = null
 
+  /** Open a Playlist on its page. */
   async function openPlaylist(id: number): Promise<void> {
     wanted = id
     if (open.value?.id !== id) open.value = null
@@ -121,7 +122,7 @@ export const usePlaylistsStore = defineStore('playlists', () => {
       { name, track_ids: trackIds },
       "Couldn't make the Playlist.",
     )
-    if (made) noteInLibrary(trackIds)
+    if (made) addedToLibrary(trackIds)
     return made
   }
 
@@ -189,7 +190,7 @@ export const usePlaylistsStore = defineStore('playlists', () => {
     }
     const body = { track_ids: trackIds, before: before && Number(before) }
     const added = await change(`/playlists/${id}/add`, body, "Couldn't add the songs.")
-    if (added) noteInLibrary(trackIds)
+    if (added) addedToLibrary(trackIds)
     return added
   }
 
@@ -209,7 +210,7 @@ export const usePlaylistsStore = defineStore('playlists', () => {
   }
 
   /** A rating, mark or play count changed: show it on every copy of the song. */
-  function showOwnData(trackId: string, data: Partial<Pick<SongRow, 'rating' | 'mark' | 'plays'>>) {
+  function showOwnData(trackId: string, data: Partial<OwnData>) {
     for (const row of open.value?.rows ?? []) if (row.id === trackId) Object.assign(row, data)
   }
 
@@ -225,6 +226,7 @@ export const usePlaylistsStore = defineStore('playlists', () => {
     open,
     error,
     load,
+    reload,
     openPlaylist,
     create,
     rename,

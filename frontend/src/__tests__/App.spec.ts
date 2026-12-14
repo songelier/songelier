@@ -186,6 +186,45 @@ it('keeps a list when going back to it, and loads it afresh otherwise', async ()
   app.unmount()
 })
 
+it('shows an Album added on its own page when going back to the list', async () => {
+  const answer = vi.mocked(fetch).getMockImplementation()!
+  vi.mocked(fetch).mockImplementation(async (url, init) => {
+    if (init?.method === 'POST') return Response.json({ added: 1 })
+    if (String(url).startsWith('/api/collection/ids')) return Response.json({ ids: [1] })
+    if (String(url).startsWith('/api/collection?'))
+      return Response.json({
+        total: 1,
+        total_albums: 1,
+        total_seconds: 252,
+        tracks: [
+          {
+            ...song,
+            in_library: false,
+          },
+        ],
+      })
+    return answer(url, init)
+  })
+  await router.push('/collection/albums')
+  const app = mount(App, { global: { plugins: [router] }, attachTo: document.body })
+  await flushPromises()
+  const add = () => app.findAll('[aria-label^="Add "][aria-label$="to my Library"]')
+  expect(add().length).toBeGreaterThan(0)
+
+  await app.get('article h2 a').trigger('click')
+  await flushPromises()
+  await add()[0]!.trigger('click')
+  await flushPromises()
+  expect(add()).toHaveLength(0)
+  router.back()
+  await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe('/collection/albums'))
+  await flushPromises()
+  expect(app.findAll('article')).toHaveLength(1)
+  expect(add()).toHaveLength(0)
+
+  app.unmount()
+})
+
 it('says when an edit of the Collection failed, and loads what it did change', async () => {
   await router.push('/collection')
   const app = mount(App, { global: { plugins: [router] }, attachTo: document.body })

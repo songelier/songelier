@@ -1,8 +1,9 @@
 import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
 
-import { api, ApiError } from '@/api'
+import { api } from '@/api'
 import type { Mark, SongRow, SortKey, SortState } from '@/music'
+import { fetchRows, PAGE_SIZE } from '@/paging'
 
 export interface TrackRow {
   id: number
@@ -32,7 +33,6 @@ interface TrackPage {
   tracks: TrackRow[]
 }
 
-export const PAGE_SIZE = 200
 /** An API song row as the song table and the player show it. */
 export function toSongRow(t: TrackRow): SongRow {
   return {
@@ -56,10 +56,11 @@ export function toSongRow(t: TrackRow): SongRow {
   }
 }
 
-/** A Member's own rating and mark for a song in their Library. */
+/** What a Member has of their own for a song in their Library. */
 export interface OwnData {
   rating: number
   mark: Mark | null
+  plays: number
 }
 
 /** Only one Album's or one artist's songs, by their keys, and only songs
@@ -75,8 +76,8 @@ export const UNREACHABLE = "Can't reach the server. Check that it's running, the
 /**
  * A song list loaded a page at a time in the chosen order: My Library
  * (`/library`) or the Collection (`/collection`), all of it or only one
- * Album or artist. All can add Tracks to and remove them from the Member's
- * Library; actions return an error or null.
+ * Album or artist. What changes songs is in songChanges.ts, which tells every
+ * list to show it.
  */
 function defineTrackListStore(name: string, path: string, libraryOnly: boolean) {
   return defineStore(name, () => {
@@ -91,6 +92,8 @@ function defineTrackListStore(name: string, path: string, libraryOnly: boolean) 
     const error = ref<string | null>(null)
     // Answers to requests made before the latest reload are dropped.
     let generation = 0
+    // How far the list is loaded, or being loaded.
+    let extent = 0
     // The page being loaded, for anyone waiting on more of the list.
     let inFlight: Promise<void> = Promise.resolve()
 
@@ -106,16 +109,20 @@ function defineTrackListStore(name: string, path: string, libraryOnly: boolean) 
       return params
     }
 
-    async function fetchPage(offset: number): Promise<void> {
+    /** Fetch the rows from `from` up to `extent`, after the ones before them. */
+    async function fetchFrom(from: number): Promise<void> {
       const mine = generation
-      const params = listParams()
-      params.set('offset', String(offset))
-      params.set('limit', String(PAGE_SIZE))
       loading.value = true
       try {
-        const page = await api<TrackPage>(`${path}?${params}`)
+        const { rows: fetched, page } = await fetchRows(
+          path,
+          listParams(),
+          (answer: TrackPage) => answer.tracks,
+          from,
+          extent,
+        )
         if (mine !== generation) return
-        tracks.value = offset === 0 ? page.tracks : [...tracks.value, ...page.tracks]
+        tracks.value = from === 0 ? fetched : [...tracks.value, ...fetched]
         total.value = page.total
         totalAlbums.value = page.total_albums
         totalSeconds.value = page.total_seconds
@@ -128,10 +135,20 @@ function defineTrackListStore(name: string, path: string, libraryOnly: boolean) 
       }
     }
 
-    /** Load the first page again, e.g. after sorting or Importing. */
+    /** Load the list from its start, e.g. after sorting. */
     function load(): Promise<void> {
       generation++
-      inFlight = fetchPage(0)
+      extent = PAGE_SIZE
+      inFlight = fetchFrom(0)
+      return inFlight
+    }
+
+    /** Load a list in use again, as much of it as there was, so that it keeps
+     * its place. What it shows stays until the answer is here. */
+    function reload(): Promise<void> {
+      if (!loaded.value && !loading.value) return Promise.resolve()
+      generation++
+      inFlight = fetchFrom(0)
       return inFlight
     }
 
@@ -151,7 +168,8 @@ function defineTrackListStore(name: string, path: string, libraryOnly: boolean) 
     function loadMore(): Promise<void> {
       if (loading.value) return inFlight
       if (!hasMore.value) return Promise.resolve()
-      inFlight = fetchPage(tracks.value.length)
+      extent = tracks.value.length + PAGE_SIZE
+      inFlight = fetchFrom(tracks.value.length)
       return inFlight
     }
 
@@ -178,44 +196,31 @@ function defineTrackListStore(name: string, path: string, libraryOnly: boolean) 
       return load()
     }
 
-    async function addToLibrary(ids: number[]): Promise<string | null> {
-      try {
-        await api('/library/add', { method: 'POST', body: { track_ids: ids } })
-      } catch {
-        return UNREACHABLE
-      }
+    /** Songs were added to my Library: the Collection marks them, and a list of
+     * my Library loads again, as only the server knows their places in it. */
+    function noteAdded(ids: number[]): void {
+      if (libraryOnly) return void reload()
       const added = new Set(ids)
       for (const t of tracks.value) if (added.has(t.id)) t.in_library = true
-      return null
     }
 
-    async function removeFromLibrary(ids: number[]): Promise<string | null> {
-      try {
-        await api('/library/remove', { method: 'POST', body: { track_ids: ids } })
-      } catch {
-        return UNREACHABLE
-      }
+    /** Songs were removed from my Library, and with them their ratings, marks
+     * and plays. */
+    function noteRemoved(ids: number[]): void {
       const removed = new Set(ids)
-      if (libraryOnly) {
-        const gone = tracks.value.filter((t) => removed.has(t.id))
-        tracks.value = tracks.value.filter((t) => !removed.has(t.id))
-        total.value -= gone.length
-        totalSeconds.value -= gone.reduce((sum, t) => sum + t.seconds, 0)
-      } else {
-        for (const t of tracks.value) if (removed.has(t.id)) t.in_library = false
-      }
-      return null
-    }
-
-    /** Songs were added to my Library elsewhere, such as through a Playlist:
-     * the Collection marks them, and a loaded Library list reloads to show them. */
-    function noteInLibrary(ids: number[]): void {
-      if (libraryOnly) {
-        if (loaded.value) load()
+      const gone = tracks.value.filter((t) => removed.has(t.id))
+      if (!libraryOnly) {
+        for (const t of gone)
+          Object.assign(t, { in_library: false, rating: 0, mark: null, plays: 0, added_at: null })
         return
       }
-      const added = new Set(ids)
-      for (const t of tracks.value) if (added.has(t.id)) t.in_library = true
+      const complete = loaded.value && !loading.value && !hasMore.value
+      tracks.value = tracks.value.filter((t) => !removed.has(t.id))
+      total.value -= gone.length
+      totalSeconds.value -= gone.reduce((sum, t) => sum + t.seconds, 0)
+      if (complete) totalAlbums.value = new Set(tracks.value.map((t) => t.album_key)).size
+      // Some may be further on in the list.
+      else void reload()
     }
 
     /** Every song id of the list in its order, for queueing all of it. */
@@ -226,66 +231,16 @@ function defineTrackListStore(name: string, path: string, libraryOnly: boolean) 
       return ids.map(String)
     }
 
-    /** Add every song of the Album or artist shown, or of `only`, to my Library. */
-    async function addAllToLibrary(only?: SongFilter): Promise<string | null> {
-      try {
-        const { ids } = await api<{ ids: number[] }>(
-          `/collection/ids?${filterParams({ ...filter.value, q: undefined, ...only })}`,
-        )
-        return await addToLibrary(ids)
-      } catch {
-        return UNREACHABLE
-      }
-    }
-
-    /** Remove every song of the Album or artist shown, or of `only`, from my Library. */
-    async function removeAllFromLibrary(only?: SongFilter): Promise<string | null> {
-      try {
-        const { ids } = await api<{ ids: number[] }>(
-          `/library/ids?${filterParams({ ...filter.value, q: undefined, ...only })}`,
-        )
-        return await removeFromLibrary(ids)
-      } catch {
-        return UNREACHABLE
-      }
-    }
-
-    /** Show a new rating or mark, wherever the song is listed. */
+    /** Show a new rating, mark or play count, if the song is listed. */
     function showOwnData(id: string, data: Partial<OwnData>): void {
       const track = tracks.value.find((t) => String(t.id) === id)
       if (track) Object.assign(track, data)
     }
 
-    /**
-     * Rate a song or mark it loved or disliked. Shown at once in My Library
-     * and the Collection, and put back if the server refuses.
-     */
-    async function setOwnData(id: string, change: Partial<OwnData>): Promise<string | null> {
-      const track = tracks.value.find((t) => String(t.id) === id)
-      const before: OwnData | undefined = track && { rating: track.rating, mark: track.mark }
-      const lists = everyTrackList()
-      for (const list of lists) list.showOwnData(id, change)
-      try {
-        const saved = await api<OwnData>(`/library/${id}`, { method: 'PATCH', body: change })
-        for (const list of lists) list.showOwnData(id, saved)
-        return null
-      } catch (error) {
-        if (before) for (const list of lists) list.showOwnData(id, before)
-        return error instanceof ApiError && error.status === 404
-          ? 'Only songs in your Library can be rated.'
-          : UNREACHABLE
-      }
-    }
-
-    /** A play was counted: show the new count if the song is listed. */
-    function notePlays(id: string, plays: number): void {
-      const track = tracks.value.find((t) => String(t.id) === id)
-      if (track) track.plays = plays
-    }
-
     /** Forget everything, e.g. when someone else logs in. */
     function reset(): void {
       generation++
+      extent = 0
       tracks.value = []
       total.value = totalAlbums.value = totalSeconds.value = 0
       sort.value = undefined
@@ -307,21 +262,17 @@ function defineTrackListStore(name: string, path: string, libraryOnly: boolean) 
       error,
       hasMore,
       load,
+      reload,
       find,
       show,
       loadMore,
       albumSongs,
       sortBy,
       setSort,
-      addToLibrary,
-      removeFromLibrary,
-      noteInLibrary,
-      notePlays,
+      noteAdded,
+      noteRemoved,
       showOwnData,
-      setOwnData,
       allIds,
-      addAllToLibrary,
-      removeAllFromLibrary,
       reset,
     }
   })

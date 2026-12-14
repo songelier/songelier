@@ -1,15 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 
+import { PAGE_SIZE } from '@/paging'
 import {
-  PAGE_SIZE,
   useCollectionPartStore,
   useCollectionStore,
   useLibraryPartStore,
   useLibraryStore,
   type TrackRow,
 } from '../trackList'
-import { apiError, stubServer } from './fakeServer'
+import { stubServer } from './fakeServer'
 
 function track(id: number, inLibrary = true): TrackRow {
   return {
@@ -112,85 +112,6 @@ describe('library store', () => {
   })
 })
 
-describe('library actions', () => {
-  beforeEach(() => setActivePinia(createPinia()))
-  afterEach(() => vi.unstubAllGlobals())
-
-  it('adds Collection Tracks to my Library and marks them', async () => {
-    const posted: unknown[] = []
-    stubServer((method, url, body) => {
-      if (method === 'POST') {
-        posted.push([url, body])
-        return Response.json({ added: 2 })
-      }
-      return Response.json({
-        total: 3,
-        total_seconds: 900,
-        tracks: [0, 1, 2].map((id) => track(id, false)),
-      })
-    })
-    const collection = useCollectionStore()
-    await collection.load()
-
-    expect(await collection.addToLibrary([0, 2])).toBeNull()
-
-    expect(posted).toEqual([['/api/library/add', { track_ids: [0, 2] }]])
-    expect(collection.rows.map((r) => r.inLibrary)).toEqual([true, false, true])
-  })
-
-  it('removing in the Collection keeps the rows', async () => {
-    stubServer((method) =>
-      method === 'POST'
-        ? Response.json({ removed: 1 })
-        : Response.json({
-            total: 2,
-            total_albums: 1,
-            total_seconds: 600,
-            tracks: [track(0), track(1)],
-          }),
-    )
-    const collection = useCollectionStore()
-    await collection.load()
-
-    await collection.removeFromLibrary([1])
-
-    expect(collection.rows.map((r) => [r.id, r.inLibrary])).toEqual([
-      ['0', true],
-      ['1', false],
-    ])
-    expect(collection.total).toBe(2)
-  })
-
-  it('removing in my Library drops the rows', async () => {
-    stubServer((method) =>
-      method === 'POST'
-        ? Response.json({ removed: 1 })
-        : Response.json({
-            total: 2,
-            total_albums: 1,
-            total_seconds: 600,
-            tracks: [track(0), track(1)],
-          }),
-    )
-    const library = useLibraryStore()
-    await library.load()
-
-    await library.removeFromLibrary([1])
-
-    expect(library.rows.map((r) => r.id)).toEqual(['0'])
-    expect(library.total).toBe(1)
-    expect(library.totalSeconds).toBe(300)
-  })
-
-  it('says when the server could not be reached', async () => {
-    stubServer(() => {
-      throw new TypeError('Failed to fetch')
-    })
-
-    expect(await useCollectionStore().addToLibrary([1])).toMatch(/Can't reach the server/)
-  })
-})
-
 describe('all ids', () => {
   beforeEach(() => setActivePinia(createPinia()))
   afterEach(() => vi.unstubAllGlobals())
@@ -227,75 +148,6 @@ describe('all ids', () => {
   })
 })
 
-describe('rating and marking', () => {
-  beforeEach(() => setActivePinia(createPinia()))
-  afterEach(() => vi.unstubAllGlobals())
-
-  async function bothLists(answer: (body: unknown) => Response | Promise<Response>) {
-    const sent: unknown[] = []
-    stubServer((method, url, body) => {
-      if (method === 'PATCH') {
-        sent.push([url, body])
-        return answer(body)
-      }
-      return Response.json({ total: 1, total_albums: 1, total_seconds: 300, tracks: [track(7)] })
-    })
-    const library = useLibraryStore()
-    const collection = useCollectionStore()
-    await library.load()
-    await collection.load()
-    return { library, collection, sent }
-  }
-
-  it('shows a new rating at once, in my Library and the Collection', async () => {
-    let release!: () => void
-    const { library, collection, sent } = await bothLists(
-      () =>
-        new Promise((resolve) => {
-          release = () => resolve(Response.json({ rating: 4, mark: null }))
-        }),
-    )
-
-    const saving = library.setOwnData('7', { rating: 4 })
-    expect(library.rows[0]!.rating).toBe(4)
-    expect(collection.rows[0]!.rating).toBe(4)
-    release()
-
-    expect(await saving).toBeNull()
-    expect(sent).toEqual([['/api/library/7', { rating: 4 }]])
-  })
-
-  it('takes the server’s answer', async () => {
-    const { library, collection } = await bothLists(() =>
-      Response.json({ rating: 2, mark: 'loved' }),
-    )
-
-    await library.setOwnData('7', { mark: 'loved' })
-
-    expect(library.rows[0]).toMatchObject({ rating: 2, mark: 'loved' })
-    expect(collection.rows[0]).toMatchObject({ rating: 2, mark: 'loved' })
-  })
-
-  it('puts the old rating back when the server refuses', async () => {
-    const { library, collection } = await bothLists(() => apiError(404, 'Not in your Library.'))
-
-    const error = await library.setOwnData('7', { rating: 5, mark: 'disliked' })
-
-    expect(error).toBe('Only songs in your Library can be rated.')
-    expect(library.rows[0]).toMatchObject({ rating: 0, mark: null })
-    expect(collection.rows[0]).toMatchObject({ rating: 0, mark: null })
-  })
-
-  it('says when the server could not be reached', async () => {
-    const { library } = await bothLists(() => {
-      throw new TypeError('Failed to fetch')
-    })
-
-    expect(await library.setOwnData('7', { rating: 1 })).toMatch(/Can't reach the server/)
-    expect(library.rows[0]!.rating).toBe(0)
-  })
-})
-
 describe('one Album or artist', () => {
   beforeEach(() => setActivePinia(createPinia()))
   afterEach(() => vi.unstubAllGlobals())
@@ -318,61 +170,6 @@ describe('one Album or artist', () => {
     expect(asked.map((u) => u.searchParams.get('album'))).toEqual([KEY, KEY])
     expect(ids).toEqual(['1', '2'])
     expect(useLibraryStore().loaded).toBe(false) // the whole Library is left alone
-  })
-
-  it('adds the whole Album from the Collection, and shows it', async () => {
-    const posted: unknown[] = []
-    stubServer((method, url, body) => {
-      if (method === 'POST') {
-        posted.push(body)
-        return Response.json({ added: 2 })
-      }
-      if (url.startsWith('/api/collection/ids')) return Response.json({ ids: [1, 2] })
-      return Response.json({
-        total: 2,
-        total_seconds: 0,
-        tracks: [track(1, false), track(2, false)],
-      })
-    })
-    const album = useCollectionPartStore()
-    await album.show({ album: KEY })
-
-    expect(await album.addAllToLibrary()).toBeNull()
-
-    expect(posted).toEqual([{ track_ids: [1, 2] }])
-    expect(album.rows.map((r) => r.inLibrary)).toEqual([true, true])
-  })
-
-  it('removes all of an artist from my Library, and they leave the list', async () => {
-    const urls: string[] = []
-    stubServer((method, url) => {
-      urls.push(`${method} ${url}`)
-      if (method === 'POST') return Response.json({ removed: 2 })
-      if (url.startsWith('/api/library/ids')) return Response.json({ ids: [1, 2] })
-      return Response.json({
-        total: 2,
-        total_albums: 1,
-        total_seconds: 600,
-        tracks: [track(1), track(2)],
-      })
-    })
-    const artist = useLibraryPartStore()
-    await artist.show({ artist: 'depeche mode' })
-
-    expect(await artist.removeAllFromLibrary()).toBeNull()
-
-    expect(urls).toContain('GET /api/library/ids?artist=depeche+mode')
-    expect(artist.rows).toEqual([])
-    expect(artist.total).toBe(0)
-  })
-
-  it('says so when the server is out of reach', async () => {
-    stubServer(() => {
-      throw new TypeError('Failed to fetch')
-    })
-    const album = useCollectionPartStore()
-
-    expect(await album.addAllToLibrary()).toMatch(/Can't reach the server/)
   })
 })
 
@@ -433,26 +230,5 @@ describe('search', () => {
     ])
     await library.find('')
     expect(asked.at(-1)?.searchParams.has('q')).toBe(false)
-  })
-
-  it('adds a whole Album, not only the songs the search found', async () => {
-    const asked: string[] = []
-    stubServer((method, url) => {
-      asked.push(`${method} ${url}`)
-      if (method === 'POST') return Response.json({ added: 2 })
-      if (url.startsWith('/api/collection/ids')) return Response.json({ ids: [1, 2] })
-      return Response.json({
-        total: 1,
-        total_albums: 1,
-        total_seconds: 0,
-        tracks: [track(1, false)],
-      })
-    })
-    const albums = useCollectionPartStore()
-    await albums.show({ q: 'enjoy' })
-
-    await albums.addAllToLibrary({ album: 'violator\u001fdepeche mode' })
-
-    expect(asked).toContain('GET /api/collection/ids?album=violator%1Fdepeche+mode')
   })
 })

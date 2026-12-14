@@ -15,7 +15,6 @@ import PlayerBar from '@/components/PlayerBar.vue'
 import TabBar from '@/components/TabBar.vue'
 import UpNextPanel from '@/components/UpNextPanel.vue'
 import { applyAppearance } from '@/member'
-import { coverVersion } from '@/music'
 import { isPhone } from '@/phone'
 import { useFeaturesStore } from '@/stores/features'
 import { useHealthStore } from '@/stores/health'
@@ -26,8 +25,9 @@ import { useBrowseStores } from '@/stores/browse'
 import { useMembersStore } from '@/stores/members'
 import { useMigrationStore } from '@/stores/migration'
 import { NEW_PLAYLIST, usePlaylistsStore } from '@/stores/playlists'
-import { everyTrackList } from '@/stores/trackList'
 import { useSessionStore } from '@/stores/session'
+import { songsSaved } from '@/stores/songChanges'
+import { everyTrackList } from '@/stores/trackList'
 
 const route = useRoute()
 const router = useRouter()
@@ -76,10 +76,8 @@ watch(
   { immediate: true },
 )
 
-// A saved Collection edit, a new cover or added songs change what lists show:
-// reload those that are loaded, keeping their search and order. Also when it
-// failed, as some songs may have been changed by then. New covers get a new
-// address, so pictures already on the page are fetched again.
+// A saved Collection edit, a new cover or added songs change what is shown of
+// them. Also when it failed, as some songs may have been changed by then.
 const changesSongs = ['edit_collection', 'set_artwork', 'add_to_collection']
 watch(
   () => jobs.jobs.filter((job) => changesSongs.includes(job.kind) && !isActive(job)),
@@ -87,10 +85,7 @@ watch(
     const known = new Set(before.map((job) => job.id))
     const finished = now.filter((job) => !known.has(job.id))
     if (!finished.length) return
-    if (finished.some((job) => job.kind === 'set_artwork')) coverVersion.value++
-    for (const list of [...everyTrackList(), ...useBrowseStores()]) {
-      if (list.loaded) list.load()
-    }
+    void songsSaved({ covers: finished.some((job) => job.kind === 'set_artwork') })
     for (const { kind, error } of finished.filter((job) => job.status === 'failed')) {
       if (kind === 'edit_collection') problem.value = `Couldn't save the tags: ${error}`
       // The Import page says so itself, as it does for adding songs.
