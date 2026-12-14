@@ -2,6 +2,7 @@
 import { Upload } from '@lucide/vue'
 import { computed, onMounted, ref, watch } from 'vue'
 
+import AppDialog from '@/components/AppDialog.vue'
 import BaseButton from '@/components/BaseButton.vue'
 import InboxAlbums from '@/components/InboxAlbums.vue'
 import TagEditor from '@/components/TagEditor.vue'
@@ -58,6 +59,15 @@ watch(tracks, (now) => {
     selected.value = new Set([...selected.value].filter((id) => present.has(id)))
   }
 })
+
+// Discarding deletes the files, so it asks first about these songs.
+const discarding = ref<number[] | null>(null)
+
+function discard() {
+  const ids = discarding.value!
+  discarding.value = null
+  run(() => inbox.discard(ids))
+}
 
 // Editing tags: the editor is open on these songs.
 const editing = ref<InboxTrack[] | null>(null)
@@ -239,13 +249,8 @@ function files(n: number) {
       >
         <span class="mr-auto text-sm font-bold phone:w-full">{{ selected.size }} selected</span>
         <BaseButton small @click="edit(selectedIds())">Edit…</BaseButton>
-        <BaseButton
-          small
-          variant="danger"
-          :disabled="busy"
-          @click="run(() => inbox.discard(selectedIds()))"
-        >
-          Discard
+        <BaseButton small variant="danger" :disabled="busy" @click="discarding = selectedIds()">
+          Discard…
         </BaseButton>
         <BaseButton
           small
@@ -258,6 +263,18 @@ function files(n: number) {
         <BaseButton small variant="quiet" @click="clear">Clear</BaseButton>
       </div>
     </section>
+
+    <AppDialog
+      v-if="discarding"
+      :title="`Discard ${songs(discarding.length)} and ${discarding.length === 1 ? 'its file' : 'their files'}?`"
+      @close="discarding = null"
+    >
+      <p class="text-[15px] font-bold">This can't be undone.</p>
+      <div class="flex justify-end gap-2">
+        <BaseButton @click="discarding = null">Cancel</BaseButton>
+        <BaseButton variant="danger" :disabled="busy" @click="discard">Discard</BaseButton>
+      </div>
+    </AppDialog>
 
     <TagEditor
       v-if="editing"
