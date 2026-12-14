@@ -94,6 +94,24 @@ describe('AppSidebar', () => {
     expect(useSessionStore().member!.preferences).toEqual({})
   })
 
+  it('leads to the saved view also when it is set up before the Member is known', async () => {
+    const { router, link } = setUp()
+    await router.push('/import') // reloaded on a page that isn't a list
+    useSessionStore().member = {
+      username: 'michael',
+      admin: true,
+      color: 'cobalt',
+      theme: 'system',
+      email: null,
+      email_confirmed: false,
+      preferences: { view: 'albums' },
+    }
+    await flushPromises()
+
+    expect(link('My Library')).toBe('/albums')
+    expect(link('Collection')).toBe('/collection/albums')
+  })
+
   it("offers each Playlist's menu, which goes to the Playlist to rename or delete it", async () => {
     const { router, wrapper } = setUp([{ id: 4, name: 'Mix' }])
     await router.push('/')

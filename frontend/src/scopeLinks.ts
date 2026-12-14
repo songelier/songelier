@@ -19,7 +19,9 @@ const SCOPES: { scope: Scope; name: string; hint: string }[] = [
 export function useScopeLinks() {
   const route = useRoute()
   const preferences = usePreferencesStore()
-  const last = ref<{ view: BrowseView; search: string }>({ view: preferences.view, search: '' })
+  // Until a list has been open it's the saved view, read only when it's needed:
+  // the sidebar is there before the server has said who is logged in.
+  const last = ref<{ view: BrowseView; search: string }>()
   watch(
     () => route.fullPath,
     () => {
@@ -32,7 +34,7 @@ export function useScopeLinks() {
   return computed(() =>
     SCOPES.map((s) => ({
       ...s,
-      to: browseRoute(s.scope, last.value.view, last.value.search),
+      to: browseRoute(s.scope, last.value?.view ?? preferences.view, last.value?.search ?? ''),
       active: route.meta.scope === s.scope,
     })),
   )
