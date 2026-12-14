@@ -135,6 +135,7 @@ async function setOwnData(id: string, change: { rating?: number; mark?: Mark | n
 
 // Naming: a new Playlist starts here, and "Rename…" comes back to it.
 const renaming = ref(false)
+const confirmingDelete = ref(false)
 const draft = ref('')
 const nameField = ref<HTMLInputElement>()
 
@@ -152,6 +153,18 @@ async function saveName() {
   if (wanted && wanted !== name.value) await playlists.rename(props.id, wanted)
 }
 
+// Before the two below, which a Playlist that is still open answers at once.
+watch(
+  () => props.id,
+  (id) => {
+    clear()
+    search.value = ''
+    renaming.value = confirmingDelete.value = false
+    playlists.openPlaylist(id)
+  },
+  { immediate: true },
+)
+
 watch(
   () => playlist.value !== null && props.rename,
   (ready) => {
@@ -161,8 +174,6 @@ watch(
   },
   { immediate: true },
 )
-
-const confirmingDelete = ref(false)
 
 watch(
   () => playlist.value !== null && props.confirmDelete,
@@ -178,17 +189,6 @@ async function deletePlaylist() {
   if (await playlists.remove(props.id))
     router.push({ name: isPhone.value ? 'playlists' : 'library' })
 }
-
-watch(
-  () => props.id,
-  (id) => {
-    clear()
-    search.value = ''
-    renaming.value = confirmingDelete.value = false
-    playlists.openPlaylist(id)
-  },
-  { immediate: true },
-)
 
 const menu = computed(() => [
   { label: 'Rename…', action: startRename },
