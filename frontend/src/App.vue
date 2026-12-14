@@ -4,6 +4,7 @@
 // place of the sidebar, and a small player that of the bar. Bare routes
 // (login, the dev style page) render without the shell.
 import { computed, onMounted, ref, watch, watchEffect } from 'vue'
+import { X } from '@lucide/vue'
 import { RouterView, useRoute, useRouter } from 'vue-router'
 
 import AppSidebar from '@/components/AppSidebar.vue'
@@ -19,7 +20,7 @@ import { isPhone } from '@/phone'
 import { useFeaturesStore } from '@/stores/features'
 import { useHealthStore } from '@/stores/health'
 import { useInboxStore } from '@/stores/inbox'
-import { useJobsStore } from '@/stores/jobs'
+import { isActive, useJobsStore } from '@/stores/jobs'
 import { usePlayerStore } from '@/stores/player'
 import { useBrowseStores } from '@/stores/browse'
 import { useMembersStore } from '@/stores/members'
@@ -38,6 +39,8 @@ const player = usePlayerStore()
 const playlists = usePlaylistsStore()
 const audio = ref<HTMLAudioElement>()
 const upNextOpen = ref(false)
+// What went wrong with something that has no page of its own to say so.
+const problem = ref<string | null>(null)
 
 // Logging in takes a code that is mailed, so they'd better have an address
 // that works before they need one.
@@ -56,6 +59,7 @@ watchEffect(() => applyAppearance(session.member))
 watch(
   () => session.member?.username,
   (username) => {
+    problem.value = null
     player.stop()
     for (const list of [...everyTrackList(), ...useBrowseStores()]) list.reset()
     inbox.reset()
@@ -73,20 +77,25 @@ watch(
 )
 
 // A saved Collection edit, a new cover or added songs change what lists show:
-// reload those that are loaded, keeping their search and order. New covers
-// get a new address, so pictures already on the page are fetched again.
+// reload those that are loaded, keeping their search and order. Also when it
+// failed, as some songs may have been changed by then. New covers get a new
+// address, so pictures already on the page are fetched again.
 const changesSongs = ['edit_collection', 'set_artwork', 'add_to_collection']
 watch(
-  () =>
-    jobs.jobs
-      .filter((job) => changesSongs.includes(job.kind) && job.status === 'done')
-      .map((job) => `${job.kind}:${job.id}`),
+  () => jobs.jobs.filter((job) => changesSongs.includes(job.kind) && !isActive(job)),
   (now, before = []) => {
-    const finished = now.filter((job) => !before.includes(job))
+    const known = new Set(before.map((job) => job.id))
+    const finished = now.filter((job) => !known.has(job.id))
     if (!finished.length) return
-    if (finished.some((job) => job.startsWith('set_artwork'))) coverVersion.value++
+    if (finished.some((job) => job.kind === 'set_artwork')) coverVersion.value++
     for (const list of [...everyTrackList(), ...useBrowseStores()]) {
       if (list.loaded) list.load()
+    }
+    for (const { kind, error } of finished.filter((job) => job.status === 'failed')) {
+      if (kind === 'edit_collection') problem.value = `Couldn't save the tags: ${error}`
+      // The Import page says so itself, as it does for adding songs.
+      if (kind === 'set_artwork' && route.name !== 'import')
+        problem.value = `Couldn't save the cover: ${error}`
     }
   },
 )
@@ -132,6 +141,20 @@ async function logOut() {
       <p v-if="health.status === 'unreachable'" class="bg-ink px-4 py-2 text-panel" role="alert">
         Can't reach the server. Check that it's running, then reload the page.
       </p>
+      <div
+        v-if="problem"
+        class="flex items-center justify-center gap-2 bg-danger-soft px-4 py-1 text-danger"
+        role="alert"
+      >
+        <span class="min-w-0 break-words">{{ problem }}</span>
+        <button
+          class="grid size-8 shrink-0 place-items-center rounded-lg hover:bg-danger/10 phone:size-11"
+          aria-label="Close"
+          @click="problem = null"
+        >
+          <X :size="16" aria-hidden="true" />
+        </button>
+      </div>
       <p v-if="needsEmail" class="bg-member-soft px-4 py-2 break-words" role="status">
         Next time you log in, we'll mail you a code.
         <RouterLink :to="{ name: 'settings', hash: '#email' }" class="font-bold text-member">

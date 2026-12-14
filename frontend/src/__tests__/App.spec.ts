@@ -6,6 +6,7 @@ import App from '../App.vue'
 import { isPhone } from '../phone'
 import router from '../router'
 import { useFeaturesStore } from '../stores/features'
+import { useJobsStore } from '../stores/jobs'
 import { usePlayerStore } from '../stores/player'
 import { useSessionStore } from '../stores/session'
 import { stubServer } from '../stores/__tests__/fakeServer'
@@ -180,6 +181,33 @@ it('keeps a list when going back to it, and loads it afresh otherwise', async ()
   await router.push('/collection/albums')
   await flushPromises()
   expect(loads()).toBe(2)
+
+  app.unmount()
+})
+
+it('says when an edit of the Collection failed, and loads what it did change', async () => {
+  await router.push('/collection')
+  const app = mount(App, { global: { plugins: [router] }, attachTo: document.body })
+  await flushPromises()
+  const loads = () =>
+    vi
+      .mocked(fetch)
+      .mock.calls.filter(([url]) => String(url).startsWith('/api/collection?offset=0')).length
+  const before = loads()
+  const job = { id: 3, kind: 'edit_collection', done: 1, total: 2, result: null, error: null }
+
+  useJobsStore().jobs = [{ ...job, status: 'running' }]
+  await flushPromises()
+  expect(app.find('[role="alert"]').exists()).toBe(false)
+  useJobsStore().jobs = [{ ...job, status: 'failed', error: 'Read-only file system' }]
+  await flushPromises()
+
+  expect(app.get('[role="alert"]').text()).toContain(
+    "Couldn't save the tags: Read-only file system",
+  )
+  expect(loads()).toBe(before + 1)
+  await app.get('[role="alert"] button').trigger('click')
+  expect(app.find('[role="alert"]').exists()).toBe(false)
 
   app.unmount()
 })
