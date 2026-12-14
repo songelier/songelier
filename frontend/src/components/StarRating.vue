@@ -20,7 +20,12 @@ const props = withDefaults(
 )
 const emit = defineEmits<{ rate: [stars: number] }>()
 
+// Only a mouse or pen points: a finger's tap would count as pointing until the
+// next tap somewhere else, and hide the real rating.
 const hovered = ref<number | null>(null)
+function pointAt(star: number, event: PointerEvent) {
+  if (event.pointerType !== 'touch') hovered.value = star
+}
 const shown = computed(() => hovered.value ?? props.value)
 const valueText = computed(() => `${props.value} of 5 stars`)
 
@@ -57,7 +62,7 @@ function onKey(event: KeyboardEvent) {
     :aria-valuenow="value"
     :aria-valuetext="valueText"
     @keydown="onKey"
-    @mouseleave="hovered = null"
+    @pointerleave="hovered = null"
   >
     <svg
       v-for="i in 5"
@@ -67,7 +72,7 @@ function onKey(event: KeyboardEvent) {
       :height="size"
       aria-hidden="true"
       :class="i <= shown ? 'star-on' : 'star-empty'"
-      @mouseenter="hovered = i"
+      @pointerenter="pointAt(i, $event)"
       @click.stop="rate(i === value ? 0 : i)"
     >
       <path
