@@ -45,7 +45,11 @@ it('asks before the selected songs are discarded, as their files are deleted', a
 it('shows the Inbox as one list, where a split compilation is selected at once', async () => {
   const track = (id: number, title: string, artist: string, track_number: number) => ({
     ...song,
-    ...{ id, title, artist, track_number, album: 'Summer Hits' },
+    id,
+    title,
+    artist,
+    track_number,
+    album: 'Summer Hits',
   })
   const albums = [
     { artist: 'Abba', tracks: [track(1, 'Second', 'Abba', 2)] },

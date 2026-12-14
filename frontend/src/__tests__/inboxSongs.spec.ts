@@ -5,9 +5,17 @@ import type { InboxAlbum, InboxTrack } from '@/stores/inbox'
 
 function album(name: string, tracks: Partial<InboxTrack>[], more: Partial<InboxAlbum> = {}) {
   return {
-    ...{ album: name, artist: 'The Owls', held_back: false, for_member: null },
+    album: name,
+    artist: 'The Owls',
+    held_back: false,
+    for_member: null,
     ...more,
-    tracks: tracks.map((t) => ({ title: '', source_name: '', album: name, ...t })),
+    tracks: tracks.map((t) => ({
+      title: '',
+      source_name: '',
+      album: name,
+      ...t,
+    })),
   } as InboxAlbum
 }
 
