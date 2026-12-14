@@ -3,13 +3,14 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 
 import App from '../App.vue'
+import AppSidebar from '../components/AppSidebar.vue'
 import { isPhone } from '../phone'
 import router from '../router'
 import { useFeaturesStore } from '../stores/features'
 import { useJobsStore } from '../stores/jobs'
 import { usePlayerStore } from '../stores/player'
 import { useSessionStore } from '../stores/session'
-import { stubServer } from '../stores/__tests__/fakeServer'
+import { apiError, stubServer } from '../stores/__tests__/fakeServer'
 
 const song = {
   id: 1,
@@ -209,5 +210,38 @@ it('says when an edit of the Collection failed, and loads what it did change', a
   await app.get('[role="alert"] button').trigger('click')
   expect(app.find('[role="alert"]').exists()).toBe(false)
 
+  app.unmount()
+})
+
+it('says when something done in the sidebar failed', async () => {
+  await router.push('/')
+  const app = mount(App, { global: { plugins: [router] }, attachTo: document.body })
+  await flushPromises()
+  const sidebar = app.getComponent(AppSidebar)
+  const alert = () => app.find('[role="alert"]')
+  const answer = vi.mocked(fetch).getMockImplementation()!
+  const failing = () => vi.mocked(fetch).mockImplementation(async () => apiError(500, 'Oops'))
+
+  for (const [act, message] of [
+    [() => sidebar.vm.$emit('dropSongs', 4, [1]), "Couldn't add the songs."],
+    [() => sidebar.vm.$emit('dropSongs', null, [1]), "Couldn't make the Playlist."],
+    [() => sidebar.vm.$emit('rename', 4, 'Road trip'), "Couldn't rename the Playlist."],
+    [() => sidebar.vm.$emit('logOut'), "Couldn't log out. Try again."],
+  ] as const) {
+    failing()
+    act()
+    await flushPromises()
+    expect(alert().text()).toBe(message)
+  }
+
+  // The next thing that works takes it away.
+  vi.mocked(fetch).mockImplementation(async () =>
+    Response.json({ id: 4, name: 'Road trip', songs: 0, seconds: 0, entries: [] }),
+  )
+  sidebar.vm.$emit('rename', 4, 'Road trip')
+  await flushPromises()
+  expect(alert().exists()).toBe(false)
+
+  vi.mocked(fetch).mockImplementation(answer)
   app.unmount()
 })

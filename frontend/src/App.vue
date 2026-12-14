@@ -100,16 +100,29 @@ watch(
   },
 )
 
+// Playlists changed from the sidebar, which is on every page. A Playlist's own
+// page shows what went wrong with any of them.
+function sayIfFailed() {
+  problem.value = route.name === 'playlist' ? null : playlists.error
+}
+
 // A new Playlist, empty or of songs dropped on "New playlist", opens to be named.
 async function newPlaylist(trackIds: number[] = []) {
   const made = await playlists.create(NEW_PLAYLIST, trackIds)
+  sayIfFailed()
   if (made)
     await router.push({ name: 'playlist', params: { id: made.id }, query: { rename: null } })
 }
 
-function dropSongs(playlistId: number | null, trackIds: number[]) {
-  if (playlistId === null) newPlaylist(trackIds)
-  else playlists.addSongs(playlistId, trackIds)
+async function dropSongs(playlistId: number | null, trackIds: number[]) {
+  if (playlistId === null) return newPlaylist(trackIds)
+  await playlists.addSongs(playlistId, trackIds)
+  sayIfFailed()
+}
+
+async function renamePlaylist(id: number, name: string) {
+  await playlists.rename(id, name)
+  sayIfFailed()
 }
 
 // The full player on a phone has an address, so that Back closes it.
@@ -129,6 +142,7 @@ watch(
 
 async function logOut() {
   if (await session.logout()) await router.push({ name: 'login' })
+  else problem.value = "Couldn't log out. Try again."
 }
 </script>
 
@@ -176,7 +190,7 @@ async function logOut() {
       @log-out="logOut"
       @new-playlist="newPlaylist()"
       @drop-songs="dropSongs"
-      @rename="playlists.rename"
+      @rename="renamePlaylist"
     />
     <main class="row-start-2 min-h-0 overflow-auto px-5 pt-[18px] phone:px-4">
       <!-- A page per route: Songs, Albums and the Collection's songs share a
