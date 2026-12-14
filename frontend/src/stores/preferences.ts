@@ -1,4 +1,4 @@
-// A Member's saved choices: the columns of each song list, each list's sort order, and the view last chosen. They're kept
+// A Member's saved choices: the columns of each song list, each list's sort order, and the views last chosen. They're kept
 // on the server with the Member, so they follow them between devices; never
 // searches. A change shows at once and is saved in the background: a lost
 // save is only a lost preference.
@@ -11,8 +11,12 @@ import type { ViewSort } from '@/music'
 import type { BrowseView } from './browse'
 import { useSessionStore } from './session'
 
+/** The Inbox Album by Album, or as one list of songs. */
+export type InboxView = 'albums' | 'songs'
+
 interface Preferences {
   view?: BrowseView
+  inbox_view?: InboxView
   /** By list, as "library.wide": narrow windows had their own once. */
   columns?: Record<string, ColumnKey[]>
   /** By list. */
@@ -63,7 +67,13 @@ export const usePreferencesStore = defineStore('preferences', () => {
     if (chosen !== view.value) save({ view: chosen === 'songs' ? null : chosen })
   }
 
-  /** Every list's columns and sort order, and the view, back to the defaults. Returns what went wrong, if anything. */
+  const inboxView = computed<InboxView>(() => saved.value.inbox_view ?? 'albums')
+
+  function setInboxView(chosen: InboxView): void {
+    if (chosen !== inboxView.value) save({ inbox_view: chosen === 'albums' ? null : chosen })
+  }
+
+  /** Every list's columns and sort order, and the views, back to the defaults. Returns what went wrong, if anything. */
   async function resetViews(): Promise<string | null> {
     try {
       const left = await api<Record<string, unknown>>('/me/preferences/reset-views', {
@@ -76,5 +86,15 @@ export const usePreferencesStore = defineStore('preferences', () => {
     }
   }
 
-  return { columns, setColumns, sortOf, setSort, view, setView, resetViews }
+  return {
+    columns,
+    setColumns,
+    sortOf,
+    setSort,
+    view,
+    setView,
+    inboxView,
+    setInboxView,
+    resetViews,
+  }
 })

@@ -317,35 +317,6 @@ function ariaSort(key: ViewSortKey) {
 </template>
 
 <style scoped>
-th {
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  height: 30px;
-  padding: 0 10px;
-  text-align: left;
-  font-size: 13px;
-  font-weight: 700;
-  white-space: nowrap;
-  color: var(--muted);
-  background: var(--panel);
-  border-bottom: 1px solid var(--line);
-}
-th + th {
-  border-left: 1px solid var(--line);
-}
-th[aria-sort='ascending'],
-th[aria-sort='descending'] {
-  color: var(--ink);
-}
-.sort-button {
-  display: inline-flex;
-  gap: 4px;
-  width: 100%;
-}
-th.numeric .sort-button {
-  justify-content: flex-end;
-}
 /* Where a dragged column header would land. */
 th.drop-before {
   box-shadow: inset 2px 0 0 var(--member);

@@ -1,10 +1,18 @@
 import { ref, type Ref } from 'vue'
 
+import { isPhone } from '@/phone'
+
 export interface SelectGesture {
   /** Cmd or Ctrl held: add or remove one row. */
   toggle: boolean
   /** Shift held: select from the last clicked row to this one. */
   range: boolean
+}
+
+/** What a click in the Inbox's lists selects. Without those keys, a phone's
+ * taps add and remove one at a time. */
+export function gestureOf(event: MouseEvent): SelectGesture {
+  return { toggle: event.metaKey || event.ctrlKey || isPhone.value, range: event.shiftKey }
 }
 
 /** Multiple selection in a list, the way desktop music apps do it. */

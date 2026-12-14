@@ -6,6 +6,38 @@
  * Not in a layer: these must win over the star and heart components' own
  * colours, which are not layered either.
  */
+
+/* Column headers, which stay in view and sort. */
+.song-rows thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  height: 30px;
+  padding: 0 10px;
+  text-align: left;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+  color: var(--muted);
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+}
+.song-rows thead th + th {
+  border-left: 1px solid var(--line);
+}
+.song-rows thead th[aria-sort='ascending'],
+.song-rows thead th[aria-sort='descending'] {
+  color: var(--ink);
+}
+.song-rows .sort-button {
+  display: inline-flex;
+  gap: 4px;
+  width: 100%;
+}
+.song-rows th.numeric .sort-button {
+  justify-content: flex-end;
+}
+
 .song-rows td {
   height: 30px;
   max-width: 260px;
@@ -32,6 +64,7 @@
   color: var(--member);
 }
 .song-rows tr.selected .status,
+.song-rows tr.selected .text-warning,
 .song-rows tr.selected .muted-cell {
   color: var(--on-member);
 }

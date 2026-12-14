@@ -5,11 +5,15 @@ import { computed, onMounted, ref, watch } from 'vue'
 import AppDialog from '@/components/AppDialog.vue'
 import BaseButton from '@/components/BaseButton.vue'
 import InboxAlbums from '@/components/InboxAlbums.vue'
+import InboxSongs from '@/components/InboxSongs.vue'
+import SegmentedControl from '@/components/SegmentedControl.vue'
 import TagEditor from '@/components/TagEditor.vue'
+import { inboxSongs, type InboxSort, type InboxSortKey } from '@/inboxSongs'
 import { isPhone } from '@/phone'
 import { useSelection } from '@/selection'
 import { useInboxStore, type InboxTrack, type TagChanges } from '@/stores/inbox'
 import { describeJob, isActive, type Job } from '@/stores/jobs'
+import { usePreferencesStore } from '@/stores/preferences'
 
 const inbox = useInboxStore()
 onMounted(() => inbox.load())
@@ -47,9 +51,21 @@ async function run(action: () => Promise<string | null>) {
   busy.value = false
 }
 
+// The Inbox Album by Album, or as one list of songs.
+const preferences = usePreferencesStore()
+const asSongs = computed(() => preferences.inboxView === 'songs')
+const sort = ref<InboxSort>({ key: 'album', descending: false })
+const songList = computed(() => inboxSongs(inbox.albums, sort.value))
+
+function sortBy(key: InboxSortKey) {
+  sort.value = { key, descending: sort.value.key === key && !sort.value.descending }
+}
+
 // Selecting songs, as in the song lists. Songs that leave the Inbox leave
 // the selection too.
-const tracks = computed(() => inbox.albums.flatMap((a) => a.tracks))
+const tracks = computed(() =>
+  asSongs.value ? songList.value.map((s) => s.track) : inbox.albums.flatMap((a) => a.tracks),
+)
 const { selected, select, clear } = useSelection(() => tracks.value.map((t) => String(t.id)))
 const selectedIds = () =>
   tracks.value.filter((t) => selected.value.has(String(t.id))).map((t) => t.id)
@@ -209,8 +225,19 @@ function files(n: number) {
             {{ inbox.count ? `${songs(inbox.count)} waiting` : 'Nothing waiting.' }}
           </p>
         </div>
+        <SegmentedControl
+          v-if="inbox.albums.length"
+          :model-value="preferences.inboxView"
+          label="Show the Inbox as"
+          :options="[
+            { value: 'songs', label: 'Songs' },
+            { value: 'albums', label: 'Albums' },
+          ]"
+          @choose="preferences.setInboxView"
+        />
+        <!-- A single Album has a button of its own. -->
         <BaseButton
-          v-if="inbox.albums.length > 1"
+          v-if="inbox.albums.length > (asSongs ? 0 : 1)"
           variant="primary"
           :disabled="busy || !idsToAdd.length"
           @click="run(() => inbox.addToCollection(idsToAdd))"
@@ -228,7 +255,18 @@ function files(n: number) {
         {{ line.text }}
       </p>
       <div v-if="inbox.albums.length" class="rounded-2xl border border-line bg-panel">
+        <InboxSongs
+          v-if="asSongs"
+          :songs="songList"
+          :sort="sort"
+          :selected-ids="selected"
+          :adding="inbox.adding"
+          @sort="sortBy"
+          @select="select"
+          @edit="edit"
+        />
         <InboxAlbums
+          v-else
           :albums="inbox.albums"
           :selected-ids="selected"
           :busy="busy"

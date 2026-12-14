@@ -141,9 +141,10 @@ def save_preferences(member: Member, changes: dict[str, Any]) -> None:
     member.preferences = merged
 
 
-# How a Member's song lists look: columns, sort orders and the view the app
-# opens on. "Reset views" forgets them, and leaves any other preference.
-VIEW_PREFERENCES = ("columns", "sort", "view")
+# How a Member's song lists look: columns, sort orders, the view the app
+# opens on and that of the Inbox. "Reset views" forgets them, and leaves any other
+# preference.
+VIEW_PREFERENCES = ("columns", "sort", "view", "inbox_view")
 
 
 def reset_views(member: Member) -> None:

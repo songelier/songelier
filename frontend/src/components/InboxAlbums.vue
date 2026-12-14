@@ -11,7 +11,7 @@ import BaseButton from './BaseButton.vue'
 import MenuButton from './MenuButton.vue'
 import { coverUrl, formatDuration, listLength, songCount } from '@/music'
 import { isPhone } from '@/phone'
-import type { SelectGesture } from '@/selection'
+import { gestureOf, type SelectGesture } from '@/selection'
 import type { InboxAlbum } from '@/stores/inbox'
 
 const props = defineProps<{
@@ -68,12 +68,6 @@ const blocks = computed(() =>
     }
   }),
 )
-
-function select(id: number, event: MouseEvent) {
-  // Without those keys, a phone's taps add and remove one at a time.
-  const toggle = event.metaKey || event.ctrlKey || isPhone.value
-  emit('select', String(id), { toggle, range: event.shiftKey })
-}
 </script>
 
 <template>
@@ -197,7 +191,7 @@ function select(id: number, event: MouseEvent) {
                 :key="track.id"
                 :class="{ selected: selectedIds.has(String(track.id)) }"
                 @mousedown="$event.shiftKey && $event.preventDefault()"
-                @click="select(track.id, $event)"
+                @click="emit('select', String(track.id), gestureOf($event))"
                 @dblclick="emit('edit', [track.id])"
               >
                 <td class="numeric muted-cell">{{ track.track_number ?? '' }}</td>

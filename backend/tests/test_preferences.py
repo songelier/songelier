@@ -50,6 +50,7 @@ VIEWS = {
     "columns": {"library.wide": ["title", "artist"]},
     "sort": {"playlists": {"key": "title", "descending": False}},
     "view": "albums",
+    "inbox_view": "songs",
 }
 
 
