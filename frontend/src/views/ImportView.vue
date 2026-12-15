@@ -26,6 +26,8 @@ const error = ref<string | null>(null)
 const busy = ref(false)
 
 // Files can be dropped again while an Import runs; the newest one is shown.
+// The drop zone shrinks to a line once the Inbox has songs.
+const compact = computed(() => inbox.albums.length > 0)
 const importing = computed(() => inbox.uploading > 0 || isActive(inbox.importJob))
 const result = computed(() =>
   !inbox.uploading && inbox.importJob?.status === 'done' ? inbox.importJob.result : null,
@@ -143,96 +145,16 @@ function files(n: number) {
 
 <template>
   <div class="flex flex-col gap-6 pb-10">
-    <header>
-      <h1 class="font-display text-3xl leading-none font-bold tracking-tight">Import music</h1>
-      <p class="mt-2 max-w-[62ch] text-muted">
-        Imported music waits in your Inbox, which only you can see. Check it, discard what you don't
-        want, then add the rest to the Collection.
-      </p>
-    </header>
-
-    <div
-      class="flex flex-col items-center gap-3 rounded-2xl border-2 border-dashed p-8 text-center phone:p-5"
-      :class="dragging ? 'border-member bg-member-soft' : 'border-line bg-panel'"
-      @dragenter.prevent="dragging = true"
-      @dragover.prevent="dragging = true"
-      @dragleave.self="dragging = false"
-      @drop.prevent="drop"
-    >
-      <Upload :size="28" class="text-member" aria-hidden="true" />
-      <div v-if="importing" class="flex w-full max-w-[360px] flex-col gap-2" role="status">
-        <p class="font-bold">{{ progress }}</p>
-        <div
-          class="h-1.5 overflow-hidden rounded-full bg-line"
-          role="progressbar"
-          aria-label="Import progress"
-          :aria-valuemax="inbox.importJob?.total || undefined"
-          :aria-valuenow="inbox.importJob?.total ? inbox.importJob.done : undefined"
-        >
-          <div
-            class="h-full rounded-full bg-member transition-[width]"
-            :class="{ 'w-1/3 animate-pulse': !inbox.importJob?.total }"
-            :style="
-              inbox.importJob?.total
-                ? { width: `${(100 * inbox.importJob.done) / inbox.importJob.total}%` }
-                : {}
-            "
-          />
-        </div>
-        <p class="text-sm text-muted">
-          It carries on if you leave this page. The songs appear below as they arrive.
-        </p>
-      </div>
-      <template v-else>
-        <p class="font-bold">{{ isPhone ? 'Songs or a zip' : 'Drop songs or a zip here' }}</p>
-        <BaseButton @click="picker?.click()">Choose files</BaseButton>
-        <p class="max-w-[56ch] text-sm text-muted">
-          MP3, AAC, Apple Lossless, FLAC, Ogg and Opus, or a zip of them, such as a Bandcamp
-          download. A cover image next to the songs becomes their artwork.
-        </p>
-      </template>
-      <input
-        ref="picker"
-        type="file"
-        multiple
-        accept="audio/*,.m4a,.flac,.ogg,.opus,.zip,image/jpeg,image/png"
-        class="hidden"
-        @change="importFiles(($event.target as HTMLInputElement).files)"
-      />
-    </div>
-
-    <div
-      v-if="result || error || inbox.importError || inbox.importJob?.status === 'failed'"
-      role="status"
-      class="flex flex-col gap-1 text-[15px]"
-    >
-      <p v-if="error" class="text-danger">{{ error }}</p>
-      <p v-if="inbox.importError" class="text-danger">{{ inbox.importError }}</p>
-      <p v-if="inbox.importJob?.status === 'failed'" class="text-danger">
-        The Import stopped: {{ inbox.importJob.error }}
-      </p>
-      <template v-if="result">
-        <p>Imported {{ songs(result.added) }} into your Inbox.</p>
-        <p v-for="skip in result.skipped" :key="skip.name" class="text-warning">
-          Skipped {{ skip.name }}: {{ skip.reason }}
-        </p>
-        <details v-if="result.ignored.length" class="text-sm text-muted">
-          <summary class="cursor-pointer">
-            Left out {{ files(result.ignored.length) }} that
-            {{ result.ignored.length === 1 ? "isn't" : "aren't" }} music
-          </summary>
-          <ul class="mt-1 ml-5 list-disc">
-            <li v-for="name in result.ignored" :key="name">{{ name }}</li>
-          </ul>
-        </details>
-      </template>
-    </div>
-
     <section aria-labelledby="inbox-heading" class="flex flex-col gap-4">
       <div class="flex flex-wrap items-center gap-4">
         <div class="flex-1 phone:basis-full">
-          <h2 id="inbox-heading" class="font-display text-[22px] font-[650]">Your Inbox</h2>
-          <p class="text-sm text-muted">
+          <h1
+            id="inbox-heading"
+            class="font-display text-3xl leading-none font-bold tracking-tight"
+          >
+            Your Inbox
+          </h1>
+          <p class="mt-2 text-sm text-muted">
             {{ inbox.count ? `${songs(inbox.count)} waiting` : 'Nothing waiting.' }}
           </p>
         </div>
@@ -255,6 +177,98 @@ function files(n: number) {
         >
           Add everything to Collection
         </BaseButton>
+      </div>
+      <!-- Large while the Inbox is empty; a single line once it has songs, so
+           they come first. -->
+      <div
+        class="flex items-center rounded-2xl border-2 border-dashed"
+        :class="[
+          compact ? 'gap-3 px-4 py-2' : 'flex-col gap-3 p-8 text-center phone:p-5',
+          dragging ? 'border-member bg-member-soft' : 'border-line bg-panel',
+        ]"
+        @dragenter.prevent="dragging = true"
+        @dragover.prevent="dragging = true"
+        @dragleave.self="dragging = false"
+        @drop.prevent="drop"
+      >
+        <Upload :size="compact ? 18 : 28" class="shrink-0 text-member" aria-hidden="true" />
+        <div
+          v-if="importing"
+          :class="
+            compact
+              ? 'flex min-h-8 flex-1 items-center gap-3'
+              : 'flex w-full max-w-[360px] flex-col gap-2'
+          "
+          role="status"
+        >
+          <p class="font-bold" :class="{ 'text-sm': compact }">{{ progress }}</p>
+          <div
+            class="h-1.5 overflow-hidden rounded-full bg-line"
+            :class="{ 'w-40 shrink-0': compact }"
+            role="progressbar"
+            aria-label="Import progress"
+            :aria-valuemax="inbox.importJob?.total || undefined"
+            :aria-valuenow="inbox.importJob?.total ? inbox.importJob.done : undefined"
+          >
+            <div
+              class="h-full rounded-full bg-member transition-[width]"
+              :class="{ 'w-1/3 animate-pulse': !inbox.importJob?.total }"
+              :style="
+                inbox.importJob?.total
+                  ? { width: `${(100 * inbox.importJob.done) / inbox.importJob.total}%` }
+                  : {}
+              "
+            />
+          </div>
+          <p v-if="!compact" class="text-sm text-muted">
+            It carries on if you leave this page. The songs appear below as they arrive.
+          </p>
+        </div>
+        <template v-else>
+          <p class="font-bold" :class="{ 'flex-1 text-sm': compact }">
+            {{ isPhone ? 'Songs or a zip' : 'Drop songs or a zip here' }}
+          </p>
+          <BaseButton :small="compact" @click="picker?.click()">Choose files</BaseButton>
+          <p v-if="!compact" class="max-w-[56ch] text-sm text-muted">
+            MP3, AAC, Apple Lossless, FLAC, Ogg and Opus, or a zip of them, such as a Bandcamp
+            download. A cover image next to the songs becomes their artwork.
+          </p>
+        </template>
+        <input
+          ref="picker"
+          type="file"
+          multiple
+          accept="audio/*,.m4a,.flac,.ogg,.opus,.zip,image/jpeg,image/png"
+          class="hidden"
+          @change="importFiles(($event.target as HTMLInputElement).files)"
+        />
+      </div>
+
+      <div
+        v-if="result || error || inbox.importError || inbox.importJob?.status === 'failed'"
+        role="status"
+        class="flex flex-col gap-1 text-[15px]"
+      >
+        <p v-if="error" class="text-danger">{{ error }}</p>
+        <p v-if="inbox.importError" class="text-danger">{{ inbox.importError }}</p>
+        <p v-if="inbox.importJob?.status === 'failed'" class="text-danger">
+          The Import stopped: {{ inbox.importJob.error }}
+        </p>
+        <template v-if="result">
+          <p>Imported {{ songs(result.added) }} into your Inbox.</p>
+          <p v-for="skip in result.skipped" :key="skip.name" class="text-warning">
+            Skipped {{ skip.name }}: {{ skip.reason }}
+          </p>
+          <details v-if="result.ignored.length" class="text-sm text-muted">
+            <summary class="cursor-pointer">
+              Left out {{ files(result.ignored.length) }} that
+              {{ result.ignored.length === 1 ? "isn't" : "aren't" }} music
+            </summary>
+            <ul class="mt-1 ml-5 list-disc">
+              <li v-for="name in result.ignored" :key="name">{{ name }}</li>
+            </ul>
+          </details>
+        </template>
       </div>
       <p
         v-for="line in statuses"
