@@ -68,16 +68,31 @@ def test_any_member_can_stream_any_collection_track(
     assert mette.get(f"/api/tracks/{track_id}/stream").status_code == 200
 
 
-def test_inbox_and_unknown_tracks_do_not_stream(
-    michael: TestClient, make_audio: AudioFactory
+def test_a_member_plays_songs_in_their_own_inbox(
+    michael: TestClient, make_audio: AudioFactory, settings: Settings
 ) -> None:
     upload(michael, make_audio("mp3", **WALK_OF_LIFE))
     (in_inbox,) = inbox_ids(michael)
 
-    for track_id in (in_inbox, 9999):
-        response = michael.get(f"/api/tracks/{track_id}/stream")
+    response = michael.get(f"/api/tracks/{in_inbox}/stream")
+
+    assert response.status_code == 200
+    (path,) = files_under(settings.inbox_dir)
+    assert response.content == (settings.inbox_dir / path).read_bytes()
+
+
+def test_nobody_else_plays_an_inbox_song(
+    michael: TestClient, make_audio: AudioFactory
+) -> None:
+    upload(michael, make_audio("mp3", **WALK_OF_LIFE))
+    (in_inbox,) = inbox_ids(michael)
+    mette = other_device(michael, "mette")
+
+    for client, track_id in ((mette, in_inbox), (michael, 9999)):
+        response = client.get(f"/api/tracks/{track_id}/stream")
         assert response.status_code == 404
         assert response.json() == {"detail": "Not in the Collection."}
+    assert mette.get("/api/tracks", params={"ids": [in_inbox]}).json() == {"tracks": []}
 
 
 def test_playing_to_the_end_counts_a_play_for_me_only(

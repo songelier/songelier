@@ -23,6 +23,7 @@ from sqlalchemy import (
     case,
     column,
     func,
+    or_,
     select,
     table,
     text,
@@ -112,6 +113,7 @@ class TrackRow(BaseModel):
     plays: int
     last_played: datetime | None
     added_at: datetime | None  # to the Member's Library
+    in_inbox: bool  # still in the Member's own Inbox, such as a song playing from it
 
 
 class TrackPage(BaseModel):
@@ -146,11 +148,16 @@ def match_query(search: str) -> str | None:
     return " ".join(f'"{word}"*' for word in words) or None
 
 
-def _scoped(statement: Select, member: Member, scope: Scope) -> Select:
-    statement = statement.outerjoin(
+def _with_entry(statement: Select, member: Member) -> Select:
+    """Joined with the Member's Library entry for each Track, if any."""
+    return statement.outerjoin(
         LibraryEntry,
         and_(LibraryEntry.track_id == Track.id, LibraryEntry.member_id == member.id),
-    ).where(Track.in_inbox.is_(False))
+    )
+
+
+def _scoped(statement: Select, member: Member, scope: Scope) -> Select:
+    statement = _with_entry(statement, member).where(Track.in_inbox.is_(False))
     if scope.library_only:
         statement = statement.where(LibraryEntry.track_id.is_not(None))
     if scope.album is not None:
@@ -213,9 +220,17 @@ def _rows(db: Session, statement: Select) -> list[TrackRow]:
             plays=entry.plays if entry else 0,
             last_played=entry.last_played if entry else None,
             added_at=entry.added_at if entry else None,
+            in_inbox=track.in_inbox,
         )
         for track, entry, importer in db.execute(statement).all()
     ]
+
+
+def _member_data(member: Member) -> Select:
+    """Tracks with the Member's Library entry and their importer's name."""
+    return _with_entry(select(Track, LibraryEntry, Member.username), member).outerjoin(
+        Member, Member.id == Track.imported_by_id
+    )
 
 
 def _with_member_data(member: Member, scope: Scope) -> Select:
@@ -270,15 +285,17 @@ def track_ids(
     return list(db.scalars(statement.order_by(*_order(sort, descending))))
 
 
-def tracks_by_id(db: Session, member: Member, ids: list[int]) -> list[TrackRow]:
-    """The Collection Tracks among the ids, in the order asked."""
-    everything = Scope(library_only=False)
-    found = {
-        row.id: row
-        for row in _rows(
-            db, _with_member_data(member, everything).where(Track.id.in_(ids))
-        )
-    }
+def tracks_by_id(
+    db: Session, member: Member, ids: list[int], *, own_inbox: bool = False
+) -> list[TrackRow]:
+    """The Collection Tracks among the ids, in the order asked; with
+    `own_inbox`, also those in the Member's own Inbox, such as songs playing
+    from it."""
+    shown = Track.in_inbox.is_(False)
+    if own_inbox:
+        shown = or_(shown, Track.imported_by_id == member.id)
+    statement = _member_data(member).where(Track.id.in_(ids), shown)
+    found = {row.id: row for row in _rows(db, statement)}
     return [found[i] for i in ids if i in found]
 
 

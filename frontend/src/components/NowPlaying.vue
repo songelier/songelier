@@ -65,6 +65,9 @@ const menuButton = ref<HTMLButtonElement>()
 const menu = computed<MenuItem[]>(() => {
   const playing = song.value
   if (!playing) return []
+  // Not in the Collection yet: no Album page to show, nor Playlists to add to.
+  if (playing.inInbox)
+    return [{ label: 'Show Inbox', action: () => void router.replace({ name: 'import' }) }]
   const scope = playing.inLibrary ? 'library' : 'collection'
   const album = playing.albumKey
   // In place of the player, so that Back doesn't open it again.

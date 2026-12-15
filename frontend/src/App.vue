@@ -78,8 +78,9 @@ watch(
 )
 
 // A saved Collection edit, a new cover or added songs change what is shown of
-// them. Also when it failed, as some songs may have been changed by then.
-const changesSongs = ['edit_collection', 'set_artwork', 'add_to_collection']
+// them; an Inbox edit, the song playing from there. Also when it failed, as
+// some songs may have been changed by then.
+const changesSongs = ['edit_collection', 'edit_tags', 'set_artwork', 'add_to_collection']
 watch(
   () => jobs.jobs.filter((job) => changesSongs.includes(job.kind) && !isActive(job)),
   (now, before = []) => {

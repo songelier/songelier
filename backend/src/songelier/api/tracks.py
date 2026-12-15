@@ -1,6 +1,8 @@
-"""Single Tracks of the Collection: looking them up and streaming their audio."""
+"""Single Tracks of the Collection, or of the Member's own Inbox: looking them
+up and streaming their audio."""
 
 import logging
+from pathlib import Path
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
@@ -27,16 +29,30 @@ def look_up(
     ids: Annotated[list[int], Query(max_length=500)],
 ) -> Tracks:
     """Tracks by id, in the order asked, e.g. the songs coming up in the
-    player's queue. Ids not in the Collection are left out."""
-    return Tracks(tracks=tracks_by_id(db, member, ids))
+    player's queue. Ids neither in the Collection nor in the Member's own
+    Inbox are left out."""
+    return Tracks(tracks=tracks_by_id(db, member, ids, own_inbox=True))
+
+
+def _playable(
+    db: Db, storage: StorageDep, member: CurrentMember, track_id: int
+) -> tuple[Track, Path]:
+    """A Track of the Collection, or of the Member's own Inbox, and its file."""
+    track = db.get(Track, track_id)
+    if track is not None and track.in_inbox and track.imported_by_id == member.id:
+        return track, storage.inbox_file(track.path)
+    (track,) = collection_tracks(db, [track_id])
+    return track, storage.music_file(track.path)
 
 
 @router.get("/{track_id}/stream")
-def stream(track_id: int, db: Db, storage: StorageDep) -> FileResponse:
-    """The audio of any Track in the Collection: the original file, or for
-    Apple Lossless a cached FLAC version, since only Safari plays ALAC."""
-    (track,) = collection_tracks(db, [track_id])
-    path = storage.music_file(track.path)
+def stream(
+    track_id: int, member: CurrentMember, db: Db, storage: StorageDep
+) -> FileResponse:
+    """The audio of any Track in the Collection, or in the Member's own Inbox:
+    the original file, or for Apple Lossless a cached FLAC version, since only
+    Safari plays ALAC."""
+    track, path = _playable(db, storage, member, track_id)
     if track.codec == "alac":
         try:
             path = storage.transcode_cache.flac_version(track.id, path)
@@ -66,12 +82,7 @@ def artwork(
 ) -> Response:
     """The picture embedded in the Track's file: one in the Collection, or in
     the Member's own Inbox. With a size, fitted within that many pixels."""
-    track = db.get(Track, track_id)
-    if track is not None and track.in_inbox and track.imported_by_id == member.id:
-        path = storage.inbox_file(track.path)
-    else:
-        (track,) = collection_tracks(db, [track_id])
-        path = storage.music_file(track.path)
+    _, path = _playable(db, storage, member, track_id)
     answer = artwork_response(request, path, size)
     if answer is None:
         raise NotFound("No artwork.")

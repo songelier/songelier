@@ -74,9 +74,15 @@ def test_tracks_are_looked_up_by_id_in_the_order_asked(
 
     assert response.status_code == 200
     tracks = response.json()["tracks"]
-    assert [t["title"] for t in tracks] == ["Walk of Life", "So Far Away"]
+    # My own Inbox's songs too, as they play from there; unknown ids are left out.
+    assert [t["title"] for t in tracks] == [
+        "Walk of Life",
+        "Still in my Inbox",
+        "So Far Away",
+    ]
     assert tracks[0]["in_library"] is True
     assert tracks[0]["artist"] == "Dire Straits"
+    assert [t["in_inbox"] for t in tracks] == [False, True, False]
 
 
 def test_list_ids_sort_by_who_imported(

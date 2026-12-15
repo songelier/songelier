@@ -7,6 +7,8 @@ from conftest import (
     AudioFactory,
     add_song,
     files_under,
+    inbox_ids,
+    upload,
 )
 from fastapi.testclient import TestClient
 from mutagen.flac import FLAC
@@ -88,3 +90,17 @@ def test_a_failed_conversion_leaves_nothing_half_written(
     assert (
         files_under(settings.transcode_cache) == []
     )  # no half-written temp files either
+
+
+def test_alac_in_the_inbox_plays_too_and_its_flac_goes_when_discarded(
+    michael: TestClient, make_audio: AudioFactory, settings: Settings
+) -> None:
+    upload(michael, make_audio("alac", seconds=2.0, **WALK_OF_LIFE))
+    (track_id,) = inbox_ids(michael)
+
+    response = michael.get(f"/api/tracks/{track_id}/stream")
+    assert response.headers["content-type"] == "audio/flac"
+    assert files_under(settings.transcode_cache) == [f"flac/{track_id}.flac"]
+
+    michael.post("/api/inbox/discard", json={"track_ids": [track_id]})
+    assert files_under(settings.transcode_cache) == []

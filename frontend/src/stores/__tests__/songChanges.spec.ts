@@ -43,6 +43,7 @@ function track(id: number): TrackRow {
     imported_by: 'michael',
     imported_at: '2026-12-11T09:00:00',
     in_library: true,
+    in_inbox: false,
     rating: 0,
     mark: null,
     plays: 0,

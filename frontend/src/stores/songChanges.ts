@@ -132,6 +132,12 @@ export async function songsSaved({ covers = false } = {}): Promise<void> {
   await Promise.all([reloadLists(), usePlayerStore().refresh()])
 }
 
+/** Songs are gone from the Inbox: only the player can have them, playing
+ * from there. */
+export function songsDiscarded(ids: number[]): void {
+  usePlayerStore().forget(ids.map(String))
+}
+
 /** Songs are gone from the Collection. */
 export async function songsDeleted(ids: number[]): Promise<void> {
   usePlayerStore().forget(ids.map(String))

@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { Upload } from '@lucide/vue'
+import { Upload, X } from '@lucide/vue'
 import { computed, onMounted, ref, watch } from 'vue'
 
 import AppDialog from '@/components/AppDialog.vue'
 import BaseButton from '@/components/BaseButton.vue'
+import InboxActions from '@/components/InboxActions.vue'
 import InboxAlbums from '@/components/InboxAlbums.vue'
 import InboxSongs from '@/components/InboxSongs.vue'
 import SegmentedControl from '@/components/SegmentedControl.vue'
@@ -11,8 +12,9 @@ import TagEditor from '@/components/TagEditor.vue'
 import { inboxSongs, type InboxSort, type InboxSortKey } from '@/inboxSongs'
 import { isPhone } from '@/phone'
 import { useSelection } from '@/selection'
-import { useInboxStore, type InboxTrack, type TagChanges } from '@/stores/inbox'
+import { inboxSongRow, useInboxStore, type InboxTrack, type TagChanges } from '@/stores/inbox'
 import { describeJob, isActive, type Job } from '@/stores/jobs'
+import { usePlayerStore } from '@/stores/player'
 import { usePreferencesStore } from '@/stores/preferences'
 
 const inbox = useInboxStore()
@@ -75,6 +77,15 @@ watch(tracks, (now) => {
     selected.value = new Set([...selected.value].filter((id) => present.has(id)))
   }
 })
+
+// Playing songs from the Inbox, to hear them before adding them, in the order
+// shown. `name` is what the player says they play from.
+const player = usePlayerStore()
+
+function play(ids: number[], name: string) {
+  const rows = tracks.value.filter((t) => ids.includes(t.id)).map(inboxSongRow)
+  if (rows[0]) player.playList(rows, rows[0].id, name)
+}
 
 // Discarding deletes the files, so it asks first about these songs.
 const discarding = ref<number[] | null>(null)
@@ -276,6 +287,7 @@ function files(n: number) {
           @find-cover="(ids) => edit(ids, true)"
           @add="(ids) => run(() => inbox.addToCollection(ids))"
           @discard="(ids) => run(() => inbox.discard(ids))"
+          @play="play"
         />
       </div>
 
@@ -286,19 +298,22 @@ function files(n: number) {
         aria-label="Selected songs"
       >
         <span class="mr-auto text-sm font-bold phone:w-full">{{ selected.size }} selected</span>
-        <BaseButton small @click="edit(selectedIds())">Edit…</BaseButton>
-        <BaseButton small variant="danger" :disabled="busy" @click="discarding = selectedIds()">
-          Discard…
-        </BaseButton>
-        <BaseButton
-          small
-          variant="primary"
-          :disabled="busy"
-          @click="run(() => inbox.addToCollection(selectedIds()))"
+        <InboxActions
+          name="the selected songs"
+          :busy="busy"
+          @play="play(selectedIds(), 'Inbox')"
+          @add="run(() => inbox.addToCollection(selectedIds()))"
+          @edit="edit(selectedIds())"
+          @discard="discarding = selectedIds()"
+        />
+        <button
+          class="grid size-8 place-items-center rounded-full text-muted hover:bg-member-soft phone:size-11"
+          aria-label="Clear the selection"
+          title="Clear the selection"
+          @click="clear"
         >
-          Add to Collection
-        </BaseButton>
-        <BaseButton small variant="quiet" @click="clear">Clear</BaseButton>
+          <X :size="16" aria-hidden="true" />
+        </button>
       </div>
     </section>
 

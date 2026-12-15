@@ -31,6 +31,8 @@ export interface SongRow {
   inLibrary?: boolean
   /** A place in a Playlist, which tells repeats of a song apart. */
   entryId?: string
+  /** Still in the Member's own Inbox: playing from there. */
+  inInbox?: boolean
 }
 
 /** What identifies a row in a list: its Playlist entry, or else its song. */

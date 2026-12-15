@@ -1,14 +1,15 @@
 <script setup lang="ts">
-// The Inbox shown Album by Album, like the Albums view: the cover on the left
-// with Add to Collection and a menu of the Album's actions, what's wrong with
-// it below; the songs on the right, with what's wrong with each. Songs are
-// selected as in the song lists; double-click one to edit its tags.
+// The Inbox shown Album by Album, like the Albums view: the cover on the left,
+// which edits the Album, with round buttons to play it, add it to the
+// Collection, edit it and discard it, and what's wrong with it below; the
+// songs on the right, with what's wrong with each. Songs are selected as in
+// the song lists; double-click one to edit its tags.
 // Presentational: the parent owns the selection and the actions.
-import { TriangleAlert } from '@lucide/vue'
+import { Pencil, TriangleAlert } from '@lucide/vue'
 import { computed, ref } from 'vue'
 
 import BaseButton from './BaseButton.vue'
-import MenuButton from './MenuButton.vue'
+import InboxActions from './InboxActions.vue'
 import { coverUrl, formatDuration, listLength, songCount } from '@/music'
 import { isPhone } from '@/phone'
 import { gestureOf, type SelectGesture } from '@/selection'
@@ -29,9 +30,11 @@ const emit = defineEmits<{
   findCover: [ids: number[]]
   add: [ids: number[]]
   discard: [ids: number[]]
+  /** Play the songs, from the first; `name` is what they are played from. */
+  play: [ids: number[], name: string]
 }>()
 
-// Discarding a whole Album deletes its files, so the menu asks first.
+// Discarding a whole Album deletes its files, so it asks first.
 const confirming = ref<string | null>(null)
 
 const blocks = computed(() =>
@@ -61,10 +64,6 @@ const blocks = computed(() =>
         label: discs.length > 1 ? `Disc ${disc}` : '',
         tracks: album.tracks.filter((t) => (t.disc_number ?? 1) === disc),
       })),
-      menu: [
-        { label: 'Edit Album…', action: () => emit('edit', ids) },
-        { label: 'Discard Album…', danger: true, action: () => (confirming.value = key) },
-      ],
     }
   }),
 )
@@ -82,19 +81,38 @@ const blocks = computed(() =>
         <h2 v-if="isPhone" class="mb-3 font-display text-xl leading-tight font-bold">
           {{ block.title }}
         </h2>
-        <img
-          v-if="block.cover"
-          :src="coverUrl(block.cover.id, 'medium')"
-          alt=""
-          loading="lazy"
-          class="aspect-square w-full rounded-md bg-mist object-cover shadow-sm phone:w-40"
-        />
+        <!-- Clicking the cover edits the Album, as fixing it is what the
+             Inbox is for (elsewhere it plays); pointing at it shows a pencil.
+             For the mouse only: the pencil button below does the same for
+             keyboards and screen readers. Not while the Album is on its way. -->
         <div
-          v-else
-          class="grid aspect-square w-full place-items-center rounded-md bg-member-soft phone:w-40 font-display text-5xl font-bold text-member"
-          aria-hidden="true"
+          class="group relative overflow-hidden rounded-md shadow-sm phone:w-40"
+          :class="{ 'cursor-pointer': !block.adding }"
+          @click="!block.adding && emit('edit', block.ids)"
         >
-          {{ block.title.charAt(0) }}
+          <img
+            v-if="block.cover"
+            :src="coverUrl(block.cover.id, 'medium')"
+            alt=""
+            loading="lazy"
+            class="aspect-square w-full bg-mist object-cover"
+          />
+          <div
+            v-else
+            class="grid aspect-square w-full place-items-center bg-member-soft font-display text-5xl font-bold text-member"
+            aria-hidden="true"
+          >
+            {{ block.title.charAt(0) }}
+          </div>
+          <div
+            v-if="!block.adding"
+            class="absolute inset-0 grid place-items-center bg-black/25 opacity-0 transition-opacity group-hover:opacity-100"
+            aria-hidden="true"
+          >
+            <span class="grid size-14 place-items-center rounded-full bg-panel text-ink shadow-lg">
+              <Pencil :size="24" />
+            </span>
+          </div>
         </div>
 
         <div v-if="confirming === block.key" class="mt-3 flex flex-col gap-2" role="group">
@@ -113,17 +131,17 @@ const blocks = computed(() =>
             </BaseButton>
           </div>
         </div>
-        <div v-else class="mt-3 flex items-center gap-2">
-          <BaseButton
-            small
-            variant="primary"
-            :disabled="busy || block.adding"
-            @click="emit('add', block.ids)"
-          >
-            {{ block.adding ? 'Adding…' : 'Add to Collection' }}
-          </BaseButton>
-          <MenuButton v-if="!block.adding" :label="`More for ${block.title}`" :items="block.menu" />
-        </div>
+        <InboxActions
+          v-else
+          class="mt-3"
+          :name="block.title"
+          :adding="block.adding"
+          :busy="busy"
+          @play="emit('play', block.ids, block.title)"
+          @add="emit('add', block.ids)"
+          @edit="emit('edit', block.ids)"
+          @discard="confirming = block.key"
+        />
 
         <p
           v-for="line in block.details"

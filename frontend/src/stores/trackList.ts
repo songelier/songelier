@@ -24,6 +24,8 @@ export interface TrackRow {
   mark: Mark | null
   plays: number
   added_at: string | null
+  /** Still in the Member's own Inbox, such as a song playing from it. */
+  in_inbox: boolean
 }
 
 interface TrackPage {
@@ -53,6 +55,7 @@ export function toSongRow(t: TrackRow): SongRow {
     importedBy: t.imported_by ?? '',
     importedAt: t.imported_at,
     inLibrary: t.in_library,
+    inInbox: t.in_inbox,
   }
 }
 

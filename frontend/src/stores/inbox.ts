@@ -2,7 +2,9 @@ import { computed, ref, watch } from 'vue'
 import { defineStore } from 'pinia'
 
 import { api, ApiError, uploadRefusal } from '@/api'
+import type { SongRow } from '@/music'
 import { isActive, useJobsStore, type Job } from './jobs'
+import { songsDiscarded } from './songChanges'
 
 export interface InboxTrack extends Tags {
   id: number
@@ -28,6 +30,25 @@ export interface Tags {
 }
 
 export type TagChanges = Partial<Tags>
+
+/** An Inbox song as the player shows it. A song without a title shows its
+ * file's name, as in the Inbox. */
+export function inboxSongRow(track: InboxTrack): SongRow {
+  return {
+    id: String(track.id),
+    title: track.title || track.source_name,
+    artist: track.artist,
+    album: track.album,
+    year: track.year,
+    discNumber: track.disc_number,
+    trackNumber: track.track_number,
+    seconds: track.seconds,
+    rating: 0,
+    plays: 0,
+    hasArtwork: track.has_artwork,
+    inInbox: true,
+  }
+}
 
 export interface InboxAlbum {
   album: string
@@ -156,6 +177,7 @@ export const useInboxStore = defineStore('inbox', () => {
   async function discard(ids: number[]): Promise<string | null> {
     try {
       await api('/inbox/discard', { method: 'POST', body: { track_ids: ids } })
+      songsDiscarded(ids)
       return null
     } catch (error) {
       return message(error, "Couldn't discard the songs.")

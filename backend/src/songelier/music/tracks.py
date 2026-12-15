@@ -66,4 +66,4 @@ def delete_tracks(db: Session, storage: Storage, tracks: Iterable[Track]) -> Non
             storage.discard_from_inbox(path)
         else:
             storage.delete_from_music_folder(path)
-            storage.transcode_cache.forget(track_id)
+        storage.transcode_cache.forget(track_id)
