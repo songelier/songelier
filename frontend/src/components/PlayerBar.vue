@@ -2,7 +2,8 @@
 // The persistent player: transport on the left, an LCD-style display in the
 // centre, queue controls on the right, all on the Member's colour. Lives
 // outside the router so navigation never stops playback. Presentational: the
-// app shell connects it to the player store.
+// app shell connects it to the player store, and puts the jobs indicator into
+// the display.
 import {
   ListMusic,
   Pause,
@@ -102,41 +103,45 @@ function number(event: Event) {
 
     <div
       class="flex min-h-14 items-center gap-3 rounded-[10px] bg-lcd py-1.5 pr-3.5 pl-1.5 text-ink shadow-[inset_0_1px_3px_rgb(0_0_0/0.18)]"
-      role="status"
     >
-      <template v-if="nowPlaying">
-        <img
-          v-if="nowPlaying.artworkUrl"
-          :src="nowPlaying.artworkUrl"
-          alt=""
-          class="h-11 w-11 shrink-0 rounded object-cover"
-        />
-        <div v-else class="h-11 w-11 shrink-0 rounded bg-member-soft" aria-hidden="true"></div>
-        <div class="min-w-0 flex-1 text-center leading-snug">
-          <div class="truncate text-[15px] font-bold">{{ nowPlaying.title }}</div>
-          <div class="truncate text-[13px] text-muted">
-            {{ nowPlaying.artist }} — {{ nowPlaying.album }}
+      <div class="flex min-w-0 flex-1 items-center gap-3" role="status">
+        <template v-if="nowPlaying">
+          <img
+            v-if="nowPlaying.artworkUrl"
+            :src="nowPlaying.artworkUrl"
+            alt=""
+            class="h-11 w-11 shrink-0 rounded object-cover"
+          />
+          <div v-else class="h-11 w-11 shrink-0 rounded bg-member-soft" aria-hidden="true"></div>
+          <div class="min-w-0 flex-1 text-center leading-snug">
+            <div class="truncate text-[15px] font-bold">{{ nowPlaying.title }}</div>
+            <div class="truncate text-[13px] text-muted">
+              {{ nowPlaying.artist }} — {{ nowPlaying.album }}
+            </div>
+            <p v-if="error" class="text-xs text-danger" role="alert">{{ error }}</p>
+            <div v-else class="mt-0.5 flex items-center gap-2 text-xs text-muted tabular-nums">
+              <span>{{ formatDuration(nowPlaying.elapsed) }}</span>
+              <input
+                type="range"
+                class="bar seek flex-1"
+                aria-label="Position"
+                min="0"
+                :max="nowPlaying.seconds"
+                step="any"
+                :value="nowPlaying.elapsed"
+                :aria-valuetext="formatDuration(nowPlaying.elapsed)"
+                :style="fill(nowPlaying.elapsed, nowPlaying.seconds)"
+                @input="emit('seek', number($event))"
+              />
+              <span>-{{ formatDuration(nowPlaying.seconds - nowPlaying.elapsed) }}</span>
+            </div>
           </div>
-          <p v-if="error" class="text-xs text-danger" role="alert">{{ error }}</p>
-          <div v-else class="mt-0.5 flex items-center gap-2 text-xs text-muted tabular-nums">
-            <span>{{ formatDuration(nowPlaying.elapsed) }}</span>
-            <input
-              type="range"
-              class="bar seek flex-1"
-              aria-label="Position"
-              min="0"
-              :max="nowPlaying.seconds"
-              step="any"
-              :value="nowPlaying.elapsed"
-              :aria-valuetext="formatDuration(nowPlaying.elapsed)"
-              :style="fill(nowPlaying.elapsed, nowPlaying.seconds)"
-              @input="emit('seek', number($event))"
-            />
-            <span>-{{ formatDuration(nowPlaying.seconds - nowPlaying.elapsed) }}</span>
-          </div>
-        </div>
-      </template>
-      <p v-else class="flex-1 text-center text-sm text-muted">Nothing playing</p>
+        </template>
+        <p v-else class="flex-1 text-center text-sm text-muted">Nothing playing</p>
+      </div>
+      <!-- What else is going on, such as the Member's background jobs. Takes no
+           room when empty, so the song stays where it is. -->
+      <slot name="jobs" />
     </div>
 
     <div class="flex items-center justify-end gap-2">

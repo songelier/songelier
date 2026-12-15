@@ -9,6 +9,7 @@ import { RouterView, useRoute, useRouter } from 'vue-router'
 
 import AppSidebar from '@/components/AppSidebar.vue'
 import DuplicatesDialog from '@/components/DuplicatesDialog.vue'
+import JobsIndicator from '@/components/JobsIndicator.vue'
 import MiniPlayer from '@/components/MiniPlayer.vue'
 import NowPlaying from '@/components/NowPlaying.vue'
 import PlayerBar from '@/components/PlayerBar.vue'
@@ -226,7 +227,9 @@ async function logOut() {
         @shuffle="player.setShuffle(!player.shuffle)"
         @repeat="player.cycleRepeat"
         @up-next="upNextOpen = !upNextOpen"
-      />
+      >
+        <template #jobs><JobsIndicator /></template>
+      </PlayerBar>
     </div>
     <DuplicatesDialog
       v-if="playlists.duplicates"

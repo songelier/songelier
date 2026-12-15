@@ -95,7 +95,8 @@ function back() {
       <BrowseSearch v-if="scope" :scope="scope" class="phone:order-1" />
       <div v-else class="phone:hidden"></div>
       <div class="flex items-center gap-2 justify-self-end phone:contents">
-        <JobsIndicator />
+        <!-- Elsewhere it is in the player bar's display. -->
+        <JobsIndicator v-if="isPhone" />
         <slot name="tools" />
         <ViewSwitch v-if="scope" :scope="scope" class="phone:order-2 phone:w-full" />
       </div>

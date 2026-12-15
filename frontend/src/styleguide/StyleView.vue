@@ -178,8 +178,8 @@ function sortBy(key: SortKey) {
         <div>
           <h3 class="piece">Work in progress</h3>
           <p class="mb-2 text-sm text-muted">
-            Beside Songs, Albums and Artists while background jobs run. It turns until it knows how
-            much there is to do.
+            In the player's display while background jobs run (on a phone, beside Songs, Albums and
+            Artists). It turns until it knows how much there is to do.
           </p>
           <div class="flex items-center gap-4">
             <ProgressRing :done="0" :total="0" />
@@ -215,8 +215,14 @@ function sortBy(key: SortKey) {
           </div>
         </div>
         <div class="md:col-span-3">
-          <h3 class="piece">Player with nothing playing</h3>
-          <PlayerBar class="rounded-xl" />
+          <h3 class="piece">Player with nothing playing, while background jobs run</h3>
+          <PlayerBar class="rounded-xl">
+            <template #jobs>
+              <span class="grid h-8 w-8 place-items-center"
+                ><ProgressRing :done="18" :total="40"
+              /></span>
+            </template>
+          </PlayerBar>
         </div>
       </div>
     </div>
