@@ -1,6 +1,6 @@
 <script setup lang="ts">
-// Music (My Library and the Collection), then Playlists, laid out alike; the
-// Member row sits quietly at the bottom. Songs dragged onto a Playlist are
+// Music (My Library, the Collection and Import), then Playlists, laid out
+// alike; the Member row sits quietly at the bottom. Songs dragged onto a Playlist are
 // added to it, and onto "New playlist" make a new one of them.
 import { ListMusic, Plus, Upload } from '@lucide/vue'
 import { nextTick, ref } from 'vue'
@@ -100,6 +100,23 @@ function saveName(playlist: { id: number; name: string }) {
             {{ scope.name }}
           </RouterLink>
         </li>
+        <li>
+          <RouterLink
+            :to="{ name: 'import' }"
+            class="flex w-full items-center gap-2.5 rounded-lg px-3.5 py-[7px] text-left hover:bg-mist"
+            active-class="current"
+          >
+            <Upload :size="16" aria-hidden="true" class="shrink-0" />
+            Import
+            <span
+              v-if="inboxCount"
+              class="ml-auto rounded-full bg-member px-1.5 text-xs leading-5 text-on-member"
+              :title="`${inboxCount} waiting in your Inbox`"
+            >
+              {{ inboxCount }}<span class="sr-only"> waiting in your Inbox</span>
+            </span>
+          </RouterLink>
+        </li>
       </ul>
     </nav>
 
@@ -158,21 +175,13 @@ function saveName(playlist: { id: number; name: string }) {
       </li>
     </ul>
 
-    <RouterLink
-      :to="{ name: 'import' }"
-      class="mt-auto inline-flex h-10 w-full items-center justify-center gap-2 rounded-[10px] border border-line bg-panel px-4 font-bold whitespace-nowrap hover:bg-mist"
-      active-class="border-member"
-    >
-      <Upload :size="16" aria-hidden="true" /> Import music
-      <span
-        v-if="inboxCount"
-        class="rounded-full bg-member px-1.5 text-xs leading-5 text-on-member"
-        :title="`${inboxCount} waiting in your Inbox`"
-      >
-        {{ inboxCount }}<span class="sr-only"> waiting in your Inbox</span>
-      </span>
-    </RouterLink>
-    <MemberRow v-if="memberName" :name="memberName" :admin="admin" @log-out="emit('logOut')" />
+    <MemberRow
+      v-if="memberName"
+      class="mt-auto"
+      :name="memberName"
+      :admin="admin"
+      @log-out="emit('logOut')"
+    />
   </aside>
 </template>
 
