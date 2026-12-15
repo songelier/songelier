@@ -101,8 +101,10 @@ function number(event: Event) {
       </label>
     </div>
 
+    <!-- As tall as a song playing (title, artist and position) also while
+         nothing plays, so the bar doesn't grow when a song starts. -->
     <div
-      class="flex min-h-14 items-center gap-3 rounded-[10px] bg-lcd py-1.5 pr-3.5 pl-1.5 text-ink shadow-[inset_0_1px_3px_rgb(0_0_0/0.18)]"
+      class="flex min-h-[70px] items-center gap-3 rounded-[10px] bg-lcd py-1.5 pr-3.5 pl-1.5 text-ink shadow-[inset_0_1px_3px_rgb(0_0_0/0.18)]"
     >
       <div class="flex min-w-0 flex-1 items-center gap-3" role="status">
         <template v-if="nowPlaying">
