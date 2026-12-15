@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // A phone's navigation, in place of the sidebar: My Library, the Collection,
 // Playlists, and everything else under More.
-import { Ellipsis, Library, ListMusic, Music } from '@lucide/vue'
+import { Ellipsis, ListMusic } from '@lucide/vue'
 import { computed, ref } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 
@@ -15,9 +15,8 @@ const emit = defineEmits<{ logOut: [] }>()
 const route = useRoute()
 const router = useRouter()
 const scopes = useScopeLinks()
-const icons = { library: Music, collection: Library }
 const tabs = computed(() => [
-  ...scopes.value.map((s) => ({ ...s, icon: icons[s.scope] })),
+  ...scopes.value,
   {
     name: 'Playlists',
     icon: ListMusic,

@@ -1,7 +1,7 @@
 <script setup lang="ts">
-// My Library / Collection is the main switch; Playlists below; the Member row
-// sits quietly at the bottom. Songs dragged onto a Playlist are added to it,
-// and onto "New playlist" make a new one of them.
+// Music (My Library and the Collection), then Playlists, laid out alike; the
+// Member row sits quietly at the bottom. Songs dragged onto a Playlist are
+// added to it, and onto "New playlist" make a new one of them.
 import { ListMusic, Plus, Upload } from '@lucide/vue'
 import { nextTick, ref } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
@@ -86,23 +86,24 @@ function saveName(playlist: { id: number; name: string }) {
   <aside
     class="flex min-h-0 flex-col gap-2 overflow-auto border-r border-line bg-panel px-4 py-[18px]"
   >
-    <nav class="flex flex-col gap-1" aria-label="Browse">
-      <RouterLink
-        v-for="scope in scopes"
-        :key="scope.name"
-        :to="scope.to"
-        class="scope flex flex-col rounded-[10px] border-l-4 border-transparent px-3.5 py-2.5 hover:bg-mist"
-        :class="{ 'scope-active': scope.active }"
-        :aria-current="scope.active ? 'page' : undefined"
-      >
-        <span class="font-display text-[22px] leading-tight font-[650] tracking-tight">{{
-          scope.name
-        }}</span>
-        <span class="text-sm text-muted">{{ scope.hint }}</span>
-      </RouterLink>
+    <nav aria-label="Music">
+      <h2 class="mx-3.5 mb-0.5 font-display text-[15px] font-[650] text-muted">Music</h2>
+      <ul>
+        <li v-for="scope in scopes" :key="scope.name">
+          <RouterLink
+            :to="scope.to"
+            class="flex w-full items-center gap-2.5 rounded-lg px-3.5 py-[7px] text-left hover:bg-mist"
+            :class="{ current: scope.active }"
+            :aria-current="scope.active ? 'page' : undefined"
+          >
+            <component :is="scope.icon" :size="16" aria-hidden="true" class="shrink-0" />
+            {{ scope.name }}
+          </RouterLink>
+        </li>
+      </ul>
     </nav>
 
-    <h2 class="mx-3.5 mt-4 mb-0.5 font-display text-[15px] font-[650] text-muted">Playlists</h2>
+    <h2 class="mx-3.5 mt-2 mb-0.5 font-display text-[15px] font-[650] text-muted">Playlists</h2>
     <ul>
       <li v-for="playlist in playlists" :key="playlist.id" class="group relative">
         <input
@@ -121,7 +122,7 @@ function saveName(playlist: { id: number; name: string }) {
           :to="{ name: 'playlist', params: { id: playlist.id } }"
           class="flex w-full items-center gap-2.5 rounded-lg py-[7px] pr-10 pl-3.5 text-left hover:bg-mist"
           :class="{ 'drop-target': dropTarget === playlist.id }"
-          active-class="playlist-active"
+          active-class="current"
           @dragover="onDragOver($event, playlist.id)"
           @dragleave="dropTarget = null"
           @drop="onDrop($event, playlist.id)"
@@ -176,11 +177,7 @@ function saveName(playlist: { id: number; name: string }) {
 </template>
 
 <style scoped>
-.scope-active {
-  background: var(--color-member-soft);
-  border-left-color: var(--member);
-}
-.playlist-active {
+.current {
   background: var(--color-member-soft);
   font-weight: 700;
 }

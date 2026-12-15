@@ -5,15 +5,16 @@
 // remembered while another page is open, such as a Playlist or Settings.
 // The view is also saved with the Member's preferences; the
 // search only lasts the visit.
-import { computed, ref, watch } from 'vue'
+import { Library, Music } from '@lucide/vue'
+import { type Component, computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 
 import { type BrowseView, browseRoute, type Scope, searchOf } from '@/stores/browse'
 import { usePreferencesStore } from '@/stores/preferences'
 
-const SCOPES: { scope: Scope; name: string; hint: string }[] = [
-  { scope: 'library', name: 'My Library', hint: 'Music you picked' },
-  { scope: 'collection', name: 'Collection', hint: "Everyone's music" },
+const SCOPES: { scope: Scope; name: string; icon: Component }[] = [
+  { scope: 'library', name: 'My Library', icon: Music },
+  { scope: 'collection', name: 'Collection', icon: Library },
 ]
 
 export function useScopeLinks() {

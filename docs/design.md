@@ -57,7 +57,7 @@ Defined in `frontend/src/assets/main.css` as CSS variables, exposed to Tailwind 
 └───────────────────────────────────────────────────────────┘
 ```
 
-- The sidebar is 272px: the My Library / Collection switch, then Playlists, then Import music, and the Member row at the very bottom: their initial and name, and a small "⋯" with Settings, Members and Migrate music (both for Admins only) and Log out. Songs dragged onto a Playlist there are added to it; onto "New playlist", they make a new one, which opens to be named.
+- The sidebar is 272px: Music (My Library and the Collection), then Playlists, both lists under small headings, then Import music, and the Member row at the very bottom: their initial and name, and a small "⋯" with Settings, Members and Migrate music (both for Admins only) and Log out. Songs dragged onto a Playlist there are added to it; onto "New playlist", they make a new one, which opens to be named.
 - The player bar spans the full width in the Member's colour and sits outside the router.
 - Song table rows are 30px tall. Selected rows use `member` with `on-member` text; selection works as in desktop apps (click, Cmd/Ctrl-click, Shift-click). Empty stars and unmarked hearts only appear on hover.
 
