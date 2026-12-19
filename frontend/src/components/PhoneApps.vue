@@ -81,6 +81,8 @@ async function revoke() {
       Play your music in an OpenSubsonic app on your phone, such as Nautiline or SubSonify. Log in
       to it with your username, and an API key as the password: your own password won't work there.
     </p>
+    <!-- More to say about keys on this Songelier, such as the demo's (src/demo). -->
+    <slot name="note" />
 
     <div v-if="features.phoneApps" class="flex flex-col gap-1.5">
       <span class="text-sm font-bold">Server address</span>

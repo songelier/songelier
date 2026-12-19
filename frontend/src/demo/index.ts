@@ -7,9 +7,11 @@
 //
 // The seams, the only places where the rest of the app reaches in here:
 // - main.ts: installs the demo (install.ts), which puts the welcome page in place
-//   of the login page, the explanation in place of the Import page's drop zone, and
-//   the music credits
+//   of the login page, the explanation in place of the Import page's drop zone, its
+//   own Settings, and the music credits
 // - views/ImportView.vue: the drop zone is the default of the `intake` slot
+// - views/SettingsView.vue: the password and email forms are the default of the
+//   `account` slot, and `phone-apps-note` goes into PhoneApps.vue's `note`
 // - additions.ts: the "Music credits" link (in the sidebar and a phone's More) and
 //   the credits dialog, which App.vue shows
 //

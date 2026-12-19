@@ -15,6 +15,8 @@ import { useLoginsStore } from '@/stores/logins'
 import { usePreferencesStore } from '@/stores/preferences'
 import { useSessionStore } from '@/stores/session'
 
+defineSlots<{ account?(): unknown; 'phone-apps-note'?(): unknown }>()
+
 const session = useSessionStore()
 const features = useFeaturesStore()
 const logins = useLoginsStore()
@@ -172,112 +174,118 @@ async function changePassword() {
       </p>
     </section>
 
-    <PhoneApps />
+    <PhoneApps>
+      <template #note><slot name="phone-apps-note" /></template>
+    </PhoneApps>
 
-    <form
-      class="flex flex-col gap-4 rounded-2xl border border-line bg-panel p-6"
-      aria-labelledby="email"
-      @submit.prevent="changeEmail"
-    >
-      <h2 id="email" class="font-display text-[22px] font-[650]">Email address</h2>
-      <p v-if="features.mail" class="text-[15px] text-muted">
-        The codes for logging in are mailed here, and a link if you forget your password. Only you
-        and Admins see it.
-      </p>
-      <p v-else class="text-[15px] text-muted">
-        Optional. Only you and Admins see it. This Songelier doesn't send any mail: if you forget
-        your password, ask an Admin for a link.
-      </p>
-      <template v-if="codeSent">
-        <p class="text-[15px] break-words" role="status">
-          We've sent a code to {{ codeSent.mailed_to }}. Type it in to confirm the address. It works
-          for 10 minutes.
+    <!-- The demo build has its own words in these forms' place (src/demo). -->
+    <slot name="account">
+      <form
+        class="flex flex-col gap-4 rounded-2xl border border-line bg-panel p-6"
+        aria-labelledby="email"
+        @submit.prevent="changeEmail"
+      >
+        <h2 id="email" class="font-display text-[22px] font-[650]">Email address</h2>
+        <p v-if="features.mail" class="text-[15px] text-muted">
+          The codes for logging in are mailed here, and a link if you forget your password. Only you
+          and Admins see it.
         </p>
-        <TextField
-          v-model="emailCode"
-          label="Code"
-          autocomplete="one-time-code"
-          inputmode="numeric"
-          maxlength="20"
-          required
-        />
-      </template>
-      <template v-else>
-        <p v-if="features.mail && session.member?.email" class="text-[15px] break-words">
-          {{ session.member.email }} is {{ session.member.email_confirmed ? '' : 'not ' }}confirmed.
+        <p v-else class="text-[15px] text-muted">
+          Optional. Only you and Admins see it. This Songelier doesn't send any mail: if you forget
+          your password, ask an Admin for a link.
         </p>
+        <template v-if="codeSent">
+          <p class="text-[15px] break-words" role="status">
+            We've sent a code to {{ codeSent.mailed_to }}. Type it in to confirm the address. It
+            works for 10 minutes.
+          </p>
+          <TextField
+            v-model="emailCode"
+            label="Code"
+            autocomplete="one-time-code"
+            inputmode="numeric"
+            maxlength="20"
+            required
+          />
+        </template>
+        <template v-else>
+          <p v-if="features.mail && session.member?.email" class="text-[15px] break-words">
+            {{ session.member.email }} is
+            {{ session.member.email_confirmed ? '' : 'not ' }}confirmed.
+          </p>
+          <TextField
+            v-model="email"
+            label="Email address"
+            type="email"
+            autocomplete="email"
+            maxlength="254"
+            :required="features.mail"
+          />
+          <TextField
+            v-model="emailPassword"
+            label="Your password"
+            type="password"
+            autocomplete="current-password"
+            required
+          />
+        </template>
+        <p
+          v-if="emailMessage"
+          class="text-[15px]"
+          :class="emailMessage.ok ? 'text-muted' : 'text-danger'"
+          :role="emailMessage.ok ? 'status' : 'alert'"
+        >
+          {{ emailMessage.text }}
+        </p>
+        <div class="flex gap-2">
+          <BaseButton variant="primary" type="submit" :disabled="savingEmail">
+            {{ codeSent ? 'Confirm' : 'Save email address' }}
+          </BaseButton>
+          <BaseButton v-if="codeSent" type="button" @click="cancelEmail">Cancel</BaseButton>
+        </div>
+      </form>
+
+      <form
+        class="flex flex-col gap-4 rounded-2xl border border-line bg-panel p-6"
+        aria-labelledby="password"
+        @submit.prevent="changePassword"
+      >
+        <h2 id="password" class="font-display text-[22px] font-[650]">Password</h2>
         <TextField
-          v-model="email"
-          label="Email address"
-          type="email"
-          autocomplete="email"
-          maxlength="254"
-          :required="features.mail"
-        />
-        <TextField
-          v-model="emailPassword"
-          label="Your password"
+          v-model="current"
+          label="Current password"
           type="password"
           autocomplete="current-password"
           required
         />
-      </template>
-      <p
-        v-if="emailMessage"
-        class="text-[15px]"
-        :class="emailMessage.ok ? 'text-muted' : 'text-danger'"
-        :role="emailMessage.ok ? 'status' : 'alert'"
-      >
-        {{ emailMessage.text }}
-      </p>
-      <div class="flex gap-2">
-        <BaseButton variant="primary" type="submit" :disabled="savingEmail">
-          {{ codeSent ? 'Confirm' : 'Save email address' }}
+        <TextField
+          v-model="next"
+          label="New password"
+          type="password"
+          autocomplete="new-password"
+          required
+        />
+        <p class="-mt-2 text-sm text-muted">{{ PASSWORD_HINT }}</p>
+        <TextField
+          v-model="repeat"
+          label="New password again"
+          type="password"
+          autocomplete="new-password"
+          required
+        />
+        <p
+          v-if="passwordMessage"
+          class="text-[15px]"
+          :class="passwordMessage.ok ? 'text-muted' : 'text-danger'"
+          role="alert"
+        >
+          {{ passwordMessage.text }}
+        </p>
+        <BaseButton variant="primary" type="submit" class="self-start" :disabled="busy">
+          Change password
         </BaseButton>
-        <BaseButton v-if="codeSent" type="button" @click="cancelEmail">Cancel</BaseButton>
-      </div>
-    </form>
-
-    <form
-      class="flex flex-col gap-4 rounded-2xl border border-line bg-panel p-6"
-      aria-labelledby="password"
-      @submit.prevent="changePassword"
-    >
-      <h2 id="password" class="font-display text-[22px] font-[650]">Password</h2>
-      <TextField
-        v-model="current"
-        label="Current password"
-        type="password"
-        autocomplete="current-password"
-        required
-      />
-      <TextField
-        v-model="next"
-        label="New password"
-        type="password"
-        autocomplete="new-password"
-        required
-      />
-      <p class="-mt-2 text-sm text-muted">{{ PASSWORD_HINT }}</p>
-      <TextField
-        v-model="repeat"
-        label="New password again"
-        type="password"
-        autocomplete="new-password"
-        required
-      />
-      <p
-        v-if="passwordMessage"
-        class="text-[15px]"
-        :class="passwordMessage.ok ? 'text-muted' : 'text-danger'"
-        role="alert"
-      >
-        {{ passwordMessage.text }}
-      </p>
-      <BaseButton variant="primary" type="submit" class="self-start" :disabled="busy">
-        Change password
-      </BaseButton>
-    </form>
+      </form>
+    </slot>
 
     <LoggedInDevices />
   </div>
