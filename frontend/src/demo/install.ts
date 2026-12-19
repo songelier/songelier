@@ -1,8 +1,20 @@
 // What the demo changes when the app starts.
+import type { Router } from 'vue-router'
+
+import WelcomeView from './WelcomeView.vue'
 
 /** The mark of the demo's build. CI checks that no other build holds it. */
 export const DEMO_BUILD = 'songelier-demo-build'
 
-export function installDemo(): void {
+export function installDemo(router: Router): void {
   document.documentElement.dataset.build = DEMO_BUILD
+  // The welcome page takes the login page's place, under its name, so whatever
+  // sends a visitor to log in (the router, a session that ended, logging out)
+  // brings them there.
+  router.addRoute({
+    path: '/login',
+    name: 'login',
+    component: WelcomeView,
+    meta: { bare: true, public: true },
+  })
 }

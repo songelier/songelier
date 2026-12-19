@@ -5,9 +5,17 @@ import vue from '@vitejs/plugin-vue'
 import vueDevTools from 'vite-plugin-vue-devtools'
 import tailwindcss from '@tailwindcss/vite'
 
+import { demoServer } from './vite.demo.ts'
+
 // https://vite.dev/config/
 export default defineConfig(({ mode }) => ({
-  plugins: [vue(), vueDevTools(), tailwindcss()],
+  plugins: [
+    vue(),
+    vueDevTools(),
+    tailwindcss(),
+    // The dev loop's stand-in for the demo's server.
+    mode === 'demo' && demoServer(loadEnv(mode, process.cwd(), '').DEMO_PASSWORD),
+  ],
   // The public demo's build (src/demo/), with `--mode demo` or
   // VITE_SONGELIER_DEMO=true. A literal, so any other build leaves the demo out.
   define: {
