@@ -1,13 +1,18 @@
 import { fileURLToPath, URL } from 'node:url'
 
-import { defineConfig } from 'vite'
+import { defineConfig, loadEnv } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import vueDevTools from 'vite-plugin-vue-devtools'
 import tailwindcss from '@tailwindcss/vite'
 
 // https://vite.dev/config/
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   plugins: [vue(), vueDevTools(), tailwindcss()],
+  // The public demo's build (src/demo/), with `--mode demo` or
+  // VITE_SONGELIER_DEMO=true. A literal, so any other build leaves the demo out.
+  define: {
+    __SONGELIER_DEMO__: JSON.stringify(loadEnv(mode, process.cwd()).VITE_SONGELIER_DEMO === 'true'),
+  },
   // The worker that reads tags loads the code for each format when it needs it.
   worker: { format: 'es' },
   // Found only when the worker starts, it would reload the page in the dev loop.
@@ -26,4 +31,4 @@ export default defineConfig({
       '/rest': 'http://127.0.0.1:8000',
     },
   },
-})
+}))

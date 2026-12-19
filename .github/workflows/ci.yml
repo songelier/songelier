@@ -69,6 +69,11 @@ jobs:
         run: npm test
       - name: Types and build
         run: npm run build
+      # The public demo's code (src/demo/) is left out of every other build.
+      - name: No demo in the build
+        run: "! grep -rq songelier-demo-build dist"
+      - name: The demo's build and tests
+        run: npm run build:demo && grep -rq songelier-demo-build dist-demo && npm run test:demo
 
   docker:
     runs-on: ubuntu-latest

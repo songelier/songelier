@@ -5,6 +5,8 @@ import App from './App.vue'
 import { setUnauthorizedHandler } from './api'
 import router from './router'
 import { useSessionStore } from './stores/session'
+import { DEMO } from './demo'
+import { installDemo } from './demo/install'
 import './assets/main.css'
 
 const app = createApp(App)
@@ -19,5 +21,7 @@ setUnauthorizedHandler(() => {
   session.member = null
   router.push({ name: 'login', query: { redirect: router.currentRoute.value.fullPath } })
 })
+
+if (DEMO) installDemo()
 
 app.mount('#app')

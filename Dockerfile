@@ -6,7 +6,9 @@ WORKDIR /frontend
 COPY frontend/package.json frontend/package-lock.json ./
 RUN --mount=type=cache,target=/root/.npm npm ci
 COPY frontend/ ./
-RUN npm run build
+# The public demo's frontend (src/demo/), with --build-arg SONGELIER_DEMO=true.
+ARG SONGELIER_DEMO=false
+RUN VITE_SONGELIER_DEMO=$SONGELIER_DEMO npm run build
 
 # 2. Install the Python app and its dependencies into a virtualenv.
 FROM python:3.15-slim AS backend

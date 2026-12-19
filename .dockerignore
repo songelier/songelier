@@ -3,6 +3,7 @@
 dev-music
 **/node_modules
 **/dist
+**/dist-demo
 **/.venv
 **/.data
 **/__pycache__
