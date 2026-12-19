@@ -1,6 +1,8 @@
 import { mount } from '@vue/test-utils'
-import { describe, expect, it } from 'vitest'
+import { createPinia, setActivePinia } from 'pinia'
+import { beforeEach, describe, expect, it } from 'vitest'
 
+import { useFeaturesStore } from '@/stores/features'
 import type { InboxAlbum } from '@/stores/inbox'
 import InboxAlbums from '../InboxAlbums.vue'
 
@@ -15,11 +17,29 @@ const night: InboxAlbum = {
 }
 
 describe('InboxAlbums', () => {
+  beforeEach(() => setActivePinia(createPinia()))
+
   function text(album: Partial<InboxAlbum>): string {
     return mount(InboxAlbums, {
       props: { albums: [{ ...night, ...album }], selectedIds: new Set<string>() },
     }).text()
   }
+
+  it('offers to find a cover for an Album without one, where the server can', async () => {
+    const find = () =>
+      mount(InboxAlbums, {
+        props: {
+          albums: [{ ...night, warnings: ['No artwork'] }],
+          selectedIds: new Set<string>(),
+        },
+      })
+        .findAll('button')
+        .find((b) => b.text() === 'Find cover…')
+
+    expect(find()).toBeDefined()
+    useFeaturesStore().coverSearch = false
+    expect(find()).toBeUndefined()
+  })
 
   it('says whose Library an Album goes into that a Migration held back', () => {
     expect(text({ held_back: true, for_member: 'maud' })).toContain(

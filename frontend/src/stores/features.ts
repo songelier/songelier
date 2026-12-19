@@ -15,18 +15,25 @@ export const useFeaturesStore = defineStore('features', () => {
   /** The most API keys one Member may have. Null until the server has answered. */
   const maxApiKeys = ref<number | null>(null)
 
+  /** Covers can be found online (ADR-0006). On until the server says otherwise. */
+  const coverSearch = ref(true)
+
   async function load(): Promise<void> {
     try {
-      const features = await api<{ mail: boolean; phone_apps: boolean; max_api_keys: number }>(
-        '/features',
-      )
+      const features = await api<{
+        mail: boolean
+        phone_apps: boolean
+        max_api_keys: number
+        cover_search: boolean
+      }>('/features')
       mail.value = features.mail
       phoneApps.value = features.phone_apps
       maxApiKeys.value = features.max_api_keys
+      coverSearch.value = features.cover_search
     } catch {
       mail.value = false
     }
   }
 
-  return { mail, phoneApps, maxApiKeys, load }
+  return { mail, phoneApps, maxApiKeys, coverSearch, load }
 })

@@ -7,12 +7,28 @@ like any uploaded picture (see test_replace_artwork).
 
 import io
 import json
+import urllib.request
+from collections.abc import Iterator
+from contextlib import contextmanager
+from dataclasses import replace
 from urllib.parse import parse_qs, urlsplit
 
+import pytest
+from conftest import (
+    BASE_URL,
+    JPEG,
+    WALK_OF_LIFE,
+    AudioFactory,
+    add_all,
+    log_in,
+    upload,
+)
 from fastapi.testclient import TestClient
 from PIL import Image
 
+from songelier.app import create_app
 from songelier.music.covers import CoverFinder, NotFound, Unavailable, user_agent
+from songelier.settings import ENV_PREFIX, Settings
 
 MUSICBRAINZ = "https://musicbrainz.org/ws/2/release/"
 ARCHIVE = "https://coverartarchive.org"
@@ -159,3 +175,63 @@ def test_searching_needs_a_login(client: TestClient) -> None:
 def test_requests_name_the_app_and_its_contact() -> None:
     assert user_agent(None).startswith("Songelier/")
     assert user_agent("someone@example.org").endswith(" ( someone@example.org )")
+
+
+@contextmanager
+def search_off(settings: Settings) -> Iterator[TestClient]:
+    """The app on the same data with cover search off, and miles logged in."""
+    app = create_app(replace(settings, cover_search=False))
+    with TestClient(app, base_url=BASE_URL) as client:
+        log_in(client, "miles")
+        yield client
+
+
+def test_with_the_search_off_nothing_goes_out(
+    miles: TestClient, settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    went_out: list[object] = []
+
+    def urlopen(*args: object, **kwargs: object) -> None:
+        went_out.append(args)
+        raise AssertionError("a request went out")
+
+    monkeypatch.setattr(urllib.request, "urlopen", urlopen)
+    with search_off(settings) as client:
+        searched = client.post(
+            "/api/covers/search", json={"artist": "Dire Straits", "album": "Alchemy"}
+        )
+        previewed = client.get("/api/covers/any")
+        features = client.get("/api/features").json()
+
+    for refused in (searched, previewed):
+        assert refused.status_code == 400
+        assert refused.json()["detail"] == "Cover search is off on this server."
+    assert features["cover_search"] is False
+    assert went_out == []
+
+
+def test_with_the_search_off_a_cover_can_still_be_chosen(
+    miles: TestClient, settings: Settings, make_audio: AudioFactory
+) -> None:
+    with search_off(settings) as client:
+        upload(client, make_audio("mp3", **WALK_OF_LIFE))
+        add_all(client)
+        ids = [t["id"] for t in client.get("/api/collection").json()["tracks"]]
+
+        response = client.post(
+            "/api/collection/artwork",
+            data={"track_ids": [str(i) for i in ids]},
+            files={"image": ("cover.jpg", JPEG, "image/jpeg")},
+        )
+
+        assert response.status_code == 202, response.text
+        assert client.get(f"/api/tracks/{ids[0]}/artwork").content == JPEG
+
+
+def test_the_search_is_on_unless_the_settings_say_false(
+    miles: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    assert miles.get("/api/features").json()["cover_search"] is True
+    assert Settings.from_env().cover_search is True
+    monkeypatch.setenv(ENV_PREFIX + "COVER_SEARCH", "false")
+    assert Settings.from_env().cover_search is False

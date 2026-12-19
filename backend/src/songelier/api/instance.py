@@ -18,11 +18,15 @@ class Features(BaseModel):
     mail: bool
     phone_apps: bool  # they need the secret key
     max_api_keys: int  # per Member
+    cover_search: bool  # finding covers online
 
 
 @router.get("/features")
 def features(mailer: MailerDep, vault: VaultDep, settings: SettingsDep) -> Features:
     """What this instance is set up for, for the login page too."""
     return Features(
-        mail=mailer.on, phone_apps=vault.on, max_api_keys=settings.max_api_keys
+        mail=mailer.on,
+        phone_apps=vault.on,
+        max_api_keys=settings.max_api_keys,
+        cover_search=settings.cover_search,
     )

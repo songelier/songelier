@@ -132,6 +132,9 @@ class Settings:
     # Run background jobs at once, inside the request that queues them. For
     # tests, so they see a job's result without waiting.
     run_jobs_inline: bool = False
+    # Finding covers online, the only outside service (ADR-0006). Off, the app
+    # makes no requests to anything outside at all, apart from mail.
+    cover_search: bool = True
     # Sent with cover searches, as MusicBrainz asks (ADR-0006): an email
     # address or URL of whoever runs the app. Kept out of the repo.
     lookup_contact: str | None = None
@@ -181,6 +184,7 @@ class Settings:
             secret_key=os.environ.get(ENV_PREFIX + "SECRET_KEY", "").strip() or None,
             max_api_keys=int(os.environ.get(ENV_PREFIX + "MAX_API_KEYS", 20)),
             api_docs=os.environ.get(ENV_PREFIX + "API_DOCS") == "true",
+            cover_search=os.environ.get(ENV_PREFIX + "COVER_SEARCH", "true") != "false",
             lookup_contact=os.environ.get(ENV_PREFIX + "LOOKUP_CONTACT") or None,
         )
 

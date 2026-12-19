@@ -7,14 +7,18 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from pydantic import BaseModel, StringConstraints
 
 from songelier.api.auth import current_member
-from songelier.errors import NotFound
-from songelier.music.covers import CoverFinder, Unavailable
+from songelier.errors import NotFound, Refused
+from songelier.music.covers import COVER_SEARCH_OFF, CoverFinder, Unavailable
 
 router = APIRouter(prefix="/api/covers", dependencies=[Depends(current_member)])
 
 
 def get_finder(request: Request) -> CoverFinder:
-    return request.app.state.covers
+    """The finder, unless the settings turn cover search off."""
+    finder: CoverFinder | None = request.app.state.covers
+    if finder is None:
+        raise Refused(COVER_SEARCH_OFF)
+    return finder
 
 
 Finder = Annotated[CoverFinder, Depends(get_finder)]

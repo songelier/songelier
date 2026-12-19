@@ -13,6 +13,7 @@ import InboxActions from './InboxActions.vue'
 import { coverUrl, formatDuration, listLength, songCount } from '@/music'
 import { isPhone } from '@/phone'
 import { gestureOf, type SelectGesture } from '@/selection'
+import { useFeaturesStore } from '@/stores/features'
 import type { InboxAlbum } from '@/stores/inbox'
 
 const props = defineProps<{
@@ -33,6 +34,9 @@ const emit = defineEmits<{
   /** Play the songs, from the first; `name` is what they are played from. */
   play: [ids: number[], name: string]
 }>()
+
+// "Find cover…" only where covers can be found online.
+const features = useFeaturesStore()
 
 // Discarding a whole Album deletes its files, so it asks first.
 const confirming = ref<string | null>(null)
@@ -168,7 +172,7 @@ const blocks = computed(() =>
             <span>
               {{ warning }}
               <button
-                v-if="warning === 'No artwork'"
+                v-if="warning === 'No artwork' && features.coverSearch"
                 type="button"
                 class="ml-1 font-bold text-member hover:underline"
                 @click="emit('findCover', block.ids)"

@@ -1,7 +1,9 @@
-import { beforeAll, describe, expect, it, vi } from 'vitest'
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
 
 import TagEditor from '../TagEditor.vue'
+import { useFeaturesStore } from '@/stores/features'
 import type { Tags } from '@/stores/inbox'
 import { stubServer } from '@/stores/__tests__/fakeServer'
 
@@ -48,6 +50,7 @@ describe('TagEditor', () => {
     URL.createObjectURL = () => 'blob:cover'
     URL.revokeObjectURL = () => {}
   })
+  beforeEach(() => setActivePinia(createPinia()))
 
   it('fills in one song and saves only what changed', async () => {
     const wrapper = render([rent])
@@ -167,6 +170,21 @@ describe('TagEditor', () => {
       artist: null,
       album: 'Actually',
     })
+    vi.unstubAllGlobals()
+  })
+  it('neither offers nor opens a cover search when the server has it off', async () => {
+    useFeaturesStore().coverSearch = false
+    const server = stubServer(() => Response.json({ covers: [] }))
+    const wrapper = mount(TagEditor, {
+      props: { songs: [rent], findCover: true },
+      attachTo: document.body,
+    })
+    await flushPromises()
+
+    expect(wrapper.findAll('button').some((b) => b.text() === 'Find cover…')).toBe(false)
+    expect(wrapper.find('[aria-label="Find a cover"]').exists()).toBe(false)
+    expect(server).not.toHaveBeenCalled()
+    wrapper.unmount()
     vi.unstubAllGlobals()
   })
 })

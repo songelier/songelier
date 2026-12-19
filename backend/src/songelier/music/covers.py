@@ -34,6 +34,8 @@ EDITIONS_TRIED = 12
 # Covers kept for previews and picking: a few searches' worth.
 REMEMBERED = 60
 
+COVER_SEARCH_OFF = "Cover search is off on this server."
+
 
 class NotFound(Exception):
     """The service has nothing at that address."""

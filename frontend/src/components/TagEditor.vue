@@ -9,6 +9,7 @@ import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import BaseButton from './BaseButton.vue'
 import CoverSearch from './CoverSearch.vue'
 import { coverUrl } from '@/music'
+import { useFeaturesStore } from '@/stores/features'
 import type { TagChanges, Tags } from '@/stores/inbox'
 
 const props = defineProps<{
@@ -99,8 +100,10 @@ function pick(file: File | undefined) {
 }
 onBeforeUnmount(() => preview.value && URL.revokeObjectURL(preview.value))
 
-// Finding a cover online, by the Album as the form has it now.
-const finding = ref(props.findCover ?? false)
+// Finding a cover online, by the Album as the form has it now, where the
+// server allows it.
+const features = useFeaturesStore()
+const finding = ref((props.findCover ?? false) && features.coverSearch)
 const searchArtist = computed(() =>
   compilation.value ? '' : form.album_artist.trim() || form.artist.trim(),
 )
@@ -169,7 +172,13 @@ const LABELS: Record<Field, string> = {
           <BaseButton type="button" small variant="quiet" @click="picker?.click()">
             <ImagePlus :size="16" aria-hidden="true" /> {{ current || preview ? 'Change' : 'Add' }}
           </BaseButton>
-          <BaseButton type="button" small variant="quiet" @click="finding = true">
+          <BaseButton
+            v-if="features.coverSearch"
+            type="button"
+            small
+            variant="quiet"
+            @click="finding = true"
+          >
             <Search :size="16" aria-hidden="true" /> Find cover…
           </BaseButton>
           <input

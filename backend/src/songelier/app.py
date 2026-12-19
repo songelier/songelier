@@ -77,8 +77,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.state.settings = settings
     answer_domain_errors(app)
-    app.state.covers = covers.CoverFinder(
-        covers.web_fetch(covers.user_agent(settings.lookup_contact))
+    # Without the search there is nothing that could fetch from outside.
+    app.state.covers = (
+        covers.CoverFinder(covers.web_fetch(covers.user_agent(settings.lookup_contact)))
+        if settings.cover_search
+        else None
     )
     add_routes(app, settings)
     app.include_router(subsonic.router)
