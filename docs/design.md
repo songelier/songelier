@@ -107,6 +107,10 @@ Round buttons play: the player bar's Play and Pause, the Play on an Album, and t
 
 [Lucide](https://lucide.dev) through `@lucide/vue`, outline style. Use 16px in lists and buttons and 20px for transport controls. Play and pause are filled (`fill="currentColor"`). Decorative icons get `aria-hidden="true"`; icon-only buttons need an `aria-label`.
 
+### The app icon
+
+A record in a chrome ring on a speaker grille, with a sommelier's silver chain behind it. `frontend/public/icon.svg` is the full art, for anything shown large. `favicon.svg` is a simpler version for 16 to 48 px: no grille, chain or shine, a thicker ring and a bigger label. The other two files are made from those: `apple-touch-icon.png` is the full art at 180 px with the tile filling the square, as iOS rounds the corners itself (`rsvg-convert`), and `favicon.ico` holds `favicon.svg` at 16, 32 and 48 px for browsers without SVG favicons (Pillow).
+
 ## Accessibility
 
 - Every interactive element has a visible focus ring (Member colour, from the base styles).
