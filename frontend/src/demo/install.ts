@@ -1,6 +1,7 @@
 // What the demo changes when the app starts.
 import type { Router } from 'vue-router'
 
+import DemoImportView from './ImportView.vue'
 import WelcomeView from './WelcomeView.vue'
 
 /** The mark of the demo's build. CI checks that no other build holds it. */
@@ -17,4 +18,6 @@ export function installDemo(router: Router): void {
     component: WelcomeView,
     meta: { bare: true, public: true },
   })
+  // Nobody adds music: the Import page explains it instead (ImportExplained).
+  router.addRoute({ path: '/import', name: 'import', component: DemoImportView })
 }

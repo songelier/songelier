@@ -7,7 +7,8 @@
 //
 // The seams, the only places where the rest of the app reaches in here:
 // - main.ts: installs the demo (install.ts), which puts the welcome page in place
-//   of the login page
+//   of the login page, and the explanation in place of the Import page's drop zone
+// - views/ImportView.vue: the drop zone is the default of the `intake` slot
 //
 // What the demo's server offers besides the app is in server.ts; in the dev loop
 // vite.demo.ts stands in for it.
