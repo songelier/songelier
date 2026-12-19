@@ -35,7 +35,7 @@ describe('deleting from the Collection', () => {
   afterEach(() => vi.unstubAllGlobals())
 
   it('previews whose Libraries hold the songs', async () => {
-    const preview = { songs: 2, members: [{ username: 'mette', songs: 1, playlists: 1 }] }
+    const preview = { songs: 2, members: [{ username: 'maud', songs: 1, playlists: 1 }] }
     const server = stubServer(() => Response.json(preview))
 
     expect(await previewDeletion([1, 2])).toEqual({ preview, error: null })

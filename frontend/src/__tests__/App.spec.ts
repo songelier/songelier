@@ -24,7 +24,7 @@ const song = {
   track_number: 3,
   seconds: 252,
   has_artwork: false,
-  imported_by: 'michael',
+  imported_by: 'miles',
   imported_at: '2026-12-11T09:00:00',
   in_library: true,
   in_inbox: false,
@@ -38,7 +38,7 @@ beforeEach(() => {
   setActivePinia(createPinia())
   stubServer((_method, url) => {
     if (url === '/api/me')
-      return Response.json({ username: 'michael', admin: true, color: 'cobalt', theme: 'system' })
+      return Response.json({ username: 'miles', admin: true, color: 'cobalt', theme: 'system' })
     if (url === '/api/inbox') return Response.json({ count: 0, albums: [] })
     if (url === '/api/health') return Response.json({ status: 'ok' })
     if (url === '/api/playlists') return Response.json({ playlists: [] })

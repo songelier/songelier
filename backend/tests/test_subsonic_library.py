@@ -21,10 +21,10 @@ SO_FAR_AWAY = {**WALK_OF_LIFE, "title": "So Far Away", "tracknumber": "1/9"}
 
 
 @pytest.fixture
-def songs(michael: TestClient, make_audio: AudioFactory) -> dict[str, str]:
-    """Two songs in the Collection and Michael's Library, by title."""
+def songs(miles: TestClient, make_audio: AudioFactory) -> dict[str, str]:
+    """Two songs in the Collection and Miles's Library, by title."""
     added = add_songs(
-        michael, make_audio("mp3", **WALK_OF_LIFE), make_audio("mp3", **SO_FAR_AWAY)
+        miles, make_audio("mp3", **WALK_OF_LIFE), make_audio("mp3", **SO_FAR_AWAY)
     )
     return {title: f"tr-{number}" for title, number in added.items()}
 
@@ -36,87 +36,85 @@ def as_seen(client: TestClient, title: str) -> dict:
 
 
 def test_a_rating_from_the_phone_shows_in_the_web_app(
-    michael: TestClient, songs: dict[str, str]
+    miles: TestClient, songs: dict[str, str]
 ) -> None:
-    key = make_key(michael)
+    key = make_key(miles)
 
-    ok(michael, "setRating", apiKey=key, id=songs["Walk of Life"], rating="4")
-    assert as_seen(michael, "Walk of Life")["rating"] == 4
+    ok(miles, "setRating", apiKey=key, id=songs["Walk of Life"], rating="4")
+    assert as_seen(miles, "Walk of Life")["rating"] == 4
 
-    ok(michael, "setRating", apiKey=key, id=songs["Walk of Life"], rating="0")
-    assert as_seen(michael, "Walk of Life")["rating"] == 0
+    ok(miles, "setRating", apiKey=key, id=songs["Walk of Life"], rating="0")
+    assert as_seen(miles, "Walk of Life")["rating"] == 0
 
 
-def test_loving_songs_from_the_phone(
-    michael: TestClient, songs: dict[str, str]
-) -> None:
-    key = make_key(michael)
+def test_loving_songs_from_the_phone(miles: TestClient, songs: dict[str, str]) -> None:
+    key = make_key(miles)
     both = [songs["Walk of Life"], songs["So Far Away"]]
 
-    ok(michael, "star", apiKey=key, id=both)
-    loved = call(michael, "getStarred2", apiKey=key)["starred2"]
-    older = call(michael, "getStarred", apiKey=key)["starred"]
+    ok(miles, "star", apiKey=key, id=both)
+    loved = call(miles, "getStarred2", apiKey=key)["starred2"]
+    older = call(miles, "getStarred", apiKey=key)["starred"]
 
-    assert as_seen(michael, "Walk of Life")["mark"] == "loved"
-    assert as_seen(michael, "So Far Away")["mark"] == "loved"
+    assert as_seen(miles, "Walk of Life")["mark"] == "loved"
+    assert as_seen(miles, "So Far Away")["mark"] == "loved"
     assert [s["title"] for s in loved["song"]] == ["So Far Away", "Walk of Life"]
     assert all("starred" in s for s in loved["song"])
     assert len(older["song"]) == 2
 
-    ok(michael, "unstar", apiKey=key, id=songs["So Far Away"])
+    ok(miles, "unstar", apiKey=key, id=songs["So Far Away"])
 
-    assert as_seen(michael, "So Far Away")["mark"] is None
-    assert as_seen(michael, "Walk of Life")["mark"] == "loved"
+    assert as_seen(miles, "So Far Away")["mark"] is None
+    assert as_seen(miles, "Walk of Life")["mark"] == "loved"
 
 
 def test_unstar_leaves_a_disliked_song_disliked(
-    michael: TestClient, songs: dict[str, str]
+    miles: TestClient, songs: dict[str, str]
 ) -> None:
     number = songs["So Far Away"].removeprefix("tr-")
-    michael.patch(f"/api/library/{number}", json={"mark": "disliked"})
+    miles.patch(f"/api/library/{number}", json={"mark": "disliked"})
 
-    ok(michael, "unstar", apiKey=make_key(michael), id=songs["So Far Away"])
+    ok(miles, "unstar", apiKey=make_key(miles), id=songs["So Far Away"])
 
-    assert as_seen(michael, "So Far Away")["mark"] == "disliked"
+    assert as_seen(miles, "So Far Away")["mark"] == "disliked"
 
 
 def test_rating_or_loving_a_collection_song_adds_it_to_my_library(
-    michael: TestClient, songs: dict[str, str]
+    miles: TestClient, songs: dict[str, str]
 ) -> None:
-    mette = other_device(michael, "mette")
-    key = make_key(mette, "Mette's iPad")
+    maud = other_device(miles, "maud")
+    key = make_key(maud, "Maud's iPad")
 
-    ok(mette, "setRating", apiKey=key, id=songs["Walk of Life"], rating="5")
-    ok(mette, "star", apiKey=key, id=songs["So Far Away"])
-    ok(mette, "setRating", apiKey=key, id=songs["So Far Away"], rating="0")
+    ok(maud, "setRating", apiKey=key, id=songs["Walk of Life"], rating="5")
+    ok(maud, "star", apiKey=key, id=songs["So Far Away"])
+    ok(maud, "setRating", apiKey=key, id=songs["So Far Away"], rating="0")
 
-    assert as_seen(mette, "Walk of Life")["rating"] == 5
-    assert as_seen(mette, "So Far Away")["mark"] == "loved"
-    # Michael's own data is untouched.
-    assert as_seen(michael, "Walk of Life")["rating"] == 0
-    assert as_seen(michael, "So Far Away")["mark"] is None
+    assert as_seen(maud, "Walk of Life")["rating"] == 5
+    assert as_seen(maud, "So Far Away")["mark"] == "loved"
+    # Miles's own data is untouched.
+    assert as_seen(miles, "Walk of Life")["rating"] == 0
+    assert as_seen(miles, "So Far Away")["mark"] is None
 
 
 def test_clearing_a_rating_doesnt_add_a_song(
-    michael: TestClient, songs: dict[str, str]
+    miles: TestClient, songs: dict[str, str]
 ) -> None:
-    mette = other_device(michael, "mette")
+    maud = other_device(miles, "maud")
 
     ok(
-        mette,
+        maud,
         "setRating",
-        apiKey=make_key(mette, "Mette's iPad"),
+        apiKey=make_key(maud, "Maud's iPad"),
         id=songs["Walk of Life"],
         rating="0",
     )
 
-    assert library(mette)["tracks"] == []
+    assert library(maud)["tracks"] == []
 
 
 def test_a_play_from_the_phone_counts_at_the_time_it_was_made(
-    michael: TestClient, songs: dict[str, str]
+    miles: TestClient, songs: dict[str, str]
 ) -> None:
-    key = make_key(michael)
+    key = make_key(miles)
     played = datetime(2026, 12, 1, 18, 30)
     earlier = datetime(2026, 11, 1, 8, 0)
     ms = {
@@ -124,39 +122,39 @@ def test_a_play_from_the_phone_counts_at_the_time_it_was_made(
         for when in (played, earlier)
     }
 
-    ok(michael, "scrobble", apiKey=key, id=songs["Walk of Life"], time=ms[played])
+    ok(miles, "scrobble", apiKey=key, id=songs["Walk of Life"], time=ms[played])
     # A play made offline even earlier, sent later: counted, but it isn't the last.
-    ok(michael, "scrobble", apiKey=key, id=songs["Walk of Life"], time=ms[earlier])
+    ok(miles, "scrobble", apiKey=key, id=songs["Walk of Life"], time=ms[earlier])
 
-    walk = as_seen(michael, "Walk of Life")
+    walk = as_seen(miles, "Walk of Life")
     assert walk["plays"] == 2
     assert walk["last_played"] == played.isoformat()
 
 
 def test_now_playing_and_songs_outside_my_library_count_nothing(
-    michael: TestClient, songs: dict[str, str]
+    miles: TestClient, songs: dict[str, str]
 ) -> None:
-    mette = other_device(michael, "mette")
-    hers = make_key(mette, "Mette's iPad")
+    maud = other_device(miles, "maud")
+    hers = make_key(maud, "Maud's iPad")
 
     ok(
-        michael,
+        miles,
         "scrobble",
-        apiKey=make_key(michael),
+        apiKey=make_key(miles),
         id=songs["Walk of Life"],
         submission="false",
     )
-    ok(mette, "scrobble", apiKey=hers, id=songs["Walk of Life"])
+    ok(maud, "scrobble", apiKey=hers, id=songs["Walk of Life"])
 
-    assert as_seen(michael, "Walk of Life")["plays"] == 0
-    assert library(mette)["tracks"] == []
+    assert as_seen(miles, "Walk of Life")["plays"] == 0
+    assert library(maud)["tracks"] == []
 
 
 def test_albums_and_artists_cant_be_loved_or_rated(
-    michael: TestClient, songs: dict[str, str]
+    miles: TestClient, songs: dict[str, str]
 ) -> None:
-    key = make_key(michael)
-    album = call(michael, "getSong", apiKey=key, id=songs["Walk of Life"])["song"][
+    key = make_key(miles)
+    album = call(miles, "getSong", apiKey=key, id=songs["Walk of Life"])["song"][
         "albumId"
     ]
 
@@ -167,36 +165,36 @@ def test_albums_and_artists_cant_be_loved_or_rated(
         ("setRating", {"id": album, "rating": "3"}),
         ("setRating", {"id": songs["Walk of Life"], "rating": "6"}),
     ]:
-        error = failure(michael, method, apiKey=key, **params)
+        error = failure(miles, method, apiKey=key, **params)
         assert error["code"] == 0, (method, params)
-    assert "albums" in failure(michael, "star", apiKey=key, albumId=album)["message"]
-    assert failure(michael, "star", apiKey=key, id="tr-999")["code"] == 70
-    assert failure(michael, "star", apiKey=key)["code"] == 10
+    assert "albums" in failure(miles, "star", apiKey=key, albumId=album)["message"]
+    assert failure(miles, "star", apiKey=key, id="tr-999")["code"] == 70
+    assert failure(miles, "star", apiKey=key)["code"] == 10
 
 
 @pytest.mark.parametrize("time", ["1765500000000000000", "9" * 40, "²"])
 def test_a_play_at_an_impossible_time_counts_as_now(
-    michael: TestClient, songs: dict[str, str], time: str
+    miles: TestClient, songs: dict[str, str], time: str
 ) -> None:
     """Some apps send nanoseconds."""
-    key = make_key(michael)
+    key = make_key(miles)
 
-    ok(michael, "scrobble", apiKey=key, id=songs["Walk of Life"], time=time)
+    ok(miles, "scrobble", apiKey=key, id=songs["Walk of Life"], time=time)
 
-    assert as_seen(michael, "Walk of Life")["plays"] == 1
+    assert as_seen(miles, "Walk of Life")["plays"] == 1
 
 
 @pytest.mark.parametrize("number", ["²", "9" * 20, "9" * 5000])
-def test_odd_numbers_are_answered_politely(michael: TestClient, number: str) -> None:
-    key = make_key(michael)
+def test_odd_numbers_are_answered_politely(miles: TestClient, number: str) -> None:
+    key = make_key(miles)
 
-    assert failure(michael, "getSong", apiKey=key, id=f"tr-{number}")["code"] == 70
-    assert failure(michael, "getPlaylist", apiKey=key, id=f"pl-{number}")["code"] == 70
+    assert failure(miles, "getSong", apiKey=key, id=f"tr-{number}")["code"] == 70
+    assert failure(miles, "getPlaylist", apiKey=key, id=f"pl-{number}")["code"] == 70
     for method, parameter in (
         ("getRandomSongs", {"size": number}),
         ("search3", {"query": "", "songOffset": number}),
     ):
-        response = michael.get(
+        response = miles.get(
             f"/rest/{method}", params={"f": "json", "apiKey": key, **parameter}
         )
         assert_conforms(method, response)

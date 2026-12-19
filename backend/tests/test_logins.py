@@ -50,17 +50,17 @@ def used(client: TestClient, device: str, ago: timedelta) -> None:
 
 @pytest.fixture
 def mac(client: TestClient, add_member: AddMember) -> TestClient:
-    add_member("michael")
-    add_member("mette")
-    return device(client, "mette", MAC)
+    add_member("miles")
+    add_member("maud")
+    return device(client, "maud", MAC)
 
 
 def test_a_member_sees_where_they_are_logged_in(
     client: TestClient, mac: TestClient
 ) -> None:
-    device(client, "mette", IPHONE)
-    device(client, "mette", f"{WINDOWS} {CHROME} Safari/537.36")
-    device(client, "michael", IPHONE)
+    device(client, "maud", IPHONE)
+    device(client, "maud", f"{WINDOWS} {CHROME} Safari/537.36")
+    device(client, "miles", IPHONE)
     used(client, "Safari on iPhone", timedelta(days=3))
     used(client, "Chrome on Windows", timedelta(hours=1))
     used(client, "Safari on Mac", timedelta(minutes=4))
@@ -76,8 +76,8 @@ def test_a_member_sees_where_they_are_logged_in(
 
 
 def test_one_device_is_logged_out_at_once(client: TestClient, mac: TestClient) -> None:
-    iphone = device(client, "mette", IPHONE)
-    windows = device(client, "mette", WINDOWS)
+    iphone = device(client, "maud", IPHONE)
+    windows = device(client, "maud", WINDOWS)
     (login,) = [x for x in logins(mac) if x["device"] == "Safari on iPhone"]
 
     assert mac.delete(f"/api/me/logins/{login['id']}").status_code == 204
@@ -90,15 +90,15 @@ def test_one_device_is_logged_out_at_once(client: TestClient, mac: TestClient) -
 
 
 def test_all_others_are_logged_out(client: TestClient, mac: TestClient) -> None:
-    iphone = device(client, "mette", IPHONE)
-    michael = device(client, "michael", IPHONE)
+    iphone = device(client, "maud", IPHONE)
+    miles = device(client, "miles", IPHONE)
     key = make_key(mac)
 
     assert mac.post("/api/me/logins/log-out-others").status_code == 204
 
     assert iphone.get("/api/me").status_code == 401
     assert [x["here"] for x in logins(mac)] == [True]
-    assert michael.get("/api/me").status_code == 200
+    assert miles.get("/api/me").status_code == 200
     assert call(client, "ping", apiKey=key)["status"] == "ok"
     # Those browsers aren't known for her any more.
     with Session(client.app.state.engine) as db:  # type: ignore[attr-defined]
@@ -107,23 +107,23 @@ def test_all_others_are_logged_out(client: TestClient, mac: TestClient) -> None:
 
 
 def test_nobody_ends_another_members_login(client: TestClient, mac: TestClient) -> None:
-    michael = device(client, "michael", IPHONE)
+    miles = device(client, "miles", IPHONE)
     (hers,) = logins(mac)
 
-    assert michael.delete(f"/api/me/logins/{hers['id']}").status_code == 404
+    assert miles.delete(f"/api/me/logins/{hers['id']}").status_code == 404
     assert mac.get("/api/me").status_code == 200
 
 
 def test_logging_in_again_replaces_the_login_of_this_browser(
     client: TestClient, mac: TestClient
 ) -> None:
-    log_in(mac, "mette")
+    log_in(mac, "maud")
     assert len(logins(mac)) == 1
 
     # Also when it was someone else's, such as an Admin trying a link.
-    michael = device(client, "michael", IPHONE)
-    link = make_link(michael, "mette")
-    assert use_link(michael, link).status_code == 200
+    miles = device(client, "miles", IPHONE)
+    link = make_link(miles, "maud")
+    assert use_link(miles, link).status_code == 200
     with Session(client.app.state.engine) as db:  # type: ignore[attr-defined]
         assert db.scalars(select(LoginSession.member_id)).all() == [2]
 
@@ -131,7 +131,7 @@ def test_logging_in_again_replaces_the_login_of_this_browser(
 def test_a_login_that_ran_out_is_not_listed(
     client: TestClient, mac: TestClient
 ) -> None:
-    device(client, "mette", IPHONE)
+    device(client, "maud", IPHONE)
     with Session(client.app.state.engine) as db:  # type: ignore[attr-defined]
         db.execute(
             update(LoginSession)
@@ -146,7 +146,7 @@ def test_a_login_that_ran_out_is_not_listed(
 def test_a_login_from_before_gets_its_device_when_used(
     client: TestClient, mac: TestClient
 ) -> None:
-    iphone = device(client, "mette", IPHONE)
+    iphone = device(client, "maud", IPHONE)
     with Session(client.app.state.engine) as db:  # type: ignore[attr-defined]
         db.execute(update(LoginSession).values(device=None, last_used_at=None))
         db.commit()

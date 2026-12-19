@@ -22,8 +22,8 @@ describe('InboxAlbums', () => {
   }
 
   it('says whose Library an Album goes into that a Migration held back', () => {
-    expect(text({ held_back: true, for_member: 'mette' })).toContain(
-      'Held back by a Migration. It goes into the Library of mette.',
+    expect(text({ held_back: true, for_member: 'maud' })).toContain(
+      'Held back by a Migration. It goes into the Library of maud.',
     )
     expect(text({ held_back: true })).toContain("It goes into nobody's Library.")
     expect(text({})).not.toContain('Migration')

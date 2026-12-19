@@ -71,7 +71,7 @@ def search(client: TestClient, album: str, artist: str | None) -> list[dict]:
 
 
 def test_candidates_come_largest_first_and_can_be_previewed(
-    michael: TestClient,
+    miles: TestClient,
 ) -> None:
     small, large = make_image(600, 600, "JPEG"), make_image(1200, 1200, "PNG")
     web = FakeWeb(
@@ -79,59 +79,57 @@ def test_candidates_come_largest_first_and_can_be_previewed(
         # The album's own pick is also one edition's cover: shown once.
         images={"release-group/g1": small, "release/r2": small, "release/r3": large},
     )
-    use(michael, web)
+    use(miles, web)
 
-    covers = search(michael, "Brothers in Arms", "Dire Straits")
+    covers = search(miles, "Brothers in Arms", "Dire Straits")
 
     assert [(c["width"], c["height"]) for c in covers] == [(1200, 1200), (600, 600)]
     assert web.query() == 'release:"Brothers in Arms" AND artist:"Dire Straits"'
-    preview = michael.get(f"/api/covers/{covers[0]['id']}")
+    preview = miles.get(f"/api/covers/{covers[0]['id']}")
     assert preview.status_code == 200
     assert preview.headers["content-type"] == "image/png"
     assert preview.content == large
 
 
-def test_a_cover_larger_than_1200_pixels_is_made_smaller(michael: TestClient) -> None:
-    use(
-        michael, FakeWeb([("r1", "g1")], {"release/r1": make_image(2400, 1800, "JPEG")})
-    )
+def test_a_cover_larger_than_1200_pixels_is_made_smaller(miles: TestClient) -> None:
+    use(miles, FakeWeb([("r1", "g1")], {"release/r1": make_image(2400, 1800, "JPEG")}))
 
-    [cover] = search(michael, "Making Movies", "Dire Straits")
+    [cover] = search(miles, "Making Movies", "Dire Straits")
 
     assert (cover["width"], cover["height"]) == (1200, 900)
-    image = michael.get(f"/api/covers/{cover['id']}").content
+    image = miles.get(f"/api/covers/{cover['id']}").content
     assert Image.open(io.BytesIO(image)).size == (1200, 900)
 
 
-def test_a_large_cover_that_is_damaged_is_left_out(michael: TestClient) -> None:
+def test_a_large_cover_that_is_damaged_is_left_out(miles: TestClient) -> None:
     large = make_image(2400, 1800, "JPEG")
-    use(michael, FakeWeb([("r1", "g1")], {"release/r1": large[: len(large) // 2]}))
+    use(miles, FakeWeb([("r1", "g1")], {"release/r1": large[: len(large) // 2]}))
 
-    assert search(michael, "Love over Gold", "Dire Straits") == []
+    assert search(miles, "Love over Gold", "Dire Straits") == []
 
 
 def test_a_compilation_is_searched_by_album_alone_and_quotes_are_kept(
-    michael: TestClient,
+    miles: TestClient,
 ) -> None:
     web = FakeWeb([], {})
-    use(michael, web)
+    use(miles, web)
 
-    assert search(michael, 'Now That\'s What I Call "Music"', None) == []
+    assert search(miles, 'Now That\'s What I Call "Music"', None) == []
     assert web.query() == 'release:"Now That\'s What I Call \\"Music\\""'
 
 
-def test_pictures_that_are_not_jpeg_or_png_are_left_out(michael: TestClient) -> None:
-    use(michael, FakeWeb([("r1", "g1")], {"release/r1": b"GIF89a not a cover"}))
+def test_pictures_that_are_not_jpeg_or_png_are_left_out(miles: TestClient) -> None:
+    use(miles, FakeWeb([("r1", "g1")], {"release/r1": b"GIF89a not a cover"}))
 
-    assert search(michael, "Communiqué", "Dire Straits") == []
+    assert search(miles, "Communiqué", "Dire Straits") == []
 
 
-def test_an_unreachable_service_is_said_plainly(michael: TestClient) -> None:
+def test_an_unreachable_service_is_said_plainly(miles: TestClient) -> None:
     web = FakeWeb([], {})
     web.down = True
-    use(michael, web)
+    use(miles, web)
 
-    response = michael.post(
+    response = miles.post(
         "/api/covers/search", json={"artist": "Dire Straits", "album": "Alchemy"}
     )
 
@@ -144,13 +142,13 @@ def test_an_unreachable_service_is_said_plainly(michael: TestClient) -> None:
 
 
 def test_a_search_needs_an_album_and_a_cover_must_be_one_found(
-    michael: TestClient,
+    miles: TestClient,
 ) -> None:
-    use(michael, FakeWeb([], {}))
+    use(miles, FakeWeb([], {}))
 
-    blank = michael.post("/api/covers/search", json={"artist": "X", "album": "  "})
+    blank = miles.post("/api/covers/search", json={"artist": "X", "album": "  "})
     assert blank.status_code == 422
-    assert michael.get("/api/covers/nonsense").status_code == 404
+    assert miles.get("/api/covers/nonsense").status_code == 404
 
 
 def test_searching_needs_a_login(client: TestClient) -> None:

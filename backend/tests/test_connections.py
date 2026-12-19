@@ -15,13 +15,13 @@ Message = MutableMapping[str, Any]
 
 
 def test_a_song_being_sent_holds_no_database_connection(
-    michael: TestClient, make_audio: AudioFactory
+    miles: TestClient, make_audio: AudioFactory
 ) -> None:
     """A phone on a slow line can take minutes. The test client reads whole
     answers at once, so this calls the app with a player that stops reading."""
-    upload(michael, make_audio("flac", **WALK_OF_LIFE))
-    add_all(michael)
-    track_id = library(michael)["tracks"][0]["id"]
+    upload(miles, make_audio("flac", **WALK_OF_LIFE))
+    add_all(miles)
+    track_id = library(miles)["tracks"][0]["id"]
     path = f"/api/tracks/{track_id}/stream"
     scope = {
         "type": "http",
@@ -34,10 +34,10 @@ def test_a_song_being_sent_holds_no_database_connection(
         "client": ("phone", 1),
         "headers": [
             (b"host", b"testserver"),
-            (b"cookie", f"__Host-session={michael.cookies['__Host-session']}".encode()),
+            (b"cookie", f"__Host-session={miles.cookies['__Host-session']}".encode()),
         ],
     }
-    pool = michael.app.state.engine.pool  # type: ignore[attr-defined]
+    pool = miles.app.state.engine.pool  # type: ignore[attr-defined]
 
     async def connections_while_sending() -> int:
         sending, finish = anyio.Event(), anyio.Event()
@@ -52,7 +52,7 @@ def test_a_song_being_sent_holds_no_database_connection(
                 await finish.wait()
 
         async def play() -> None:
-            await michael.app(scope, receive, send)
+            await miles.app(scope, receive, send)
 
         held = -1
         async with anyio.create_task_group() as tasks:
@@ -63,8 +63,8 @@ def test_a_song_being_sent_holds_no_database_connection(
             finish.set()
         return held
 
-    assert michael.portal is not None
-    assert michael.portal.call(connections_while_sending) == 0
+    assert miles.portal is not None
+    assert miles.portal.call(connections_while_sending) == 0
 
 
 def test_there_is_a_connection_for_every_thread(settings: Settings) -> None:

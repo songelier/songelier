@@ -72,8 +72,8 @@ def expire_links(client: TestClient) -> None:
         db.commit()
 
 
-def test_a_new_member_joins_with_their_link(michael: TestClient) -> None:
-    made = invite(michael, email=" anna@example.com ")
+def test_a_new_member_joins_with_their_link(miles: TestClient) -> None:
+    made = invite(miles, email=" anna@example.com ")
 
     anna = made["member"]
     assert (anna["username"], anna["admin"], anna["songs"]) == ("anna", False, 0)
@@ -83,7 +83,7 @@ def test_a_new_member_joins_with_their_link(michael: TestClient) -> None:
     assert lasts(made["expires_at"]) == timedelta(days=7)
     assert made["link"].startswith("/set-password#")
 
-    device = browser(michael)
+    device = browser(miles)
     # Any number of times: messaging apps open links to show a preview.
     for _ in range(2):
         assert open_link(device, made["link"]) == (
@@ -95,59 +95,59 @@ def test_a_new_member_joins_with_their_link(michael: TestClient) -> None:
     assert joined.status_code == 200, joined.text
     assert joined.json()["username"] == "anna"
     assert device.get("/api/me").json()["email"] == "anna@example.com"
-    log_in(browser(michael), "anna", "my own secret")
-    anna = row(michael, "anna")
+    log_in(browser(miles), "anna", "my own secret")
+    anna = row(miles, "anna")
     assert (anna["invited"], anna["can_log_in"]) == (False, True)
     assert anna["link_expires_at"] is None
 
 
-def test_an_invited_member_cant_log_in_yet(michael: TestClient) -> None:
-    invite(michael)
+def test_an_invited_member_cant_log_in_yet(miles: TestClient) -> None:
+    invite(miles)
 
     # The last is what a login is compared with when there is no password.
     for guess in ("", "None", PASSWORD, "not a real password"):
-        assert tries_to_log_in(michael, "anna", guess) == 401
+        assert tries_to_log_in(miles, "anna", guess) == 401
 
 
 def test_a_link_works_once_and_not_when_replaced_or_expired(
-    michael: TestClient,
+    miles: TestClient,
 ) -> None:
-    used = invite(michael)["link"]
-    assert use_link(browser(michael), used).status_code == 200
-    replaced = make_link(michael, "mette")
-    make_link(michael, "mette")
-    expired = invite(michael, "oscar")["link"]
-    expire_links(michael)
+    used = invite(miles)["link"]
+    assert use_link(browser(miles), used).status_code == 200
+    replaced = make_link(miles, "maud")
+    make_link(miles, "maud")
+    expired = invite(miles, "oscar")["link"]
+    expire_links(miles)
 
     for link in (used, replaced, expired, "/set-password#made-up", "/set-password"):
-        device = browser(michael)
+        device = browser(miles)
         assert open_link(device, link) == (404, {"detail": NO_LONGER_WORKS})
         answer = use_link(device, link)
         assert (answer.status_code, answer.json()["detail"]) == (404, NO_LONGER_WORKS)
         assert device.get("/api/me").status_code == 401
 
     # An expired invitation shows, and is renewed as an invitation.
-    oscar = row(michael, "oscar")
+    oscar = row(miles, "oscar")
     assert oscar["invited"] is True
-    again = michael.post(f"/api/members/{oscar['id']}/link", json={}).json()
+    again = miles.post(f"/api/members/{oscar['id']}/link", json={}).json()
     assert lasts(again["expires_at"]) == timedelta(days=7)
-    assert use_link(browser(michael), again["link"]).status_code == 200
+    assert use_link(browser(miles), again["link"]).status_code == 200
 
 
-def test_a_refused_password_leaves_the_link_working(michael: TestClient) -> None:
-    link = invite(michael)["link"]
+def test_a_refused_password_leaves_the_link_working(miles: TestClient) -> None:
+    link = invite(miles)["link"]
 
-    refused = use_link(browser(michael), link, "short")
+    refused = use_link(browser(miles), link, "short")
 
     assert refused.status_code == 400
     assert "at least 10 characters" in refused.json()["detail"]
-    assert use_link(browser(michael), link).status_code == 200
+    assert use_link(browser(miles), link).status_code == 200
 
 
 def test_of_two_uses_at_once_one_works(
-    michael: TestClient, monkeypatch: pytest.MonkeyPatch
+    miles: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    link = invite(michael)["link"]
+    link = invite(miles)["link"]
     together = Barrier(2, timeout=10)
     hash_password = password_links.hash_password
 
@@ -159,78 +159,78 @@ def test_of_two_uses_at_once_one_works(
 
     with ThreadPoolExecutor() as pool:
         uses = [
-            pool.submit(use_link, browser(michael), link, password)
+            pool.submit(use_link, browser(miles), link, password)
             for password in ("first secret", "second secret")
         ]
         answers = [use.result().status_code for use in uses]
 
     assert sorted(answers) == [200, 404]
     logins = [
-        tries_to_log_in(michael, "anna", p) for p in ("first secret", "second secret")
+        tries_to_log_in(miles, "anna", p) for p in ("first secret", "second secret")
     ]
     # Only the password from the one that worked.
     assert logins == [200 if answer == 200 else 401 for answer in answers]
 
 
-def test_a_reset_changes_nothing_until_it_is_used(michael: TestClient) -> None:
-    phone = other_device(michael, "mette")
-    link = make_link(michael, "mette")
-    assert lasts(row(michael, "mette")["link_expires_at"]) == timedelta(days=1)
+def test_a_reset_changes_nothing_until_it_is_used(miles: TestClient) -> None:
+    phone = other_device(miles, "maud")
+    link = make_link(miles, "maud")
+    assert lasts(row(miles, "maud")["link_expires_at"]) == timedelta(days=1)
 
     assert phone.get("/api/me").status_code == 200
-    log_in(browser(michael), "mette")
+    log_in(browser(miles), "maud")
     for _ in range(5):  # locked out by now
-        tries_to_log_in(michael, "mette", "a wrong guess")
-    assert tries_to_log_in(michael, "mette", PASSWORD) == 429
+        tries_to_log_in(miles, "maud", "a wrong guess")
+    assert tries_to_log_in(miles, "maud", PASSWORD) == 429
 
-    device = browser(michael)
-    assert open_link(device, link)[1] == {"username": "mette", "invited": False}
+    device = browser(miles)
+    assert open_link(device, link)[1] == {"username": "maud", "invited": False}
     assert use_link(device, link, "my new secret").status_code == 200
 
     assert device.get("/api/me").status_code == 200
     assert phone.get("/api/me").status_code == 401
-    assert tries_to_log_in(michael, "mette", PASSWORD) == 401
-    log_in(browser(michael), "mette", "my new secret")
+    assert tries_to_log_in(miles, "maud", PASSWORD) == 401
+    log_in(browser(miles), "maud", "my new secret")
 
 
-def test_a_reset_can_log_them_out_at_once(michael: TestClient) -> None:
-    phone = other_device(michael, "mette")
+def test_a_reset_can_log_them_out_at_once(miles: TestClient) -> None:
+    phone = other_device(miles, "maud")
 
-    link = make_link(michael, "mette", log_out=True)
+    link = make_link(miles, "maud", log_out=True)
 
     assert phone.get("/api/me").status_code == 401
-    assert tries_to_log_in(michael, "mette", PASSWORD) == 401
-    mette = row(michael, "mette")
-    assert (mette["invited"], mette["can_log_in"]) == (False, False)
-    assert use_link(browser(michael), link).status_code == 200
+    assert tries_to_log_in(miles, "maud", PASSWORD) == 401
+    maud = row(miles, "maud")
+    assert (maud["invited"], maud["can_log_in"]) == (False, False)
+    assert use_link(browser(miles), link).status_code == 200
 
 
-def test_changing_your_own_password_cancels_a_reset(michael: TestClient) -> None:
-    link = make_link(michael, "mette")
-    mette = other_device(michael, "mette")
+def test_changing_your_own_password_cancels_a_reset(miles: TestClient) -> None:
+    link = make_link(miles, "maud")
+    maud = other_device(miles, "maud")
 
-    mette.put(
+    maud.put(
         "/api/me/password",
         json={"current_password": PASSWORD, "new_password": "my own choice"},
     )
 
-    assert open_link(browser(michael), link)[0] == 404
+    assert open_link(browser(miles), link)[0] == 404
 
 
-def test_removing_a_member_cancels_their_link(michael: TestClient) -> None:
-    made = invite(michael)
+def test_removing_a_member_cancels_their_link(miles: TestClient) -> None:
+    made = invite(miles)
 
-    assert michael.delete(f"/api/members/{made['member']['id']}").status_code == 204
+    assert miles.delete(f"/api/members/{made['member']['id']}").status_code == 204
 
-    assert open_link(browser(michael), made["link"])[0] == 404
+    assert open_link(browser(miles), made["link"])[0] == 404
 
 
-def test_an_admin_makes_no_link_for_themselves(michael: TestClient) -> None:
+def test_an_admin_makes_no_link_for_themselves(miles: TestClient) -> None:
     """It would do without the current password."""
-    me = row(michael, "michael")["id"]
+    me = row(miles, "miles")["id"]
 
-    link = michael.post(f"/api/members/{me}/link", json={})
-    email = michael.patch(f"/api/members/{me}", json={"email": "m@example.com"})
+    link = miles.post(f"/api/members/{me}/link", json={})
+    email = miles.patch(f"/api/members/{me}", json={"email": "m@example.com"})
 
     assert link.status_code == email.status_code == 400
     assert link.json()["detail"] == "You change your own password in Settings."
@@ -238,26 +238,26 @@ def test_an_admin_makes_no_link_for_themselves(michael: TestClient) -> None:
 
 
 def test_an_admin_who_cant_log_in_is_not_the_one_there_must_be(
-    michael: TestClient,
+    miles: TestClient,
 ) -> None:
-    link = invite(michael, admin=True)["link"]
-    me = row(michael, "michael")["id"]
+    link = invite(miles, admin=True)["link"]
+    me = row(miles, "miles")["id"]
 
-    refused = michael.patch(f"/api/members/{me}", json={"admin": False})
+    refused = miles.patch(f"/api/members/{me}", json={"admin": False})
     assert refused.status_code == 400
     assert refused.json()["detail"] == "There must always be at least one Admin."
 
-    use_link(browser(michael), link)
-    given_up = michael.patch(f"/api/members/{me}", json={"admin": False})
+    use_link(browser(miles), link)
+    given_up = miles.patch(f"/api/members/{me}", json={"admin": False})
     assert given_up.status_code == 200
 
 
 def test_only_a_hash_of_the_link_is_stored(
-    michael: TestClient, settings: Settings
+    miles: TestClient, settings: Settings
 ) -> None:
-    token = invite(michael)["link"].partition("#")[2]
+    token = invite(miles)["link"].partition("#")[2]
 
-    with Session(michael.app.state.engine) as db:  # type: ignore[attr-defined]
+    with Session(miles.app.state.engine) as db:  # type: ignore[attr-defined]
         db.execute(text("PRAGMA wal_checkpoint(TRUNCATE)"))
         assert db.scalar(select(PasswordLink.token_hash)) != token
     assert token.encode() not in Path(settings.database_path).read_bytes()
@@ -266,8 +266,8 @@ def test_only_a_hash_of_the_link_is_stored(
 def test_members_change_their_own_email_with_their_password(
     client: TestClient, add_member: AddMember
 ) -> None:
-    add_member("michael", email="old@example.com")
-    log_in(client, "michael")
+    add_member("miles", email="old@example.com")
+    log_in(client, "miles")
 
     def change(email: str | None, password: str = PASSWORD) -> tuple[int, dict]:
         answer = client.put(
@@ -288,19 +288,19 @@ def test_members_change_their_own_email_with_their_password(
     assert change("")[1]["email"] is None
 
 
-def test_admins_change_a_members_email(michael: TestClient) -> None:
-    mette = row(michael, "mette")["id"]
-    url = f"/api/members/{mette}"
+def test_admins_change_a_members_email(miles: TestClient) -> None:
+    maud = row(miles, "maud")["id"]
+    url = f"/api/members/{maud}"
 
     # Two Members may share an address.
-    invite(michael, email="us@example.com")
-    changed = michael.patch(url, json={"email": "us@example.com"})
+    invite(miles, email="us@example.com")
+    changed = miles.patch(url, json={"email": "us@example.com"})
     assert changed.json()["email"] == "us@example.com"
-    assert michael.patch(url, json={"email": "nonsense"}).status_code == 400
+    assert miles.patch(url, json={"email": "nonsense"}).status_code == 400
 
     # Changing something else leaves it.
-    assert michael.patch(url, json={"admin": True}).json()["email"] == "us@example.com"
-    assert michael.patch(url, json={"email": None}).json()["email"] is None
+    assert miles.patch(url, json={"admin": True}).json()["email"] == "us@example.com"
+    assert miles.patch(url, json={"email": None}).json()["email"] is None
 
 
 def test_the_schema_migration_keeps_members_and_their_sessions(
@@ -312,7 +312,7 @@ def test_the_schema_migration_keeps_members_and_their_sessions(
         db.execute(
             text(
                 "INSERT INTO members (id, username, password_hash, admin, color,"
-                " theme, created_at) VALUES (1, 'Michael', 'x', 1, 'teal', 'system',"
+                " theme, created_at) VALUES (1, 'Miles', 'x', 1, 'teal', 'system',"
                 " '2026-01-01 00:00:00')"
             )
         )
@@ -328,6 +328,6 @@ def test_the_schema_migration_keeps_members_and_their_sessions(
     with Session(engine) as db:
         assert db.get(LoginSession, "abc") is not None
         # Usernames still ignore case.
-        michael = find_member(db, "MICHAEL")
-        assert michael is not None
-        assert (michael.password_hash, michael.email) == ("x", None)
+        miles = find_member(db, "MILES")
+        assert miles is not None
+        assert (miles.password_hash, miles.email) == ("x", None)

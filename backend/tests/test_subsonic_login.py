@@ -20,31 +20,31 @@ XMLNS = "{http://subsonic.org/restapi}"
 
 
 def test_a_member_makes_an_api_key_and_a_phone_app_logs_in_with_it(
-    michael: TestClient,
+    miles: TestClient,
 ) -> None:
-    response = michael.post("/api/me/api-keys", json={"name": " Michael's iPhone "})
+    response = miles.post("/api/me/api-keys", json={"name": " Miles's iPhone "})
     assert response.status_code == 201
     created = response.json()
-    assert created["name"] == "Michael's iPhone"
+    assert created["name"] == "Miles's iPhone"
     assert created["last_used_at"] is None
     assert len(created["key"]) >= 40
 
-    answer = call(michael, "ping", apiKey=created["key"])
+    answer = call(miles, "ping", apiKey=created["key"])
 
     assert answer["status"] == "ok"
     assert answer["openSubsonic"] is True
     assert answer["version"] == "1.16.1"
     assert answer["type"] == "songelier"
-    (listed,) = michael.get("/api/me/api-keys").json()
+    (listed,) = miles.get("/api/me/api-keys").json()
     assert "key" not in listed
     assert listed["id"] == created["id"]
     assert listed["last_used_at"] is not None
 
 
-def test_answers_are_xml_unless_json_is_asked_for(michael: TestClient) -> None:
-    key = make_key(michael)
+def test_answers_are_xml_unless_json_is_asked_for(miles: TestClient) -> None:
+    key = make_key(miles)
 
-    response = michael.get("/rest/getLicense", params={"apiKey": key})
+    response = miles.get("/rest/getLicense", params={"apiKey": key})
 
     assert response.headers["content-type"].startswith("text/xml")
     root = ET.fromstring(response.text)
@@ -55,15 +55,15 @@ def test_answers_are_xml_unless_json_is_asked_for(michael: TestClient) -> None:
     assert license_ is not None and license_.attrib["valid"] == "true"
 
 
-def test_methods_answer_with_view_and_as_a_form_post(michael: TestClient) -> None:
-    key = make_key(michael)
+def test_methods_answer_with_view_and_as_a_form_post(miles: TestClient) -> None:
+    key = make_key(miles)
 
-    by_view = michael.get("/rest/ping.view", params={"apiKey": key, "f": "json"})
-    by_post = michael.post("/rest/tokenInfo", data={"apiKey": key, "f": "json"})
+    by_view = miles.get("/rest/ping.view", params={"apiKey": key, "f": "json"})
+    by_post = miles.post("/rest/tokenInfo", data={"apiKey": key, "f": "json"})
 
     assert assert_conforms("ping", by_view)["status"] == "ok"
     answer = assert_conforms("tokenInfo", by_post, "post")
-    assert answer["tokenInfo"] == {"username": "michael"}
+    assert answer["tokenInfo"] == {"username": "miles"}
 
 
 def test_the_server_lists_its_extensions_to_anyone(client: TestClient) -> None:
@@ -76,13 +76,13 @@ def test_the_server_lists_its_extensions_to_anyone(client: TestClient) -> None:
     }
 
 
-def test_token_info_names_the_member(michael: TestClient) -> None:
-    mette = other_device(michael, "mette")
-    key = make_key(mette, "Mette's iPad")
+def test_token_info_names_the_member(miles: TestClient) -> None:
+    maud = other_device(miles, "maud")
+    key = make_key(maud, "Maud's iPad")
 
-    answer = call(michael, "tokenInfo", apiKey=key)
+    answer = call(miles, "tokenInfo", apiKey=key)
 
-    assert answer["tokenInfo"] == {"username": "mette"}
+    assert answer["tokenInfo"] == {"username": "maud"}
 
 
 def as_token(key: str, salt: str = "c19b2d") -> dict[str, str]:
@@ -99,40 +99,40 @@ def as_token(key: str, salt: str = "c19b2d") -> dict[str, str]:
     ids=["plain", "hex", "token"],
 )
 def test_a_phone_app_logs_in_with_the_username_and_a_key_as_the_password(
-    michael: TestClient, password
+    miles: TestClient, password
 ) -> None:
-    key = make_key(michael)
+    key = make_key(miles)
 
-    answer = call(michael, "tokenInfo", u="Michael", **password(key))
+    answer = call(miles, "tokenInfo", u="Miles", **password(key))
 
     assert answer["status"] == "ok"
-    assert answer["tokenInfo"] == {"username": "michael"}
-    (listed,) = michael.get("/api/me/api-keys").json()
+    assert answer["tokenInfo"] == {"username": "miles"}
+    (listed,) = miles.get("/api/me/api-keys").json()
     assert listed["last_used_at"] is not None
 
 
 @pytest.mark.parametrize(
     ("params", "code"),
     [
-        ({"u": "michael", "p": PASSWORD}, 40),
-        ({"u": "michael", **as_token(PASSWORD)}, 40),
-        ({"u": "michael", "p": "enc:not-hex"}, 40),
-        ({"u": "mette", "p": "KEY"}, 40),
+        ({"u": "miles", "p": PASSWORD}, 40),
+        ({"u": "miles", **as_token(PASSWORD)}, 40),
+        ({"u": "miles", "p": "enc:not-hex"}, 40),
+        ({"u": "maud", "p": "KEY"}, 40),
         ({"u": "nobody", "p": "KEY"}, 40),
-        ({"apiKey": "KEY", "u": "michael"}, 43),
+        ({"apiKey": "KEY", "u": "miles"}, 43),
         ({"apiKey": "not-a-key"}, 44),
-        ({"u": "michael", "t": "KEY"}, 10),
+        ({"u": "miles", "t": "KEY"}, 10),
         ({}, 10),
     ],
 )
 def test_other_ways_of_logging_in_are_refused(
-    michael: TestClient, params: dict[str, str], code: int
+    miles: TestClient, params: dict[str, str], code: int
 ) -> None:
-    """Michael's own password never works, nor his key with another username."""
-    key = make_key(michael)
+    """Miles's own password never works, nor his key with another username."""
+    key = make_key(miles)
     params = {k: (key if v == "KEY" else v) for k, v in params.items()}
 
-    error = failure(michael, "ping", **params)
+    error = failure(miles, "ping", **params)
 
     assert error["code"] == code
     if code in (40, 44):
@@ -141,62 +141,62 @@ def test_other_ways_of_logging_in_are_refused(
 
 
 def test_get_user_describes_the_member_and_what_a_phone_may_do(
-    michael: TestClient,
+    miles: TestClient,
 ) -> None:
-    key = make_key(michael)
+    key = make_key(miles)
 
-    answer = call(michael, "getUser", apiKey=key, username="Michael")
+    answer = call(miles, "getUser", apiKey=key, username="Miles")
 
     user = answer["user"]
-    assert user["username"] == "michael"
+    assert user["username"] == "miles"
     assert user["adminRole"] is True
     assert user["streamRole"] and user["downloadRole"] and user["playlistRole"]
     assert not user["settingsRole"] and not user["uploadRole"]
 
 
-def test_only_admins_look_up_other_members(michael: TestClient) -> None:
-    admin_key = make_key(michael)
-    mette_key = make_key(other_device(michael, "mette"), "Mette's iPad")
+def test_only_admins_look_up_other_members(miles: TestClient) -> None:
+    admin_key = make_key(miles)
+    maud_key = make_key(other_device(miles, "maud"), "Maud's iPad")
 
-    refused = failure(michael, "getUser", apiKey=mette_key, username="michael")
+    refused = failure(miles, "getUser", apiKey=maud_key, username="miles")
     assert refused["code"] == 50
-    answer = call(michael, "getUser", apiKey=admin_key, username="mette")
-    assert answer["user"]["username"] == "mette"
+    answer = call(miles, "getUser", apiKey=admin_key, username="maud")
+    assert answer["user"]["username"] == "maud"
     assert answer["user"]["adminRole"] is False
-    missing = failure(michael, "getUser", apiKey=admin_key, username="nobody")
+    missing = failure(miles, "getUser", apiKey=admin_key, username="nobody")
     assert missing["code"] == 70
 
 
-def test_a_revoked_key_stops_working_at_once(michael: TestClient) -> None:
-    key = make_key(michael)
-    (listed,) = michael.get("/api/me/api-keys").json()
+def test_a_revoked_key_stops_working_at_once(miles: TestClient) -> None:
+    key = make_key(miles)
+    (listed,) = miles.get("/api/me/api-keys").json()
 
-    assert michael.delete(f"/api/me/api-keys/{listed['id']}").status_code == 204
+    assert miles.delete(f"/api/me/api-keys/{listed['id']}").status_code == 204
 
-    assert michael.get("/api/me/api-keys").json() == []
-    assert failure(michael, "ping", apiKey=key)["code"] == 44
-
-
-def test_members_see_and_revoke_only_their_own_keys(michael: TestClient) -> None:
-    make_key(michael)
-    (theirs,) = michael.get("/api/me/api-keys").json()
-    mette = other_device(michael, "mette")
-
-    assert mette.get("/api/me/api-keys").json() == []
-    assert mette.delete(f"/api/me/api-keys/{theirs['id']}").status_code == 404
-    assert len(michael.get("/api/me/api-keys").json()) == 1
+    assert miles.get("/api/me/api-keys").json() == []
+    assert failure(miles, "ping", apiKey=key)["code"] == 44
 
 
-def test_keys_need_a_name_and_a_login(michael: TestClient, client: TestClient) -> None:
-    assert michael.post("/api/me/api-keys", json={"name": "  "}).status_code == 422
-    michael.delete("/api/session")
-    assert michael.get("/api/me/api-keys").status_code == 401
+def test_members_see_and_revoke_only_their_own_keys(miles: TestClient) -> None:
+    make_key(miles)
+    (theirs,) = miles.get("/api/me/api-keys").json()
+    maud = other_device(miles, "maud")
+
+    assert maud.get("/api/me/api-keys").json() == []
+    assert maud.delete(f"/api/me/api-keys/{theirs['id']}").status_code == 404
+    assert len(miles.get("/api/me/api-keys").json()) == 1
 
 
-def test_an_unknown_method_is_refused(michael: TestClient) -> None:
-    key = make_key(michael)
+def test_keys_need_a_name_and_a_login(miles: TestClient, client: TestClient) -> None:
+    assert miles.post("/api/me/api-keys", json={"name": "  "}).status_code == 422
+    miles.delete("/api/session")
+    assert miles.get("/api/me/api-keys").status_code == 401
 
-    response = michael.get("/rest/getChatMessages", params={"apiKey": key, "f": "json"})
+
+def test_an_unknown_method_is_refused(miles: TestClient) -> None:
+    key = make_key(miles)
+
+    response = miles.get("/rest/getChatMessages", params={"apiKey": key, "f": "json"})
 
     assert response.status_code == 404
     answer = response.json()["subsonic-response"]
@@ -212,10 +212,10 @@ def test_every_implemented_method_is_in_the_schema() -> None:
 
 
 def test_a_client_generated_from_the_schema_can_use_the_server(
-    michael: TestClient,
+    miles: TestClient,
 ) -> None:
-    key = make_key(michael)
-    phone = TestClient(michael.app, base_url=BASE_URL)
+    key = make_key(miles)
+    phone = TestClient(miles.app, base_url=BASE_URL)
     phone.params = {"apiKey": key, "f": "json", "v": "1.16.1", "c": "tests"}
     client = Client(base_url=BASE_URL, raise_on_unexpected_status=True)
     client.set_httpx_client(phone)
@@ -226,18 +226,18 @@ def test_a_client_generated_from_the_schema_can_use_the_server(
     assert response.parsed is not None
     answer = response.parsed.to_dict()["subsonic-response"]
     assert answer["status"] == "ok"
-    assert answer["tokenInfo"]["username"] == "michael"
+    assert answer["tokenInfo"]["username"] == "miles"
 
 
 def test_a_username_with_a_capital_letter_is_its_owners(
     client: TestClient, add_member: AddMember
 ) -> None:
-    add_member("michael")
-    add_member("Mette")
-    log_in(client, "mette")
+    add_member("miles")
+    add_member("Maud")
+    log_in(client, "maud")
     key = make_key(client)
 
-    for username in ("Mette", "mette"):
+    for username in ("Maud", "maud"):
         user = call(client, "getUser", apiKey=key, username=username)["user"]
-        assert user["username"] == "Mette"
+        assert user["username"] == "Maud"
         call(client, "getPlaylists", apiKey=key, username=username)

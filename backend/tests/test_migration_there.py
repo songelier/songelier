@@ -70,7 +70,7 @@ def folder(music: Path, add: AddSong) -> Path:
 
 def everything(admin: TestClient, settings: Settings) -> dict:
     """What a Migration could change."""
-    members = [admin, *(other_device(admin, name) for name in ("anna", "mette"))]
+    members = [admin, *(other_device(admin, name) for name in ("anna", "maud"))]
     return {
         "collection": collection(admin)["tracks"],
         "inbox": inbox(admin),
@@ -95,7 +95,7 @@ def test_an_album_that_is_there_is_completed(
     ]
     items = [{"Track ID": n} for n in (3, 1, 2)]
     playlists = [{"Name": "Day", "Playlist Items": items}]
-    at = scan(admin, folder, songs, playlists, member_id=member_id(admin, "mette"))
+    at = scan(admin, folder, songs, playlists, member_id=member_id(admin, "maud"))
 
     (album,) = plan_of(admin, at)["albums"]
     assert (album["songs"], album["there"], album["reasons"]) == (1, 2, [])
@@ -104,11 +104,11 @@ def test_an_album_that_is_there_is_completed(
     send_all(admin, at, folder)
 
     assert titles(collection(admin)) == ["Dusk", "Noon", "Sunrise"]
-    mette = other_device(admin, "mette")
-    assert titles(library(mette)) == ["Dusk", "Noon", "Sunrise"]
-    assert own_data(mette)["Sunrise"] == ARRIVED
-    (day,) = mette.get("/api/playlists").json()["playlists"]
-    made = mette.get(f"/api/playlists/{day['id']}").json()
+    maud = other_device(admin, "maud")
+    assert titles(library(maud)) == ["Dusk", "Noon", "Sunrise"]
+    assert own_data(maud)["Sunrise"] == ARRIVED
+    (day,) = maud.get("/api/playlists").json()["playlists"]
+    made = maud.get(f"/api/playlists/{day['id']}").json()
     assert [e["title"] for e in made["entries"]] == ["Dusk", "Sunrise", "Noon"]
     # What others have stays as it was.
     assert own_data(admin) == others
@@ -123,7 +123,7 @@ def test_nothing_is_sent_when_all_of_it_is_there(
 ) -> None:
     add(SUNRISE)
     before = files_under(settings.music_root)
-    at = scan(admin, music, member_id=member_id(admin, "mette"))
+    at = scan(admin, music, member_id=member_id(admin, "maud"))
     plan = plan_of(admin, at)
     assert plan["albums"] == []
     assert [(a["title"], a["there"]) for a in plan["complete_albums"]] == [("Dawn", 1)]
@@ -132,7 +132,7 @@ def test_nothing_is_sent_when_all_of_it_is_there(
 
     assert current(admin) is None
     assert report(admin, at)["status"] == "done"
-    assert titles(library(other_device(admin, "mette"))) == ["Sunrise"]
+    assert titles(library(other_device(admin, "maud"))) == ["Sunrise"]
     assert files_under(settings.music_root) == before
 
 
@@ -148,7 +148,7 @@ def test_without_a_member_only_the_missing_songs_come_in(
 def test_an_album_that_was_unticked_stays_out_of_the_library(
     admin: TestClient, dawn: None, folder: Path
 ) -> None:
-    at = scan(admin, folder, member_id=member_id(admin, "mette"))
+    at = scan(admin, folder, member_id=member_id(admin, "maud"))
     (album,) = plan_of(admin, at)["albums"]
     admin.patch(at, json={"skip_albums": [album["key"]]})
 
@@ -171,8 +171,8 @@ def test_the_same_folder_again_changes_nothing(
     ]
     items = [{"Track ID": n} for n in range(1, 8)]
     playlists = [{"Name": "All", "Playlist Items": items}]
-    mette = member_id(admin, "mette")
-    move_in(admin, folder, songs, playlists, member_id=mette)
+    maud = member_id(admin, "maud")
+    move_in(admin, folder, songs, playlists, member_id=maud)
     # One held-back Album is put right under another name, the other waits.
     night = [t["id"] for a in inbox(admin)["albums"][:1] for t in a["tracks"]]
     for n, track in enumerate(night, start=1):
@@ -189,7 +189,7 @@ def test_the_same_folder_again_changes_nothing(
     before = everything(admin, settings)
     assert len(inbox_ids(admin)) == 2
 
-    at = scan(admin, folder, songs, playlists, member_id=mette)
+    at = scan(admin, folder, songs, playlists, member_id=maud)
     plan = plan_of(admin, at)
     assert plan["albums"] == []
     waiting = {a["title"]: a["in_inbox"] for a in plan["complete_albums"]}
@@ -209,8 +209,8 @@ def test_a_song_that_waits_for_someone_else_is_not_sent_again(
     songs = [entry(path, Persistent_ID=path) for path in (MOON, SUNRISE)]
     items = [{"Track ID": 1}, {"Track ID": 2}]
     playlists = [{"Name": "Night", "Playlist Items": items}]
-    mette, anna = (member_id(admin, name) for name in ("mette", "anna"))
-    move_in(admin, music, songs, playlists, member_id=mette)
+    maud, anna = (member_id(admin, name) for name in ("maud", "anna"))
+    move_in(admin, music, songs, playlists, member_id=maud)
 
     at = move_in(admin, music, songs, playlists, member_id=anna)
 
@@ -219,7 +219,7 @@ def test_a_song_that_waits_for_someone_else_is_not_sent_again(
     assert (listed["songs"], listed["waiting"]) == (1, [])
     assert listed["left_out"] == ["The Owls: Night: Moon"]
     add_all(admin)
-    assert titles(library(other_device(admin, "mette"))) == ["Moon", "Stars", "Sunrise"]
+    assert titles(library(other_device(admin, "maud"))) == ["Moon", "Stars", "Sunrise"]
     # Once it is in the Collection, it can come along for the other as well.
     at = move_in(admin, music, songs, playlists, member_id=anna)
     (listed,) = report(admin, at)["playlists"]
@@ -243,7 +243,7 @@ def test_a_better_file_is_reported_and_not_used(
         file.write(b"\0" * 20_000)
     before = files_under(settings.music_root)
 
-    at = move_in(admin, music, member_id=member_id(admin, "mette"))
+    at = move_in(admin, music, member_id=member_id(admin, "maud"))
 
     assert files_under(settings.music_root) == before
     sunrise, louder = sorted(
@@ -288,25 +288,25 @@ def test_stopping_never_removes_what_was_there(
 ) -> None:
     add(MOON)
     before = own_data(admin)
-    at = scan(admin, folder, member_id=member_id(admin, "mette"))
+    at = scan(admin, folder, member_id=member_id(admin, "maud"))
     begin(admin, at)
     send_song(admin, at, folder, to_send(admin, at)[0])
-    mette = other_device(admin, "mette")
-    assert titles(library(mette)) == ["Noon"]
+    maud = other_device(admin, "maud")
+    assert titles(library(maud)) == ["Noon"]
 
     admin.post(f"{at}/stop", json={"keep": keep})
 
     there = ["Dusk", "Sunrise"]
     noon = ["Noon"] if keep else []
     assert titles(collection(admin)) == sorted(there + noon)
-    assert titles(library(mette)) == (sorted(there + noon) if keep else [])
+    assert titles(library(maud)) == (sorted(there + noon) if keep else [])
     assert own_data(admin) == before
 
 
 def test_a_song_deleted_meanwhile_is_no_trouble(
     admin: TestClient, dawn: None, folder: Path
 ) -> None:
-    at = scan(admin, folder, member_id=member_id(admin, "mette"))
+    at = scan(admin, folder, member_id=member_id(admin, "maud"))
     begin(admin, at)
     dusk = next(t["id"] for t in collection(admin)["tracks"] if t["title"] == "Dusk")
     gone = admin.post(
@@ -316,7 +316,7 @@ def test_a_song_deleted_meanwhile_is_no_trouble(
 
     send_all(admin, at, folder)
 
-    assert titles(library(other_device(admin, "mette"))) == ["Noon", "Sunrise"]
+    assert titles(library(other_device(admin, "maud"))) == ["Noon", "Sunrise"]
 
 
 def test_an_import_is_not_taken_for_one_that_was_there(

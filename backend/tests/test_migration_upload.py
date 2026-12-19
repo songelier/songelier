@@ -59,7 +59,7 @@ def test_albums_appear_whole_in_the_collection_and_the_members_library(
     add("The Larks/Dawn/01 Sunrise.mp3")
     add("The Owls/Night/01 Moon.mp3")
     add("The Owls/Night/02 Stars.mp3")
-    at = scan(admin, music, member_id=member_id(admin, "mette"))
+    at = scan(admin, music, member_id=member_id(admin, "maud"))
 
     began = begin(admin, at)
 
@@ -90,11 +90,11 @@ def test_albums_appear_whole_in_the_collection_and_the_members_library(
         "The Owls/Night/01 Moon.mp3",
         "The Owls/Night/02 Stars.mp3",
     ]
-    assert titles(library(other_device(admin, "mette"))) == ["Moon", "Stars", "Sunrise"]
+    assert titles(library(other_device(admin, "maud"))) == ["Moon", "Stars", "Sunrise"]
     assert library(admin)["tracks"] == []
     with Session(admin.app.state.engine) as db:  # type: ignore[attr-defined]
         tracks = db.scalars(select(Track)).all()
-        assert {t.imported_by and t.imported_by.username for t in tracks} == {"michael"}
+        assert {t.imported_by and t.imported_by.username for t in tracks} == {"miles"}
         assert {t.source_name for t in tracks} >= {"01 Moon.mp3"}
     # It is over: nothing waits, and another can start.
     assert current(admin) is None
@@ -118,10 +118,10 @@ def test_a_member_removed_meanwhile_is_nobody(
     admin: TestClient, music: Path, add: AddSong
 ) -> None:
     add("The Owls/Night/01 Moon.mp3")
-    mette = member_id(admin, "mette")
-    at = scan(admin, music, member_id=mette)
+    maud = member_id(admin, "maud")
+    at = scan(admin, music, member_id=maud)
     begin(admin, at)
-    assert admin.delete(f"/api/members/{mette}").status_code == 204
+    assert admin.delete(f"/api/members/{maud}").status_code == 204
 
     send_all(admin, at, music)
 
@@ -301,14 +301,14 @@ def held_back(admin: TestClient, music: Path, add: AddSong, **options: Any) -> s
 def test_a_held_back_album_waits_in_the_admins_inbox(
     admin: TestClient, settings: Settings, music: Path, add: AddSong
 ) -> None:
-    at = held_back(admin, music, add, member_id=member_id(admin, "mette"))
+    at = held_back(admin, music, add, member_id=member_id(admin, "maud"))
 
     assert titles(collection(admin)) == ["Sunrise"]
     (album,) = inbox(admin)["albums"]
     assert (album["album"], album["held_back"], album["for_member"]) == (
         "Night",
         True,
-        "mette",
+        "maud",
     )
     assert "Track 1 is several songs: Moon, Stars" in album["warnings"]
     assert [t["source_name"] for t in album["tracks"]] == [
@@ -316,7 +316,7 @@ def test_a_held_back_album_waits_in_the_admins_inbox(
         "01 Stars.mp3",
     ]
     assert len(files_under(settings.inbox_dir)) == 2
-    for name in ("anna", "mette"):
+    for name in ("anna", "maud"):
         assert inbox(other_device(admin, name))["albums"] == []
 
     made = report(admin, at)
@@ -328,7 +328,7 @@ def test_a_held_back_album_waits_in_the_admins_inbox(
 def test_once_put_right_it_goes_into_the_library_it_is_for(
     admin: TestClient, settings: Settings, music: Path, add: AddSong
 ) -> None:
-    at = held_back(admin, music, add, member_id=member_id(admin, "mette"))
+    at = held_back(admin, music, add, member_id=member_id(admin, "maud"))
     (moon, stars) = inbox_ids(admin)
     edited = admin.post(
         "/api/inbox/edit", json={"track_ids": [stars], "changes": {"track_number": 2}}
@@ -342,7 +342,7 @@ def test_once_put_right_it_goes_into_the_library_it_is_for(
     assert cover.status_code == 202
     (album,) = inbox(admin)["albums"]
     assert album["warnings"] == []
-    assert album["for_member"] == "mette"
+    assert album["for_member"] == "maud"
 
     add_all(admin)
 
@@ -351,8 +351,8 @@ def test_once_put_right_it_goes_into_the_library_it_is_for(
         "The Owls/Night/01 Moon.mp3",
         "The Owls/Night/02 Stars.mp3",
     ]
-    mette = other_device(admin, "mette")
-    assert titles(library(mette)) == ["Moon", "Stars", "Sunrise"]
+    maud = other_device(admin, "maud")
+    assert titles(library(maud)) == ["Moon", "Stars", "Sunrise"]
     assert library(admin)["tracks"] == []
     made = report(admin, at)
     assert (made["waiting"], len(made["outcome"]["held_back"])) == ([], 1)
@@ -363,9 +363,9 @@ def test_a_held_back_album_for_nobody_goes_into_nobodys_library(
     admin: TestClient, music: Path, add: AddSong, chosen: bool
 ) -> None:
     """Nobody was chosen, or they have been removed since."""
-    mette = member_id(admin, "mette")
-    held_back(admin, music, add, member_id=mette if chosen else None)
-    admin.delete(f"/api/members/{mette}")
+    maud = member_id(admin, "maud")
+    held_back(admin, music, add, member_id=maud if chosen else None)
+    admin.delete(f"/api/members/{maud}")
     (album,) = inbox(admin)["albums"]
     assert (album["held_back"], album["for_member"]) == (True, None)
 
@@ -390,7 +390,7 @@ def test_a_held_back_album_can_be_discarded(
 def test_it_is_not_mixed_with_the_same_album_imported(
     admin: TestClient, music: Path, add: AddSong, make_audio: AudioFactory
 ) -> None:
-    held_back(admin, music, add, member_id=member_id(admin, "mette"))
+    held_back(admin, music, add, member_id=member_id(admin, "maud"))
     upload(
         admin,
         make_audio(
@@ -501,8 +501,8 @@ def test_only_the_admin_who_started_it_sends_the_music(
 
     assert anna.get(f"{at}/songs").status_code == 403
     assert send_song(anna, at, music, song).status_code == 403
-    mette = other_device(admin, "mette")
-    assert mette.post(f"{at}/stop", json={"keep": False}).status_code == 403
+    maud = other_device(admin, "maud")
+    assert maud.post(f"{at}/stop", json={"keep": False}).status_code == 403
     # But every Admin sees how far it is.
     now = current(anna)
     assert now and (now["mine"], now["sending"]["songs"]) == (False, 1)
@@ -606,7 +606,7 @@ def test_a_restart_finishes_putting_an_album_in_the_inbox(
     with Session(admin.app.state.engine) as db:  # type: ignore[attr-defined]
         first = db.scalars(select(MigrationSong)).first()
         assert first and first.inbox_path
-        admins = member_id(admin, "michael")
+        admins = member_id(admin, "miles")
         first.target = target = Storage(settings).inbox_path(admins, first.inbox_path)
         Storage(settings).move_within_inbox(first.inbox_path, target)
         db.commit()
@@ -730,7 +730,7 @@ def test_every_admin_can_read_the_report_later(
     add("The Larks/Dawn/01 Sunrise.mp3", date="")
     add("The Wrens/Rain/01 Drops.mp3", tracknumber="")
     (music / "The Larks/Dawn/cover.jpg").write_bytes(JPEG)
-    at = scan(admin, music, member_id=member_id(admin, "mette"))
+    at = scan(admin, music, member_id=member_id(admin, "maud"))
     assert admin.get(f"{at}/report").status_code == 404
     begin(admin, at)
     send_all(admin, at, music)
@@ -740,12 +740,12 @@ def test_every_admin_can_read_the_report_later(
     assert (listed["folder"], listed["status"], listed["started_by"]) == (
         "Music",
         "done",
-        "michael",
+        "miles",
     )
     assert (listed["albums"], listed["songs"]) == (2, 2)
 
     made = report(anna, at)
-    assert made["outcome"]["member"] == "mette"
+    assert made["outcome"]["member"] == "maud"
     assert [a["title"] for a in made["outcome"]["albums"]] == ["Dawn", "Night"]
     assert made["outcome"]["no_cover"] == ["The Owls: Night"]
     assert made["outcome"]["no_year"] == ["The Larks: Dawn"]
@@ -755,24 +755,24 @@ def test_every_admin_can_read_the_report_later(
     assert text.headers["content-disposition"].startswith("attachment; filename=")
     assert "2 songs in 2 Albums are in the Collection" in text.text
     assert "The Wrens: Rain, 1 song. No track number: Drops" in text.text
-    assert "Still waiting in the Inbox of michael (1)" in text.text
+    assert "Still waiting in the Inbox of miles (1)" in text.text
 
-    mette = other_device(admin, "mette")
+    maud = other_device(admin, "maud")
     for address in ("/api/migrations", f"{at}/report", f"{at}/report.txt"):
-        assert mette.get(address).status_code == 403
+        assert maud.get(address).status_code == 403
 
 
 def test_the_report_outlives_the_admin_and_the_member(
     admin: TestClient, music: Path, add: AddSong
 ) -> None:
     add("The Owls/Night/01 Moon.mp3")
-    at = scan(admin, music, member_id=member_id(admin, "mette"))
+    at = scan(admin, music, member_id=member_id(admin, "maud"))
     begin(admin, at)
     send_all(admin, at, music)
     log_in(admin, "anna")
-    for name in ("mette", "michael"):
+    for name in ("maud", "miles"):
         address = f"/api/members/{member_id(admin, name)}"
         assert admin.delete(address).status_code == 204
 
     outcome = report(admin, at)["outcome"]
-    assert (outcome["started_by"], outcome["member"]) == ("michael", "mette")
+    assert (outcome["started_by"], outcome["member"]) == ("miles", "maud")

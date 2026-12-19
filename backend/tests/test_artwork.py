@@ -27,13 +27,13 @@ HTML = b"<!doctype html><script>alert(1)</script>"
 
 @pytest.mark.parametrize("fmt", ["mp3", "flac", "aac"])
 def test_embedded_artwork_is_served(
-    fmt: str, michael: TestClient, make_audio: AudioFactory
+    fmt: str, miles: TestClient, make_audio: AudioFactory
 ) -> None:
-    upload(michael, embed_artwork(make_audio(fmt, **WALK_OF_LIFE)))
-    add_all(michael)
-    (track,) = library(michael)["tracks"]
+    upload(miles, embed_artwork(make_audio(fmt, **WALK_OF_LIFE)))
+    add_all(miles)
+    (track,) = library(miles)["tracks"]
 
-    response = michael.get(f"/api/tracks/{track['id']}/artwork")
+    response = miles.get(f"/api/tracks/{track['id']}/artwork")
 
     assert track["has_artwork"] is True
     assert response.status_code == 200
@@ -42,13 +42,13 @@ def test_embedded_artwork_is_served(
 
 
 def test_a_track_without_artwork_says_so(
-    michael: TestClient, make_audio: AudioFactory
+    miles: TestClient, make_audio: AudioFactory
 ) -> None:
-    upload(michael, make_audio("mp3", **WALK_OF_LIFE))
-    add_all(michael)
-    (track,) = library(michael)["tracks"]
+    upload(miles, make_audio("mp3", **WALK_OF_LIFE))
+    add_all(miles)
+    (track,) = library(miles)["tracks"]
 
-    response = michael.get(f"/api/tracks/{track['id']}/artwork")
+    response = miles.get(f"/api/tracks/{track['id']}/artwork")
 
     assert track["has_artwork"] is False
     assert response.status_code == 404
@@ -57,23 +57,23 @@ def test_a_track_without_artwork_says_so(
 
 @pytest.mark.parametrize("fmt", ["mp3", "flac", "aac"])
 def test_artwork_that_is_not_a_picture_is_never_served(
-    fmt: str, michael: TestClient, make_audio: AudioFactory
+    fmt: str, miles: TestClient, make_audio: AudioFactory
 ) -> None:
     """Served as the HTML it claims to be, its script could act as whoever
     opens it."""
-    upload(michael, embed_artwork(make_audio(fmt, **WALK_OF_LIFE), HTML, "text/html"))
-    (album,) = inbox(michael)["albums"]
-    waiting = michael.get(f"/api/tracks/{album['tracks'][0]['id']}/artwork")
-    add_all(michael)
-    (track,) = library(michael)["tracks"]
+    upload(miles, embed_artwork(make_audio(fmt, **WALK_OF_LIFE), HTML, "text/html"))
+    (album,) = inbox(miles)["albums"]
+    waiting = miles.get(f"/api/tracks/{album['tracks'][0]['id']}/artwork")
+    add_all(miles)
+    (track,) = library(miles)["tracks"]
     # As for a song Imported before such artwork was turned away.
-    with Session(michael.app.state.engine) as db:  # type: ignore[attr-defined]
+    with Session(miles.app.state.engine) as db:  # type: ignore[attr-defined]
         db.execute(update(Track).values(has_artwork=True))
         db.commit()
 
-    response = michael.get(f"/api/tracks/{track['id']}/artwork")
+    response = miles.get(f"/api/tracks/{track['id']}/artwork")
     phone = failure(
-        michael, "getCoverArt", apiKey=make_key(michael), id=f"tr-{track['id']}"
+        miles, "getCoverArt", apiKey=make_key(miles), id=f"tr-{track['id']}"
     )
 
     assert "No artwork" in album["warnings"]
@@ -83,24 +83,24 @@ def test_artwork_that_is_not_a_picture_is_never_served(
 
 
 def test_a_picture_is_served_as_what_it_is_not_what_its_tag_says(
-    michael: TestClient, make_audio: AudioFactory
+    miles: TestClient, make_audio: AudioFactory
 ) -> None:
-    upload(michael, embed_artwork(make_audio("mp3", **WALK_OF_LIFE), PNG, "text/html"))
-    add_all(michael)
-    (track,) = library(michael)["tracks"]
+    upload(miles, embed_artwork(make_audio("mp3", **WALK_OF_LIFE), PNG, "text/html"))
+    add_all(miles)
+    (track,) = library(miles)["tracks"]
 
-    response = michael.get(f"/api/tracks/{track['id']}/artwork")
+    response = miles.get(f"/api/tracks/{track['id']}/artwork")
 
     assert response.headers["content-type"] == "image/png"
     assert response.content == PNG
 
 
 def test_a_cover_next_to_the_song_replaces_artwork_that_is_not_a_picture(
-    michael: TestClient, make_audio: AudioFactory
+    miles: TestClient, make_audio: AudioFactory
 ) -> None:
     song = embed_artwork(make_audio("mp3", **WALK_OF_LIFE), HTML, "text/html")
 
-    michael.post(
+    miles.post(
         "/api/inbox",
         files=[
             ("files", ("01.mp3", song.read_bytes())),
@@ -109,8 +109,8 @@ def test_a_cover_next_to_the_song_replaces_artwork_that_is_not_a_picture(
         ],
     )
 
-    (album,) = inbox(michael)["albums"]
-    cover = michael.get(f"/api/tracks/{album['tracks'][0]['id']}/artwork")
+    (album,) = inbox(miles)["albums"]
+    cover = miles.get(f"/api/tracks/{album['tracks'][0]['id']}/artwork")
     assert "No artwork" not in album["warnings"]
     assert (cover.headers["content-type"], cover.content) == ("image/png", PNG)
 
@@ -148,33 +148,31 @@ def shrunk(
     ],
 )
 def test_artwork_is_shrunk_to_the_size_asked_for(
-    cover: bytes, format: str, michael: TestClient, make_audio: AudioFactory
+    cover: bytes, format: str, miles: TestClient, make_audio: AudioFactory
 ) -> None:
-    _, image = shrunk(michael, make_audio, cover, 150)
+    _, image = shrunk(miles, make_audio, cover, 150)
 
     assert (image.size, image.format) == ((150, 100), format)
 
 
-def test_artwork_is_never_enlarged(
-    michael: TestClient, make_audio: AudioFactory
-) -> None:
+def test_artwork_is_never_enlarged(miles: TestClient, make_audio: AudioFactory) -> None:
     cover = picture("PNG")
 
-    assert shrunk(michael, make_audio, cover, 900)[0] == cover
+    assert shrunk(miles, make_audio, cover, 900)[0] == cover
 
 
 def test_shrunk_artwork_keeps_its_colour_profile(
-    michael: TestClient, make_audio: AudioFactory
+    miles: TestClient, make_audio: AudioFactory
 ) -> None:
     profile = ImageCms.ImageCmsProfile(ImageCms.createProfile("sRGB")).tobytes()
 
-    _, image = shrunk(michael, make_audio, picture("JPEG", icc_profile=profile), 150)
+    _, image = shrunk(miles, make_audio, picture("JPEG", icc_profile=profile), 150)
 
     assert image.info["icc_profile"] == profile
 
 
 def test_a_photo_that_a_phone_kept_sideways_is_shrunk_upright(
-    michael: TestClient, make_audio: AudioFactory
+    miles: TestClient, make_audio: AudioFactory
 ) -> None:
     photo = Image.new("RGB", (900, 600))
     photo.paste("white", (0, 0, 450, 600))  # the left half, which is the top
@@ -183,7 +181,7 @@ def test_a_photo_that_a_phone_kept_sideways_is_shrunk_upright(
     out = io.BytesIO()
     photo.save(out, "JPEG", exif=exif)
 
-    _, image = shrunk(michael, make_audio, out.getvalue(), 150)
+    _, image = shrunk(miles, make_audio, out.getvalue(), 150)
 
     assert image.size == (100, 150)
     assert ExifTags.Base.Orientation not in image.getexif()  # or it's turned again
@@ -192,11 +190,11 @@ def test_a_photo_that_a_phone_kept_sideways_is_shrunk_upright(
 
 
 def test_a_garbled_note_of_how_to_turn_a_photo_is_passed_over(
-    michael: TestClient, make_audio: AudioFactory
+    miles: TestClient, make_audio: AudioFactory
 ) -> None:
     cover = picture("PNG", exif=b"Exif\0\0MM\0*\0")  # cut off
 
-    _, image = shrunk(michael, make_audio, cover, 150)
+    _, image = shrunk(miles, make_audio, cover, 150)
 
     assert image.size == (150, 100)
 
@@ -214,20 +212,20 @@ def damaged(cover: bytes) -> bytes:
     ],
 )
 def test_artwork_that_cant_be_shrunk_is_served_as_it_is(
-    cover: bytes, michael: TestClient, make_audio: AudioFactory
+    cover: bytes, miles: TestClient, make_audio: AudioFactory
 ) -> None:
-    assert shrunk(michael, make_audio, cover, 150)[0] == cover
+    assert shrunk(miles, make_audio, cover, 150)[0] == cover
 
 
 def test_each_size_is_kept_apart_and_checked_back_for(
-    michael: TestClient, make_audio: AudioFactory
+    miles: TestClient, make_audio: AudioFactory
 ) -> None:
-    upload(michael, embed_artwork(make_audio("mp3", **WALK_OF_LIFE), picture("JPEG")))
-    add_all(michael)
-    (track,) = library(michael)["tracks"]
+    upload(miles, embed_artwork(make_audio("mp3", **WALK_OF_LIFE), picture("JPEG")))
+    add_all(miles)
+    (track,) = library(miles)["tracks"]
 
     def status(size: int, etag: str = "") -> tuple[int, str]:
-        response = michael.get(
+        response = miles.get(
             f"/api/tracks/{track['id']}/artwork",
             params={"size": size},
             headers={"If-None-Match": etag},

@@ -43,10 +43,10 @@ def test_the_listening_history_comes_along(
     admin: TestClient, music: Path, add: AddSong
 ) -> None:
     add(SUNRISE)
-    mette = member_id(admin, "mette")
-    move_in(admin, music, [entry(SUNRISE, **KNOWN)], member_id=mette)
+    maud = member_id(admin, "maud")
+    move_in(admin, music, [entry(SUNRISE, **KNOWN)], member_id=maud)
 
-    assert own_data(other_device(admin, "mette")) == {"Sunrise": ARRIVED}
+    assert own_data(other_device(admin, "maud")) == {"Sunrise": ARRIVED}
     # When they got it is also when it came into the Collection.
     (track,) = collection(admin)["tracks"]
     assert track["imported_at"] == ARRIVED["added_at"]
@@ -69,9 +69,9 @@ def test_a_held_back_album_keeps_its_history_while_it_waits(
     add(MOON)
     add(STARS)
     known = [entry(MOON, **KNOWN), entry(STARS, Date_Added=BOUGHT)]
-    move_in(admin, music, known, member_id=member_id(admin, "mette"))
-    mette = other_device(admin, "mette")
-    assert own_data(mette) == {}
+    move_in(admin, music, known, member_id=member_id(admin, "maud"))
+    maud = other_device(admin, "maud")
+    assert own_data(maud) == {}
     changes = {"track_number": 2, "title": "Many Stars"}
     admin.post(
         "/api/inbox/edit", json={"track_ids": inbox_ids(admin)[1:], "changes": changes}
@@ -79,7 +79,7 @@ def test_a_held_back_album_keeps_its_history_while_it_waits(
 
     add_all(admin)
 
-    data = own_data(mette)
+    data = own_data(maud)
     assert data["Moon"] == ARRIVED
     assert data["Many Stars"]["added_at"] == ARRIVED["added_at"]
     assert data["Many Stars"]["plays"] == 0
@@ -104,7 +104,7 @@ def test_the_best_file_gets_the_plays_of_the_others(
         entry(SUNRISE, **KNOWN),
         entry("The Larks/Dawn/01 Sunrise.flac", Persistent_ID="B2", Play_Count=3),
     ]
-    move_in(admin, music, known, member_id=member_id(admin, "michael"))
+    move_in(admin, music, known, member_id=member_id(admin, "miles"))
 
     assert own_data(admin) == {"Sunrise": ARRIVED | {"plays": 15}}
 
@@ -117,15 +117,15 @@ def test_the_same_library_again_adds_no_plays_twice(
     add(SUNRISE)
     add(MOON)
     known = [entry(SUNRISE, **KNOWN), entry(MOON, **KNOWN | {"Persistent_ID": "B2"})]
-    michael = member_id(admin, "michael")
-    at = scan(admin, music, known, member_id=michael)
+    miles = member_id(admin, "miles")
+    at = scan(admin, music, known, member_id=miles)
     begin(admin, at)
     send_song(admin, at, music, to_send(admin, at)[0])
     assert own_data(admin) == {"Sunrise": ARRIVED}
     admin.post(f"{at}/stop", json={"keep": keep})
     assert own_data(admin) == ({"Sunrise": ARRIVED} if keep else {})
 
-    move_in(admin, music, known, member_id=michael)
+    move_in(admin, music, known, member_id=miles)
 
     assert own_data(admin) == {"Sunrise": ARRIVED, "Moon": ARRIVED}
 
@@ -142,8 +142,8 @@ def test_it_is_joined_with_what_the_member_has_already(
         known = {k.replace("_", " "): v for k, v in (KNOWN | changes).items()}
         with Session(admin.app.state.engine) as db:  # type: ignore[attr-defined]
             track = db.get_one(Track, ids["Moon"])
-            michael = member_id(admin, "michael")
-            add_with_history(db, michael, track, history_of([known]))
+            miles = member_id(admin, "miles")
+            add_with_history(db, miles, track, history_of([known]))
             db.commit()
         return own_data(admin)["Moon"]
 

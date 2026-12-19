@@ -75,7 +75,7 @@ def browser(client: TestClient) -> TestClient:
 
 
 def give_password(
-    client: TestClient, username: str = "mette", password: str = PASSWORD
+    client: TestClient, username: str = "maud", password: str = PASSWORD
 ) -> Response:
     return client.post(
         "/api/session", json={"username": username, "password": password}
@@ -102,11 +102,11 @@ def log_in_by_mail(
 
 
 @pytest.fixture
-def michael(client: TestClient, add_member: AddMember, outbox: Outbox) -> TestClient:
-    """A browser where michael, an Admin, is logged in (mette exists too)."""
-    add_member("michael", email="michael@example.com")
-    add_member("mette", email="mette@example.com")
-    return log_in_by_mail(client, outbox, "michael")
+def miles(client: TestClient, add_member: AddMember, outbox: Outbox) -> TestClient:
+    """A browser where miles, an Admin, is logged in (maud exists too)."""
+    add_member("miles", email="miles@example.com")
+    add_member("maud", email="maud@example.com")
+    return log_in_by_mail(client, outbox, "miles")
 
 
 def row(admin: TestClient, username: str) -> dict:
@@ -129,161 +129,161 @@ def expire_codes(client: TestClient) -> None:
 
 
 def test_logging_in_takes_the_code_mailed_to_the_member(
-    michael: TestClient, outbox: Outbox
+    miles: TestClient, outbox: Outbox
 ) -> None:
-    device = browser(michael)
+    device = browser(miles)
 
-    asked = give_password(device, " METTE ")
+    asked = give_password(device, " MAUD ")
 
     assert asked.status_code == 202
     assert "set-cookie" not in asked.headers
     assert asked.json()["mailed_to"] == "m…@example.com"
     assert device.get("/api/me").status_code == 401
     ((to, subject, _),) = outbox
-    assert (to, subject) == ("mette@example.com", "Your code to log in to Songelier")
+    assert (to, subject) == ("maud@example.com", "Your code to log in to Songelier")
     assert outbox.code() not in subject + asked.text
 
     code = outbox.code()
     logged_in = give_code(device, asked, f" {code[:3]} {code[3:]} ")  # as people type
 
     assert logged_in.status_code == 200
-    assert logged_in.json()["username"] == "mette"
+    assert logged_in.json()["username"] == "maud"
     # The address is right, so reset links can go there too.
     assert logged_in.json()["email_confirmed"] is True
     assert device.get("/api/me").status_code == 200
 
 
-def test_a_wrong_password_sends_nothing(michael: TestClient, outbox: Outbox) -> None:
-    for username in ("mette", "nobody"):
-        refused = give_password(browser(michael), username, "a wrong one")
+def test_a_wrong_password_sends_nothing(miles: TestClient, outbox: Outbox) -> None:
+    for username in ("maud", "nobody"):
+        refused = give_password(browser(miles), username, "a wrong one")
         assert refused.status_code == 401
         assert refused.json() == {"detail": "Wrong username or password."}
     assert outbox == []
 
 
-def test_a_code_works_once(michael: TestClient, outbox: Outbox) -> None:
-    asked = give_password(browser(michael))
-    assert give_code(browser(michael), asked, outbox.code()).status_code == 200
+def test_a_code_works_once(miles: TestClient, outbox: Outbox) -> None:
+    asked = give_password(browser(miles))
+    assert give_code(browser(miles), asked, outbox.code()).status_code == 200
 
-    again = give_code(browser(michael), asked, outbox.code())
+    again = give_code(browser(miles), asked, outbox.code())
 
     assert again.status_code == 404
     assert again.json()["detail"] == "This code no longer works. Ask for a new one."
 
 
 def test_a_code_only_works_in_the_browser_it_was_mailed_for(
-    michael: TestClient, outbox: Outbox
+    miles: TestClient, outbox: Outbox
 ) -> None:
     """Someone with the password can't use a code that they talk the Member
     into reading out from another login."""
-    theirs = give_password(browser(michael))
-    mine = give_password(browser(michael))
+    theirs = give_password(browser(miles))
+    mine = give_password(browser(miles))
 
-    assert give_code(browser(michael), theirs, outbox.code()).status_code == 400
-    assert give_code(browser(michael), mine, outbox.code()).status_code == 200
+    assert give_code(browser(miles), theirs, outbox.code()).status_code == 400
+    assert give_code(browser(miles), mine, outbox.code()).status_code == 200
 
 
-def test_a_code_allows_five_tries(michael: TestClient, outbox: Outbox) -> None:
-    asked = give_password(browser(michael))
+def test_a_code_allows_five_tries(miles: TestClient, outbox: Outbox) -> None:
+    asked = give_password(browser(miles))
     wrong = f"{(int(outbox.code()) + 1) % 1_000_000:06}"
 
-    answers = [give_code(browser(michael), asked, wrong).status_code for _ in range(5)]
+    answers = [give_code(browser(miles), asked, wrong).status_code for _ in range(5)]
 
     assert answers == [400] * 4 + [404]
-    assert give_code(browser(michael), asked, outbox.code()).status_code == 404
+    assert give_code(browser(miles), asked, outbox.code()).status_code == 404
 
 
-def test_a_code_works_for_ten_minutes(michael: TestClient, outbox: Outbox) -> None:
-    asked = give_password(browser(michael))
+def test_a_code_works_for_ten_minutes(miles: TestClient, outbox: Outbox) -> None:
+    asked = give_password(browser(miles))
     lasts = datetime.fromisoformat(asked.json()["expires_at"]) - utcnow()
     assert 9 * 60 < lasts.total_seconds() <= 10 * 60
-    expire_codes(michael)
+    expire_codes(miles)
 
-    assert give_code(browser(michael), asked, outbox.code()).status_code == 404
+    assert give_code(browser(miles), asked, outbox.code()).status_code == 404
 
 
-def test_codes_are_limited_per_member(michael: TestClient, outbox: Outbox) -> None:
+def test_codes_are_limited_per_member(miles: TestClient, outbox: Outbox) -> None:
     """So that someone with the password can't keep guessing."""
-    answers = [give_password(browser(michael), "michael") for _ in range(20)]
+    answers = [give_password(browser(miles), "miles") for _ in range(20)]
 
-    # The one that logged michael in counts too.
+    # The one that logged miles in counts too.
     assert [a.status_code for a in answers] == [202] * 19 + [429]
     assert "Choose a new password with a link" in answers[-1].json()["detail"]
     # Such a link still comes, and others aren't held up.
-    assert forgot(michael, "michael")[0] == 202
-    assert use_link(browser(michael), outbox.link()).status_code == 200
-    assert give_password(browser(michael), "mette").status_code == 202
+    assert forgot(miles, "miles")[0] == 202
+    assert use_link(browser(miles), outbox.link()).status_code == 200
+    assert give_password(browser(miles), "maud").status_code == 202
 
 
 @pytest.mark.parametrize(
     "what", ["password", "email", "log out", "others", "link", "remove"]
 )
 def test_a_waiting_code_stops_when_the_account_changes(
-    michael: TestClient, outbox: Outbox, what: str
+    miles: TestClient, outbox: Outbox, what: str
 ) -> None:
-    mette = log_in_by_mail(michael, outbox, "mette")
-    asked = give_password(browser(michael))
+    maud = log_in_by_mail(miles, outbox, "maud")
+    asked = give_password(browser(miles))
     code = outbox.code()
 
     match what:
         case "password":
             body = {"current_password": PASSWORD, "new_password": "a new secret"}
-            done = mette.put("/api/me/password", json=body)
+            done = maud.put("/api/me/password", json=body)
         case "email":
-            done = change(michael, "mette", email="new@example.com")
+            done = change(miles, "maud", email="new@example.com")
         case "log out":
-            done = make_link(michael, "mette", log_out=True)
+            done = make_link(miles, "maud", log_out=True)
         case "others":
-            done = mette.post("/api/me/logins/log-out-others")
+            done = maud.post("/api/me/logins/log-out-others")
         case "link":
-            done = use_link(browser(michael), make_link(michael, "mette"))
+            done = use_link(browser(miles), make_link(miles, "maud"))
         case _:
-            done = michael.delete(f"/api/members/{row(michael, 'mette')['id']}")
+            done = miles.delete(f"/api/members/{row(miles, 'maud')['id']}")
     assert isinstance(done, str) or done.status_code in (200, 204)
 
-    assert give_code(browser(michael), asked, code).status_code == 404
+    assert give_code(browser(miles), asked, code).status_code == 404
 
 
 def test_a_member_without_an_address_needs_an_admin(
-    michael: TestClient, add_member: AddMember, outbox: Outbox
+    miles: TestClient, add_member: AddMember, outbox: Outbox
 ) -> None:
     """Not asked for here: a leaked password would then be enough."""
     add_member("anna")
 
-    refused = [give_password(browser(michael), "anna") for _ in range(6)]
+    refused = [give_password(browser(miles), "anna") for _ in range(6)]
 
     # The right password never counts as a failed login.
     assert [r.status_code for r in refused] == [403] * 6
     assert "Ask an Admin to add it." in refused[0].json()["detail"]
-    assert give_password(browser(michael), "anna", "wrong one").status_code == 401
-    assert change(michael, "anna", email="anna@example.com").status_code == 200
-    log_in_by_mail(michael, outbox, "anna")
+    assert give_password(browser(miles), "anna", "wrong one").status_code == 401
+    assert change(miles, "anna", email="anna@example.com").status_code == 200
+    log_in_by_mail(miles, outbox, "anna")
 
 
-def test_links_log_in_without_a_code(michael: TestClient, outbox: Outbox) -> None:
+def test_links_log_in_without_a_code(miles: TestClient, outbox: Outbox) -> None:
     """The way in when mail doesn't work."""
     outbox.failure = ConnectionRefusedError("no")
 
-    failed = give_password(browser(michael))
+    failed = give_password(browser(miles))
 
     assert failed.status_code == 502
     assert failed.json()["detail"] == (
         "The code for logging in couldn't be mailed. The mail server can't be"
         " reached. An Admin can give you a link to get in."
     )
-    device = browser(michael)
-    assert use_link(device, make_link(michael, "mette")).status_code == 200
+    device = browser(miles)
+    assert use_link(device, make_link(miles, "maud")).status_code == 200
     assert device.get("/api/me").status_code == 200
 
 
 def test_a_code_for_one_thing_does_nothing_else(
-    michael: TestClient, outbox: Outbox
+    miles: TestClient, outbox: Outbox
 ) -> None:
-    sent = save_email(michael, "new@example.com")
-    assert give_code(browser(michael), sent, outbox.code()).status_code == 404
+    sent = save_email(miles, "new@example.com")
+    assert give_code(browser(miles), sent, outbox.code()).status_code == 404
 
-    asked = give_password(browser(michael), "michael")
-    assert confirm(michael, asked, outbox.code()).status_code == 404
+    asked = give_password(browser(miles), "miles")
+    assert confirm(miles, asked, outbox.code()).status_code == 404
 
 
 # A Member's own address.
@@ -303,36 +303,34 @@ def confirm(client: TestClient, saved: Response, code: str) -> Response:
     return client.post("/api/me/email/confirm", json=body)
 
 
-def test_a_new_address_counts_once_confirmed(
-    michael: TestClient, outbox: Outbox
-) -> None:
+def test_a_new_address_counts_once_confirmed(miles: TestClient, outbox: Outbox) -> None:
     """A typing mistake can't lock a Member out."""
-    saved = save_email(michael, " new@example.com ")
+    saved = save_email(miles, " new@example.com ")
 
     assert saved.json()["mailed_to"] == "new@example.com"
-    assert michael.get("/api/me").json()["email"] == "michael@example.com"
+    assert miles.get("/api/me").json()["email"] == "miles@example.com"
     ((to, subject, _),) = outbox
     assert (to, subject) == (
         "new@example.com",
         "Confirm your email address for Songelier",
     )
     code = outbox.code()
-    give_password(browser(michael), "michael")
-    assert outbox[-1][0] == "michael@example.com"
+    give_password(browser(miles), "miles")
+    assert outbox[-1][0] == "miles@example.com"
 
-    confirmed = confirm(michael, saved, code)
+    confirmed = confirm(miles, saved, code)
 
     assert confirmed.status_code == 200
-    me = michael.get("/api/me").json()
+    me = miles.get("/api/me").json()
     assert (me["email"], me["email_confirmed"]) == ("new@example.com", True)
-    give_password(browser(michael), "michael")
+    give_password(browser(miles), "miles")
     assert outbox[-1][0] == "new@example.com"
 
 
 def test_a_confirmed_address_needs_no_code_again(
-    michael: TestClient, outbox: Outbox
+    miles: TestClient, outbox: Outbox
 ) -> None:
-    saved = save_email(michael, "michael@example.com")
+    saved = save_email(miles, "miles@example.com")
 
     assert saved.status_code == 200
     assert saved.json()["email_confirmed"] is True
@@ -340,46 +338,46 @@ def test_a_confirmed_address_needs_no_code_again(
 
 
 def test_only_the_member_confirms_their_address(
-    michael: TestClient, outbox: Outbox
+    miles: TestClient, outbox: Outbox
 ) -> None:
-    mette = log_in_by_mail(michael, outbox, "mette")
-    saved = save_email(mette, "new@example.com")
+    maud = log_in_by_mail(miles, outbox, "maud")
+    saved = save_email(maud, "new@example.com")
 
-    assert confirm(browser(michael), saved, outbox.code()).status_code == 401
-    assert confirm(michael, saved, outbox.code()).status_code == 404
-    assert row(michael, "mette")["email"] == "mette@example.com"
+    assert confirm(browser(miles), saved, outbox.code()).status_code == 401
+    assert confirm(miles, saved, outbox.code()).status_code == 404
+    assert row(miles, "maud")["email"] == "maud@example.com"
 
 
-def test_a_confirmation_ends_after_a_while(michael: TestClient, outbox: Outbox) -> None:
-    saved = save_email(michael, "new@example.com")
-    expire_codes(michael)
+def test_a_confirmation_ends_after_a_while(miles: TestClient, outbox: Outbox) -> None:
+    saved = save_email(miles, "new@example.com")
+    expire_codes(miles)
 
-    assert confirm(michael, saved, outbox.code()).status_code == 404
-    assert michael.get("/api/me").json()["email"] == "michael@example.com"
+    assert confirm(miles, saved, outbox.code()).status_code == 404
+    assert miles.get("/api/me").json()["email"] == "miles@example.com"
 
 
 def test_an_address_takes_the_password_and_cannot_be_removed(
-    michael: TestClient, outbox: Outbox
+    miles: TestClient, outbox: Outbox
 ) -> None:
-    assert save_email(michael, "new@example.com", "wrong one").status_code == 400
+    assert save_email(miles, "new@example.com", "wrong one").status_code == 400
     for nothing in ("", " ", None):
-        refused = save_email(michael, nothing)
+        refused = save_email(miles, nothing)
         assert refused.status_code == 400
         assert "An email address is needed" in refused.json()["detail"]
     assert outbox == []
 
 
 @pytest.mark.parametrize("email", ["a,b@example.com", "a@b.com,c@d.com", "<a@b.com>"])
-def test_an_address_is_only_ever_one(michael: TestClient, email: str) -> None:
-    assert save_email(michael, email).status_code == 400
+def test_an_address_is_only_ever_one(miles: TestClient, email: str) -> None:
+    assert save_email(miles, email).status_code == 400
 
 
 def test_a_member_hears_why_a_confirmation_failed(
-    michael: TestClient, outbox: Outbox
+    miles: TestClient, outbox: Outbox
 ) -> None:
     outbox.failure = ConnectionRefusedError("no")
 
-    answer = save_email(michael, "new@example.com")
+    answer = save_email(miles, "new@example.com")
 
     assert answer.status_code == 502
     assert answer.json()["detail"] == "The mail server can't be reached."
@@ -400,31 +398,31 @@ def forgot(
 
 
 def test_a_member_who_forgot_their_password_gets_a_link(
-    michael: TestClient, outbox: Outbox
+    miles: TestClient, outbox: Outbox
 ) -> None:
-    log_in_by_mail(michael, outbox, "mette")
+    log_in_by_mail(miles, outbox, "maud")
 
     # Whatever address the request claims to be for.
-    assert forgot(michael, " METTE ", host="evil.example") == (202, None)
+    assert forgot(miles, " MAUD ", host="evil.example") == (202, None)
 
     ((to, subject, text),) = outbox
-    assert (to, subject) == ("mette@example.com", "Choose a new password for Songelier")
+    assert (to, subject) == ("maud@example.com", "Choose a new password for Songelier")
     assert "evil" not in text
     link = outbox.link()
-    log_in_by_mail(michael, outbox, "mette")  # nothing changes until it is used
-    assert use_link(browser(michael), link, "my new secret").status_code == 200
-    log_in_by_mail(michael, outbox, "mette", "my new secret")
+    log_in_by_mail(miles, outbox, "maud")  # nothing changes until it is used
+    assert use_link(browser(miles), link, "my new secret").status_code == 200
+    log_in_by_mail(miles, outbox, "maud", "my new secret")
 
 
 def test_nobody_else_gets_one_and_the_answer_is_the_same(
-    michael: TestClient, add_member: AddMember, outbox: Outbox
+    miles: TestClient, add_member: AddMember, outbox: Outbox
 ) -> None:
-    michael.post("/api/members", json={"username": "anna", "email": "a@example.com"})
+    miles.post("/api/members", json={"username": "anna", "email": "a@example.com"})
     add_member("oscar")
 
     # Unconfirmed, invited, no address, and no Member.
-    for username in ("mette", "anna", "oscar", "nobody", ""):
-        assert forgot(michael, username) == (202, None)
+    for username in ("maud", "anna", "oscar", "nobody", ""):
+        assert forgot(miles, username) == (202, None)
 
     assert outbox == []
 
@@ -456,54 +454,54 @@ def test_the_answer_does_not_wait_for_the_mail(
 
 
 def test_mails_are_limited_per_username_and_per_client(
-    michael: TestClient, outbox: Outbox
+    miles: TestClient, outbox: Outbox
 ) -> None:
     # Alike for a name that doesn't exist.
-    for username in ("Michael", "nobody"):
-        answers = [forgot(michael, username)[0] for _ in range(7)]
+    for username in ("Miles", "nobody"):
+        answers = [forgot(miles, username)[0] for _ in range(7)]
         assert answers == [202] * 5 + [429] * 2
     assert len(outbox) == 5
-    assert use_link(browser(michael), outbox.link()).status_code == 200
+    assert use_link(browser(miles), outbox.link()).status_code == 200
 
-    answers = [forgot(michael, f"name{n}")[0] for n in range(12)]
+    answers = [forgot(miles, f"name{n}")[0] for n in range(12)]
     assert answers == [202] * 10 + [429] * 2
 
-    with Session(michael.app.state.engine) as db:  # type: ignore[attr-defined]
+    with Session(miles.app.state.engine) as db:  # type: ignore[attr-defined]
         db.execute(update(MailRequest).values(at=utcnow() - DAY))
         db.commit()
-    assert forgot(michael, "michael")[0] == 202
+    assert forgot(miles, "miles")[0] == 202
 
 
 def test_confirmation_mails_are_limited_on_their_own(
-    michael: TestClient, outbox: Outbox
+    miles: TestClient, outbox: Outbox
 ) -> None:
     for _ in range(6):  # by a stranger
-        forgot(michael, "michael")
+        forgot(miles, "miles")
 
-    saved = [save_email(michael, "new@example.com") for _ in range(6)]
+    saved = [save_email(miles, "new@example.com") for _ in range(6)]
 
     assert [s.status_code for s in saved] == [202] * 5 + [429]
-    assert confirm(michael, saved[4], outbox.code()).status_code == 200
+    assert confirm(miles, saved[4], outbox.code()).status_code == 200
 
 
 # What Admins do.
 
 
-def test_members_need_an_address(michael: TestClient) -> None:
+def test_members_need_an_address(miles: TestClient) -> None:
     for body in ({"username": "anna"}, {"username": "anna", "email": " "}):
-        refused = michael.post("/api/members", json=body)
+        refused = miles.post("/api/members", json=body)
         assert refused.status_code == 400
         assert "An email address is needed" in refused.json()["detail"]
 
     for nothing in (None, ""):
-        assert change(michael, "mette", email=nothing).status_code == 400
-    assert row(michael, "mette")["email"] == "mette@example.com"
+        assert change(miles, "maud", email=nothing).status_code == 400
+    assert row(miles, "maud")["email"] == "maud@example.com"
 
 
 def test_an_invite_is_mailed_and_confirms_the_address(
-    michael: TestClient, outbox: Outbox
+    miles: TestClient, outbox: Outbox
 ) -> None:
-    made = michael.post(
+    made = miles.post(
         "/api/members",
         json={"username": "anna", "email": "anna@example.com", "send": True},
     ).json()
@@ -512,65 +510,65 @@ def test_an_invite_is_mailed_and_confirms_the_address(
     assert made["mail_problem"] is None
     ((to, subject, _),) = outbox
     assert (to, subject) == ("anna@example.com", "Your invitation to Songelier")
-    joined = use_link(browser(michael), outbox.link())
+    joined = use_link(browser(miles), outbox.link())
     assert joined.json()["email_confirmed"] is True
 
 
 def test_a_link_passed_on_by_hand_confirms_nothing(
-    michael: TestClient, outbox: Outbox
+    miles: TestClient, outbox: Outbox
 ) -> None:
     body = {"username": "anna", "email": "anna@example.com"}
-    made = michael.post("/api/members", json=body).json()
+    made = miles.post("/api/members", json=body).json()
     assert outbox == []
-    joined = use_link(browser(michael), made["link"])
+    joined = use_link(browser(miles), made["link"])
     assert joined.json()["email_confirmed"] is False
 
     # Nor does a mailed one, once the address is another.
     body = {"username": "oscar", "email": "oscar@example.com", "send": True}
-    michael.post("/api/members", json=body)
-    change(michael, "oscar", email="new@example.com")
-    joined = use_link(browser(michael), outbox.link())
+    miles.post("/api/members", json=body)
+    change(miles, "oscar", email="new@example.com")
+    joined = use_link(browser(miles), outbox.link())
     assert joined.json()["email_confirmed"] is False
 
 
 def test_an_admin_mails_a_reset_only_to_a_confirmed_address(
-    michael: TestClient, outbox: Outbox
+    miles: TestClient, outbox: Outbox
 ) -> None:
-    url = f"/api/members/{row(michael, 'mette')['id']}/link"
+    url = f"/api/members/{row(miles, 'maud')['id']}/link"
 
-    made = michael.post(url, json={"send": True}).json()
+    made = miles.post(url, json={"send": True}).json()
     assert outbox == []
     assert made["link"] is not None
     assert made["mail_problem"] == "They have no confirmed email address."
 
-    log_in_by_mail(michael, outbox, "mette")
-    made = michael.post(url, json={"send": True}).json()
-    assert (made["link"], made["mailed_to"]) == (None, "mette@example.com")
-    assert use_link(browser(michael), outbox.link()).status_code == 200
+    log_in_by_mail(miles, outbox, "maud")
+    made = miles.post(url, json={"send": True}).json()
+    assert (made["link"], made["mailed_to"]) == (None, "maud@example.com")
+    assert use_link(browser(miles), outbox.link()).status_code == 200
 
 
 def test_logging_them_out_everywhere_stops_mail_to_the_address(
-    michael: TestClient, outbox: Outbox
+    miles: TestClient, outbox: Outbox
 ) -> None:
     """Whoever took over the account may have the mailbox."""
-    log_in_by_mail(michael, outbox, "mette")
+    log_in_by_mail(miles, outbox, "maud")
 
-    url = f"/api/members/{row(michael, 'mette')['id']}/link"
-    made = michael.post(url, json={"send": True, "log_out": True}).json()
+    url = f"/api/members/{row(miles, 'maud')['id']}/link"
+    made = miles.post(url, json={"send": True, "log_out": True}).json()
 
     # An Admin passes it on. Mailing it wasn't even tried.
     assert (made["link"] is not None, made["mail_problem"]) == (True, None)
-    forgot(michael, "mette")
+    forgot(miles, "maud")
     assert outbox == []
-    assert use_link(browser(michael), made["link"]).json()["email_confirmed"] is False
+    assert use_link(browser(miles), made["link"]).json()["email_confirmed"] is False
 
 
 def test_an_admin_hears_why_a_mail_failed_and_gets_the_link(
-    michael: TestClient, outbox: Outbox, caplog: pytest.LogCaptureFixture
+    miles: TestClient, outbox: Outbox, caplog: pytest.LogCaptureFixture
 ) -> None:
     outbox.failure = smtplib.SMTPAuthenticationError(535, b"bad smtp-secret")
 
-    made = michael.post(
+    made = miles.post(
         "/api/members", json={"username": "anna", "email": "a@example.com", "send": 1}
     ).json()
 
@@ -579,19 +577,19 @@ def test_an_admin_hears_why_a_mail_failed_and_gets_the_link(
     assert "SMTPAuthenticationError 535" in caplog.text
     for secret in ("smtp-secret", "a@example.com", made["link"].partition("#")[2]):
         assert secret not in caplog.text
-    joined = use_link(browser(michael), made["link"])
+    joined = use_link(browser(miles), made["link"])
     assert joined.json()["email_confirmed"] is False
 
 
 def test_nothing_readable_is_stored(
-    michael: TestClient, outbox: Outbox, settings: Settings
+    miles: TestClient, outbox: Outbox, settings: Settings
 ) -> None:
-    asked = give_password(browser(michael), "michael")
+    asked = give_password(browser(miles), "miles")
     code, token = outbox.code(), asked.json()["token"]
-    forgot(michael, "michael")
+    forgot(miles, "miles")
     link_token = outbox.link().partition("#")[2]
 
-    with Session(michael.app.state.engine) as db:  # type: ignore[attr-defined]
+    with Session(miles.app.state.engine) as db:  # type: ignore[attr-defined]
         assert db.scalar(select(PasswordLink.token_hash)) != link_token
         (stored,) = db.execute(
             select(MailedCode.token_hash, MailedCode.code_hash)
@@ -614,33 +612,33 @@ class TestWithoutMail:
         return replace(settings, mail=None)
 
     @pytest.fixture
-    def michael(self, client: TestClient, add_member: AddMember) -> TestClient:
-        add_member("michael")
-        add_member("mette")
-        log_in(client, "michael")  # with a password only
+    def miles(self, client: TestClient, add_member: AddMember) -> TestClient:
+        add_member("miles")
+        add_member("maud")
+        log_in(client, "miles")  # with a password only
         return client
 
     def test_nothing_is_sent_and_admins_pass_links_on(
-        self, michael: TestClient, outbox: Outbox
+        self, miles: TestClient, outbox: Outbox
     ) -> None:
-        assert browser(michael).get("/api/features").json()["mail"] is False
-        assert forgot(michael, "michael") == (
+        assert browser(miles).get("/api/features").json()["mail"] is False
+        assert forgot(miles, "miles") == (
             400,
             {"detail": "Ask an Admin for a link to choose a password."},
         )
-        assert make_link(michael, "mette").startswith("/set-password#")
+        assert make_link(miles, "maud").startswith("/set-password#")
         assert outbox == []
 
     def test_an_address_is_saved_at_once(
-        self, michael: TestClient, outbox: Outbox
+        self, miles: TestClient, outbox: Outbox
     ) -> None:
         """So that everyone can have one before mail is turned on."""
-        saved = save_email(michael, "m@example.com")
+        saved = save_email(miles, "m@example.com")
 
         assert saved.status_code == 200
         assert saved.json()["email"] == "m@example.com"
         assert saved.json()["email_confirmed"] is False
-        assert save_email(michael, None).json()["email"] is None
+        assert save_email(miles, None).json()["email"] is None
         assert outbox == []
 
 

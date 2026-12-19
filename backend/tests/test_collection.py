@@ -32,113 +32,113 @@ def remove(client: TestClient, ids: list[int]) -> dict:
 
 
 def test_the_collection_shows_everyones_music_with_my_library_flag(
-    michael: TestClient, make_audio: AudioFactory
+    miles: TestClient, make_audio: AudioFactory
 ) -> None:
-    upload(michael, make_audio("mp3", **WALK_OF_LIFE))
-    add_all(michael)
-    mette = other_device(michael, "mette")
-    upload(mette, make_audio("flac", title="Rent", artist="Pet Shop Boys"))
-    add_all(mette)
-    upload(mette, make_audio("flac", title="Still in my Inbox"))
+    upload(miles, make_audio("mp3", **WALK_OF_LIFE))
+    add_all(miles)
+    maud = other_device(miles, "maud")
+    upload(maud, make_audio("flac", title="Rent", artist="Pet Shop Boys"))
+    add_all(maud)
+    upload(maud, make_audio("flac", title="Still in my Inbox"))
 
-    rows = {t["title"]: t for t in collection(mette)["tracks"]}
+    rows = {t["title"]: t for t in collection(maud)["tracks"]}
 
     assert set(rows) == {"Walk of Life", "Rent"}
-    assert rows["Walk of Life"]["imported_by"] == "michael"
+    assert rows["Walk of Life"]["imported_by"] == "miles"
     assert rows["Walk of Life"]["in_library"] is False
-    assert rows["Rent"]["imported_by"] == "mette"
+    assert rows["Rent"]["imported_by"] == "maud"
     assert rows["Rent"]["in_library"] is True
-    assert collection(mette)["total"] == 2
+    assert collection(maud)["total"] == 2
 
 
 def test_duplicates_are_separate_rows(
-    michael: TestClient, make_audio: AudioFactory
+    miles: TestClient, make_audio: AudioFactory
 ) -> None:
     song = make_audio("mp3", **WALK_OF_LIFE)
-    upload(michael, song)
-    add_all(michael)
-    mette = other_device(michael, "mette")
-    upload(mette, song)
-    add_all(mette)
+    upload(miles, song)
+    add_all(miles)
+    maud = other_device(miles, "maud")
+    upload(maud, song)
+    add_all(maud)
 
-    rows = collection(michael)["tracks"]
+    rows = collection(miles)["tracks"]
 
     assert [(t["title"], t["imported_by"]) for t in rows] == [
-        ("Walk of Life", "michael"),
-        ("Walk of Life", "mette"),
+        ("Walk of Life", "miles"),
+        ("Walk of Life", "maud"),
     ]
 
 
 def test_the_collection_sorts_by_who_imported_and_when(
-    michael: TestClient, make_audio: AudioFactory
+    miles: TestClient, make_audio: AudioFactory
 ) -> None:
-    upload(michael, make_audio("mp3", title="First"))
-    add_all(michael)
-    mette = other_device(michael, "mette")
-    upload(mette, make_audio("mp3", title="Second"))
-    add_all(mette)
+    upload(miles, make_audio("mp3", title="First"))
+    add_all(miles)
+    maud = other_device(miles, "maud")
+    upload(maud, make_audio("mp3", title="Second"))
+    add_all(maud)
 
     def titles(**params: object) -> list[str]:
-        return [t["title"] for t in collection(michael, **params)["tracks"]]
+        return [t["title"] for t in collection(miles, **params)["tracks"]]
 
     assert titles(sort="imported_at", descending=True) == ["Second", "First"]
-    assert titles(sort="imported_by") == ["Second", "First"]  # mette, michael
+    assert titles(sort="imported_by") == ["Second", "First"]  # maud, miles
 
 
 def test_adding_tracks_from_the_collection_in_bulk(
-    michael: TestClient, make_audio: AudioFactory
+    miles: TestClient, make_audio: AudioFactory
 ) -> None:
     upload(
-        michael,
+        miles,
         make_audio("mp3", **WALK_OF_LIFE),
         make_audio("mp3", **{**WALK_OF_LIFE, "title": "So Far Away"}),
     )
-    add_all(michael)
-    mette = other_device(michael, "mette")
-    ids = list(ids_by_title(mette).values())
+    add_all(miles)
+    maud = other_device(miles, "maud")
+    ids = list(ids_by_title(maud).values())
 
-    assert add(mette, ids) == {"added": 2}
-    assert add(mette, ids) == {"added": 0}  # already there
+    assert add(maud, ids) == {"added": 2}
+    assert add(maud, ids) == {"added": 0}  # already there
 
-    assert library(mette)["total"] == 2
-    assert all(t["in_library"] for t in collection(mette)["tracks"])
+    assert library(maud)["total"] == 2
+    assert all(t["in_library"] for t in collection(maud)["tracks"])
 
 
 def test_only_collection_tracks_can_be_added(
-    michael: TestClient, make_audio: AudioFactory
+    miles: TestClient, make_audio: AudioFactory
 ) -> None:
-    upload(michael, make_audio("mp3", **WALK_OF_LIFE))
-    inbox_track = michael.get("/api/inbox").json()["albums"][0]["tracks"][0]["id"]
+    upload(miles, make_audio("mp3", **WALK_OF_LIFE))
+    inbox_track = miles.get("/api/inbox").json()["albums"][0]["tracks"][0]["id"]
 
     for ids in ([inbox_track], [9999]):
-        response = michael.post("/api/library/add", json={"track_ids": ids})
+        response = miles.post("/api/library/add", json={"track_ids": ids})
         assert response.status_code == 404
 
 
 def test_removing_from_a_library_never_touches_the_collection_or_others(
-    michael: TestClient, make_audio: AudioFactory, settings: Settings
+    miles: TestClient, make_audio: AudioFactory, settings: Settings
 ) -> None:
     upload(
-        michael,
+        miles,
         make_audio("mp3", **WALK_OF_LIFE),
         make_audio("mp3", **{**WALK_OF_LIFE, "title": "So Far Away"}),
     )
-    add_all(michael)
-    mette = other_device(michael, "mette")
-    ids = ids_by_title(michael)
-    add(mette, [ids["Walk of Life"]])
+    add_all(miles)
+    maud = other_device(miles, "maud")
+    ids = ids_by_title(miles)
+    add(maud, [ids["Walk of Life"]])
 
-    assert remove(michael, list(ids.values())) == {"removed": 2}
+    assert remove(miles, list(ids.values())) == {"removed": 2}
 
-    assert library(michael)["total"] == 0
-    assert [t["title"] for t in library(mette)["tracks"]] == ["Walk of Life"]
+    assert library(miles)["total"] == 0
+    assert [t["title"] for t in library(maud)["tracks"]] == ["Walk of Life"]
     # So Far Away is now in nobody's Library, but still in the Collection.
-    assert {t["title"] for t in collection(michael)["tracks"]} == {
+    assert {t["title"] for t in collection(miles)["tracks"]} == {
         "Walk of Life",
         "So Far Away",
     }
     assert len(files_under(settings.music_root)) == 2
-    assert remove(michael, list(ids.values())) == {"removed": 0}
+    assert remove(miles, list(ids.values())) == {"removed": 0}
 
 
 def now_14(client: TestClient, make_audio: AudioFactory) -> None:
@@ -166,15 +166,15 @@ def now_14(client: TestClient, make_audio: AudioFactory) -> None:
 
 
 def test_sorting_by_album_keeps_each_album_in_track_order(
-    michael: TestClient, make_audio: AudioFactory
+    miles: TestClient, make_audio: AudioFactory
 ) -> None:
-    now_14(michael, make_audio)
-    upload(michael, make_audio("mp3", **WALK_OF_LIFE))
-    add_all(michael)
+    now_14(miles, make_audio)
+    upload(miles, make_audio("mp3", **WALK_OF_LIFE))
+    add_all(miles)
 
-    titles = [t["title"] for t in collection(michael, sort="album")["tracks"]]
+    titles = [t["title"] for t in collection(miles, sort="album")["tracks"]]
     reversed_titles = [
-        t["title"] for t in collection(michael, sort="album", descending=True)["tracks"]
+        t["title"] for t in collection(miles, sort="album", descending=True)["tracks"]
     ]
 
     assert titles == [
@@ -188,13 +188,13 @@ def test_sorting_by_album_keeps_each_album_in_track_order(
 
 
 def test_the_default_order_keeps_compilations_together(
-    michael: TestClient, make_audio: AudioFactory
+    miles: TestClient, make_audio: AudioFactory
 ) -> None:
-    now_14(michael, make_audio)
-    upload(michael, make_audio("mp3", **WALK_OF_LIFE))
-    add_all(michael)
+    now_14(miles, make_audio)
+    upload(miles, make_audio("mp3", **WALK_OF_LIFE))
+    add_all(miles)
 
-    titles = [t["title"] for t in library(michael)["tracks"]]
+    titles = [t["title"] for t in library(miles)["tracks"]]
 
     # By album artist: "Compilations" before "Dire Straits".
     assert titles == [
@@ -206,17 +206,17 @@ def test_the_default_order_keeps_compilations_together(
 
 
 def test_the_collection_sorts_by_track_and_disc_number(
-    michael: TestClient, make_audio: AudioFactory
+    miles: TestClient, make_audio: AudioFactory
 ) -> None:
-    now_14(michael, make_audio)
+    now_14(miles, make_audio)
     upload(
-        michael,
+        miles,
         make_audio("mp3", **{**WALK_OF_LIFE, "tracknumber": "9", "discnumber": "2"}),
     )
-    add_all(michael)
+    add_all(miles)
 
-    by_track = [t["title"] for t in collection(michael, sort="track_number")["tracks"]]
-    by_disc = collection(michael, sort="disc_number", descending=True)["tracks"]
+    by_track = [t["title"] for t in collection(miles, sort="track_number")["tracks"]]
+    by_disc = collection(miles, sort="disc_number", descending=True)["tracks"]
 
     assert by_track == [
         "Wouldn't Change a Thing",

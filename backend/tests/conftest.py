@@ -85,7 +85,7 @@ def client(settings: Settings) -> Iterator[TestClient]:
 def add_member(client: TestClient) -> AddMember:
     """Create a Member directly in the app's database.
 
-    Usage: ``add_member("mette", admin=True)``; the password is ``PASSWORD``.
+    Usage: ``add_member("maud", admin=True)``; the password is ``PASSWORD``.
     """
 
     def add(username: str, password: str = PASSWORD, **options: object) -> None:
@@ -182,21 +182,21 @@ WALK_OF_LIFE = {
 
 @pytest.fixture
 def admin(client: TestClient, add_member: AddMember) -> TestClient:
-    """The client, logged in as the Admin michael. There are another Admin,
-    anna, and a Member, mette."""
-    add_member("michael", admin=True)
+    """The client, logged in as the Admin miles. There are another Admin,
+    anna, and a Member, maud."""
+    add_member("miles", admin=True)
     add_member("anna", admin=True)
-    add_member("mette")
-    log_in(client, "michael")
+    add_member("maud")
+    log_in(client, "miles")
     return client
 
 
 @pytest.fixture
-def michael(client: TestClient, add_member: AddMember) -> TestClient:
-    """The client, logged in as michael (mette exists too)."""
-    add_member("michael")
-    add_member("mette")
-    log_in(client, "michael")
+def miles(client: TestClient, add_member: AddMember) -> TestClient:
+    """The client, logged in as miles (maud exists too)."""
+    add_member("miles")
+    add_member("maud")
+    log_in(client, "miles")
     return client
 
 

@@ -123,13 +123,13 @@ def test_other_requests_are_small_too(client: TestClient) -> None:
     assert client.post("/api/session", json=huge).status_code == 413
 
 
-def test_a_long_list_of_songs_is_not_too_large(michael: TestClient) -> None:
+def test_a_long_list_of_songs_is_not_too_large(miles: TestClient) -> None:
     """Selecting everything in a big Collection sends every id. (Some builds of
     SQLite, CI's among them, take at most 32,766 in a query; the image's takes
     250,000.)"""
     ids = list(range(100_000, 130_000))
 
-    response = michael.post("/api/library/add", json={"track_ids": ids})
+    response = miles.post("/api/library/add", json={"track_ids": ids})
 
     assert response.status_code == 404  # read, and no such songs
 
@@ -165,11 +165,11 @@ def test_the_import_limit_comes_from_the_environment(
     assert Settings.from_env().max_import_bytes == 2_500 * MB
 
 
-def test_a_cover_over_the_limit_is_refused(michael: TestClient) -> None:
+def test_a_cover_over_the_limit_is_refused(miles: TestClient) -> None:
     files = {"image": ("cover.png", PNG + b"\0" * 25 * MB)}
 
     for where in ("inbox", "collection"):
-        response = michael.post(
+        response = miles.post(
             f"/api/{where}/artwork", data={"track_ids": [1]}, files=files
         )
         assert response.status_code == 413
@@ -203,12 +203,12 @@ def test_several_zips_share_the_limit(small: TestClient) -> None:
 
 
 def test_a_zip_with_too_many_files_is_skipped(
-    michael: TestClient, monkeypatch: pytest.MonkeyPatch, settings: Settings
+    miles: TestClient, monkeypatch: pytest.MonkeyPatch, settings: Settings
 ) -> None:
     monkeypatch.setattr(files, "MAX_ZIP_FILES", 3)
     crowd = zip_of({f"{n}.txt": b"x" for n in range(4)})
 
-    job = michael.post("/api/inbox", files={"files": ("crowd.zip", crowd)}).json()
+    job = miles.post("/api/inbox", files={"files": ("crowd.zip", crowd)}).json()
 
     assert job["result"]["skipped"] == [
         {"name": "crowd.zip", "reason": "This zip holds too many files."}
@@ -216,13 +216,13 @@ def test_a_zip_with_too_many_files_is_skipped(
     assert staged(settings) == []
 
 
-def test_an_encrypted_zip_is_reported(michael: TestClient, settings: Settings) -> None:
+def test_an_encrypted_zip_is_reported(miles: TestClient, settings: Settings) -> None:
     data = bytearray(zip_of({"01.mp3": b"secret"}))
     # Mark the entry as encrypted, in its own header and the directory's.
     data[6] |= 1
     data[data.index(b"PK\x01\x02") + 8] |= 1
 
-    job = michael.post("/api/inbox", files={"files": ("a.zip", bytes(data))}).json()
+    job = miles.post("/api/inbox", files={"files": ("a.zip", bytes(data))}).json()
 
     assert job["status"] == "done"
     assert job["result"]["skipped"] == [
@@ -232,15 +232,15 @@ def test_an_encrypted_zip_is_reported(michael: TestClient, settings: Settings) -
 
 
 def test_an_upload_is_refused_when_the_disk_is_nearly_full(
-    michael: TestClient, monkeypatch: pytest.MonkeyPatch, settings: Settings
+    miles: TestClient, monkeypatch: pytest.MonkeyPatch, settings: Settings
 ) -> None:
-    cookie = f"__Host-session={michael.cookies['__Host-session']}"
+    cookie = f"__Host-session={miles.cookies['__Host-session']}"
     # Room for itself, but not for what must stay free.
     free_space(monkeypatch, files.KEEP_FREE + 100)
 
-    response = michael.post("/api/inbox", files={"files": ("a.mp3", b"\0" * 1000)})
+    response = miles.post("/api/inbox", files={"files": ("a.mp3", b"\0" * 1000)})
     free_space(monkeypatch, files.KEEP_FREE - 1)
-    unstated, read = send_chunks(michael, "/api/inbox", 1000, cookie=cookie)
+    unstated, read = send_chunks(miles, "/api/inbox", 1000, cookie=cookie)
 
     assert response.status_code == unstated == 507
     assert "disk space" in response.json()["detail"]
@@ -249,12 +249,12 @@ def test_an_upload_is_refused_when_the_disk_is_nearly_full(
 
 
 def test_a_zip_is_skipped_when_the_disk_gets_nearly_full(
-    michael: TestClient, monkeypatch: pytest.MonkeyPatch, settings: Settings
+    miles: TestClient, monkeypatch: pytest.MonkeyPatch, settings: Settings
 ) -> None:
     roomy = zip_of({"big.bin": b"\0" * 4 * MB})
     free_space(monkeypatch, files.KEEP_FREE + MB)
 
-    job = michael.post("/api/inbox", files={"files": ("big.zip", roomy)}).json()
+    job = miles.post("/api/inbox", files={"files": ("big.zip", roomy)}).json()
 
     assert job["result"]["skipped"] == [
         {
@@ -265,9 +265,9 @@ def test_a_zip_is_skipped_when_the_disk_gets_nearly_full(
     assert staged(settings) == []
 
 
-def test_phone_apps_still_log_in_with_a_form(michael: TestClient) -> None:
-    form = {"apiKey": make_key(michael), "f": "json"}
+def test_phone_apps_still_log_in_with_a_form(miles: TestClient) -> None:
+    form = {"apiKey": make_key(miles), "f": "json"}
 
-    answer = michael.post("/rest/ping", data=form).json()
+    answer = miles.post("/rest/ping", data=form).json()
 
     assert answer["subsonic-response"]["status"] == "ok"

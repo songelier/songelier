@@ -17,7 +17,7 @@ beforeEach(() => {
   setActivePinia(createPinia())
   stubServer((_method, url) => {
     if (url === '/api/me')
-      return Response.json({ username: 'michael', admin: true, color: 'cobalt', theme: 'system' })
+      return Response.json({ username: 'miles', admin: true, color: 'cobalt', theme: 'system' })
     if (url === '/api/playlists') return Response.json({ playlists: [mix] })
     if (url === '/api/playlists/4') return Response.json({ ...mix, entries: [] })
     if (url === '/api/inbox') return Response.json({ count: 0, albums: [] })

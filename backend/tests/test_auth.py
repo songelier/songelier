@@ -19,15 +19,15 @@ def session_cookie(response_or_client) -> str:  # noqa: ANN001
 def test_logging_in_returns_the_member_and_sets_a_safe_cookie(
     client: TestClient, add_member: AddMember
 ) -> None:
-    add_member("Michael", color="teal")
+    add_member("Miles", color="teal")
 
     response = client.post(
-        "/api/session", json={"username": "michael", "password": PASSWORD}
+        "/api/session", json={"username": "miles", "password": PASSWORD}
     )
 
     assert response.status_code == 200
     assert response.json() == {
-        "username": "Michael",
+        "username": "Miles",
         "admin": True,
         "email": None,
         "email_confirmed": False,
@@ -43,12 +43,12 @@ def test_logging_in_returns_the_member_and_sets_a_safe_cookie(
 def test_the_current_member_needs_a_session(
     client: TestClient, add_member: AddMember
 ) -> None:
-    add_member("Michael")
+    add_member("Miles")
     assert client.get("/api/me").status_code == 401
 
-    log_in(client, "Michael")
+    log_in(client, "Miles")
 
-    assert client.get("/api/me").json()["username"] == "Michael"
+    assert client.get("/api/me").json()["username"] == "Miles"
 
 
 def test_every_api_route_except_login_and_health_needs_a_session(
@@ -80,10 +80,10 @@ def test_every_api_route_except_login_and_health_needs_a_session(
 def test_wrong_password_and_unknown_username_look_the_same(
     client: TestClient, add_member: AddMember
 ) -> None:
-    add_member("Michael")
+    add_member("Miles")
 
     wrong_password = client.post(
-        "/api/session", json={"username": "Michael", "password": "nope nope"}
+        "/api/session", json={"username": "Miles", "password": "nope nope"}
     )
     unknown = client.post(
         "/api/session", json={"username": "nobody", "password": PASSWORD}
@@ -114,7 +114,7 @@ def test_an_unknown_username_takes_as_long(
 def test_passwords_are_stored_as_argon2_hashes(
     client: TestClient, add_member: AddMember, settings: Settings
 ) -> None:
-    add_member("Michael")
+    add_member("Miles")
 
     with sqlite3.connect(settings.database_path) as db:
         (stored,) = db.execute("SELECT password_hash FROM members").fetchone()
@@ -126,8 +126,8 @@ def test_passwords_are_stored_as_argon2_hashes(
 def test_logging_out_ends_the_session_on_the_server(
     client: TestClient, add_member: AddMember
 ) -> None:
-    add_member("Michael")
-    log_in(client, "Michael")
+    add_member("Miles")
+    log_in(client, "Miles")
     token = session_cookie(client)
 
     assert client.delete("/api/session").status_code == 204
@@ -151,8 +151,8 @@ def stored_expiry(settings: Settings) -> datetime:
 def test_expired_sessions_are_rejected(
     client: TestClient, add_member: AddMember, settings: Settings
 ) -> None:
-    add_member("Michael")
-    log_in(client, "Michael")
+    add_member("Miles")
+    log_in(client, "Miles")
 
     set_expiry(settings, utcnow() - timedelta(days=400))
 
@@ -162,8 +162,8 @@ def test_expired_sessions_are_rejected(
 def test_using_a_session_extends_it(
     client: TestClient, add_member: AddMember, settings: Settings
 ) -> None:
-    add_member("Michael")
-    log_in(client, "Michael")
+    add_member("Miles")
+    log_in(client, "Miles")
     soon = utcnow() + timedelta(days=10)
     set_expiry(settings, soon)
 
@@ -177,8 +177,8 @@ def test_using_a_session_extends_it(
 def test_a_member_changes_their_own_settings(
     client: TestClient, add_member: AddMember
 ) -> None:
-    add_member("Michael")
-    log_in(client, "Michael")
+    add_member("Miles")
+    log_in(client, "Miles")
 
     response = client.patch("/api/me", json={"theme": "dark", "color": "plum"})
 
@@ -199,8 +199,8 @@ def test_a_member_changes_their_own_settings(
 def test_changing_password_needs_the_current_one(
     client: TestClient, add_member: AddMember
 ) -> None:
-    add_member("Michael")
-    log_in(client, "Michael")
+    add_member("Miles")
+    log_in(client, "Miles")
 
     wrong = client.put(
         "/api/me/password",
@@ -213,16 +213,16 @@ def test_changing_password_needs_the_current_one(
 
     assert wrong.status_code == 400
     assert too_short.status_code == 400
-    log_in(client, "Michael")  # the old password still works
+    log_in(client, "Miles")  # the old password still works
 
 
 def test_changing_password_logs_out_other_devices(
     client: TestClient, add_member: AddMember
 ) -> None:
-    add_member("Michael")
+    add_member("Miles")
     other_device = TestClient(client.app, base_url=BASE_URL)
-    log_in(other_device, "Michael")
-    log_in(client, "Michael")
+    log_in(other_device, "Miles")
+    log_in(client, "Miles")
 
     response = client.put(
         "/api/me/password",
@@ -232,8 +232,6 @@ def test_changing_password_logs_out_other_devices(
     assert response.status_code == 204
     assert client.get("/api/me").status_code == 200
     assert other_device.get("/api/me").status_code == 401
-    old = client.post(
-        "/api/session", json={"username": "Michael", "password": PASSWORD}
-    )
+    old = client.post("/api/session", json={"username": "Miles", "password": PASSWORD})
     assert old.status_code == 401
-    log_in(client, "Michael", "a new secret")
+    log_in(client, "Miles", "a new secret")

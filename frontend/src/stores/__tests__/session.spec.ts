@@ -5,8 +5,8 @@ import { api, setUnauthorizedHandler } from '@/api'
 import type { Member } from '@/member'
 import { useSessionStore } from '../session'
 
-const michael: Member = {
-  username: 'Michael',
+const miles: Member = {
+  username: 'Miles',
   admin: true,
   color: 'cobalt',
   theme: 'system',
@@ -41,12 +41,12 @@ describe('session store', () => {
 
   describe('load', () => {
     it('knows the logged-in Member', async () => {
-      stubServer(() => Response.json(michael))
+      stubServer(() => Response.json(miles))
       const session = useSessionStore()
 
       await session.load()
 
-      expect(session.member).toEqual(michael)
+      expect(session.member).toEqual(miles)
       expect(session.checked).toBe(true)
     })
 
@@ -73,16 +73,16 @@ describe('session store', () => {
 
   describe('login', () => {
     it('logs in with username and password', async () => {
-      const fetchMock = stubServer(() => Response.json(michael))
+      const fetchMock = stubServer(() => Response.json(miles))
       const session = useSessionStore()
 
-      expect(await session.login('michael', 'secret secret')).toBeNull()
+      expect(await session.login('miles', 'secret secret')).toBeNull()
 
-      expect(session.member).toEqual(michael)
+      expect(session.member).toEqual(miles)
       expect(fetchMock).toHaveBeenCalledWith('/api/session', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username: 'michael', password: 'secret secret' }),
+        body: JSON.stringify({ username: 'miles', password: 'secret secret' }),
       })
     })
 
@@ -90,14 +90,14 @@ describe('session store', () => {
       stubServer(() => error(401, 'Wrong username or password.'))
       const session = useSessionStore()
 
-      expect(await session.login('michael', 'nope')).toBe('Wrong username or password.')
+      expect(await session.login('miles', 'nope')).toBe('Wrong username or password.')
       expect(session.member).toBeNull()
     })
 
     it('passes on that there were too many', async () => {
       stubServer(() => error(429, 'Too many failed logins. Try again in 9 minutes.'))
 
-      expect(await useSessionStore().login('michael', 'nope')).toBe(
+      expect(await useSessionStore().login('miles', 'nope')).toBe(
         'Too many failed logins. Try again in 9 minutes.',
       )
     })
@@ -105,15 +105,15 @@ describe('session store', () => {
     it('says when the server is unreachable', async () => {
       stubServer(networkDown)
 
-      expect(await useSessionStore().login('michael', 'secret')).toMatch(/Can't reach the server/)
+      expect(await useSessionStore().login('miles', 'secret')).toMatch(/Can't reach the server/)
     })
   })
 
   describe('logout', () => {
     it('ends the session on the server', async () => {
-      const fetchMock = stubServer(() => Response.json(michael))
+      const fetchMock = stubServer(() => Response.json(miles))
       const session = useSessionStore()
-      await session.login('michael', 'secret secret')
+      await session.login('miles', 'secret secret')
       fetchMock.mockImplementation(async () => new Response(null, { status: 204 }))
 
       expect(await session.logout()).toBe(true)
@@ -123,20 +123,20 @@ describe('session store', () => {
     })
 
     it('stays logged in when the server could not end the session', async () => {
-      stubServer(() => Response.json(michael))
+      stubServer(() => Response.json(miles))
       const session = useSessionStore()
-      await session.login('michael', 'secret secret')
+      await session.login('miles', 'secret secret')
       stubServer(networkDown)
 
       expect(await session.logout()).toBe(false)
 
-      expect(session.member).toEqual(michael)
+      expect(session.member).toEqual(miles)
     })
   })
 
   describe('settings', () => {
     it('shows a change at once and keeps what the server saved', async () => {
-      stubServer(() => Response.json(michael))
+      stubServer(() => Response.json(miles))
       const session = useSessionStore()
       await session.load()
       let answer: (response: Response) => void = () => {}
@@ -144,14 +144,14 @@ describe('session store', () => {
 
       const saving = session.updateSettings({ theme: 'dark' })
       expect(session.member?.theme).toBe('dark')
-      answer(Response.json({ ...michael, theme: 'dark' }))
+      answer(Response.json({ ...miles, theme: 'dark' }))
 
       expect(await saving).toBeNull()
       expect(session.member?.theme).toBe('dark')
     })
 
     it('undoes a change the server did not save', async () => {
-      stubServer(() => Response.json(michael))
+      stubServer(() => Response.json(miles))
       const session = useSessionStore()
       await session.load()
       stubServer(() => error(500, 'Internal Server Error'))

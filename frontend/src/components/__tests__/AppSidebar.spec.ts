@@ -75,7 +75,7 @@ describe('AppSidebar', () => {
 
   it('starts from the view the Member saved, and saves the one chosen', async () => {
     useSessionStore().member = {
-      username: 'michael',
+      username: 'miles',
       admin: true,
       color: 'cobalt',
       theme: 'system',
@@ -98,7 +98,7 @@ describe('AppSidebar', () => {
     const { router, link } = setUp()
     await router.push('/import') // reloaded on a page that isn't a list
     useSessionStore().member = {
-      username: 'michael',
+      username: 'miles',
       admin: true,
       color: 'cobalt',
       theme: 'system',

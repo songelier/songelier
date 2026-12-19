@@ -48,11 +48,11 @@ def with_cover(path: Path, picture: bytes) -> Path:
     return path
 
 
-def import_music(michael: TestClient, make_audio: AudioFactory) -> None:
+def import_music(miles: TestClient, make_audio: AudioFactory) -> None:
     """Brothers in Arms (two songs, one with a cover) and a two-artist
-    Compilation, all in the Collection and in Michael's Library."""
+    Compilation, all in the Collection and in Miles's Library."""
     upload(
-        michael,
+        miles,
         with_cover(make_audio("mp3", **WALK_OF_LIFE), jpeg(600)),
         make_audio("mp3", **SO_FAR_AWAY),
         make_audio(
@@ -62,7 +62,7 @@ def import_music(michael: TestClient, make_audio: AudioFactory) -> None:
             "mp3", title="Hello", artist="Lionel", album="Now 4", compilation="1"
         ),
     )
-    add_all(michael)
+    add_all(miles)
 
 
 def song_id(client: TestClient, title: str) -> str:
@@ -88,9 +88,9 @@ def album_of(client: TestClient, key: str, artist_id: str) -> dict:
 
 
 def test_the_music_folders_are_my_library_and_the_collection(
-    michael: TestClient,
+    miles: TestClient,
 ) -> None:
-    answer = call(michael, "getMusicFolders", apiKey=make_key(michael))
+    answer = call(miles, "getMusicFolders", apiKey=make_key(miles))
 
     assert answer["musicFolders"]["musicFolder"] == [
         {"id": 1, "name": "My Library"},
@@ -99,26 +99,26 @@ def test_the_music_folders_are_my_library_and_the_collection(
 
 
 def test_a_phone_app_browses_artists_albums_and_songs(
-    michael: TestClient, make_audio: AudioFactory
+    miles: TestClient, make_audio: AudioFactory
 ) -> None:
-    import_music(michael, make_audio)
-    key = make_key(michael)
+    import_music(miles, make_audio)
+    key = make_key(miles)
 
-    found = artists(michael, key)
-    album = album_of(michael, key, found["Dire Straits"])
+    found = artists(miles, key)
+    album = album_of(miles, key, found["Dire Straits"])
 
     assert set(found) == {"Compilations", "Dire Straits"}
     assert album["name"] == "Brothers in Arms"
     assert album["artist"] == "Dire Straits"
     assert album["year"] == 1985
     assert album["songCount"] == 2
-    assert album["coverArt"] == song_id(michael, "Walk of Life")
+    assert album["coverArt"] == song_id(miles, "Walk of Life")
     assert [(s["track"], s["title"]) for s in album["song"]] == [
         (1, "So Far Away"),
         (3, "Walk of Life"),
     ]
     walk = album["song"][1]
-    assert walk["id"] == song_id(michael, "Walk of Life")
+    assert walk["id"] == song_id(miles, "Walk of Life")
     assert walk["albumId"] == album["id"]
     assert walk["artistId"] == found["Dire Straits"]
     assert walk["suffix"] == "mp3"
@@ -128,12 +128,12 @@ def test_a_phone_app_browses_artists_albums_and_songs(
 
 
 def test_a_compilation_is_one_album_under_compilations(
-    michael: TestClient, make_audio: AudioFactory
+    miles: TestClient, make_audio: AudioFactory
 ) -> None:
-    import_music(michael, make_audio)
-    key = make_key(michael)
+    import_music(miles, make_audio)
+    key = make_key(miles)
 
-    album = album_of(michael, key, artists(michael, key)["Compilations"])
+    album = album_of(miles, key, artists(miles, key)["Compilations"])
 
     assert album["name"] == "Now 4"
     assert album["isCompilation"] is True
@@ -144,37 +144,37 @@ def test_a_compilation_is_one_album_under_compilations(
 
 
 def test_without_a_folder_a_phone_app_sees_my_library(
-    michael: TestClient, make_audio: AudioFactory
+    miles: TestClient, make_audio: AudioFactory
 ) -> None:
-    """Mette's Library is empty; Michael's lacks one song of the Album."""
-    import_music(michael, make_audio)
-    so_far_away = int(song_id(michael, "So Far Away").removeprefix("tr-"))
-    michael.post("/api/library/remove", json={"track_ids": [so_far_away]})
-    mine = make_key(michael)
-    hers = make_key(other_device(michael, "mette"), "Mette's iPad")
+    """Maud's Library is empty; Miles's lacks one song of the Album."""
+    import_music(miles, make_audio)
+    so_far_away = int(song_id(miles, "So Far Away").removeprefix("tr-"))
+    miles.post("/api/library/remove", json={"track_ids": [so_far_away]})
+    mine = make_key(miles)
+    hers = make_key(other_device(miles, "maud"), "Maud's iPad")
 
-    assert artists(michael, hers) == {}
-    assert artists(michael, hers, musicFolderId="1") == {}
-    in_collection = artists(michael, hers, musicFolderId="2")
+    assert artists(miles, hers) == {}
+    assert artists(miles, hers, musicFolderId="1") == {}
+    in_collection = artists(miles, hers, musicFolderId="2")
     assert set(in_collection) == {"Compilations", "Dire Straits"}
-    whole = album_of(michael, hers, in_collection["Dire Straits"])
+    whole = album_of(miles, hers, in_collection["Dire Straits"])
     assert [s["title"] for s in whole["song"]] == ["So Far Away", "Walk of Life"]
-    in_library = album_of(michael, mine, artists(michael, mine)["Dire Straits"])
+    in_library = album_of(miles, mine, artists(miles, mine)["Dire Straits"])
     assert [s["title"] for s in in_library["song"]] == ["Walk of Life"]
     assert in_library["songCount"] == 1
 
 
 def test_my_own_ratings_plays_and_loves_come_along(
-    michael: TestClient, make_audio: AudioFactory
+    miles: TestClient, make_audio: AudioFactory
 ) -> None:
-    import_music(michael, make_audio)
-    walk = song_id(michael, "Walk of Life")
+    import_music(miles, make_audio)
+    walk = song_id(miles, "Walk of Life")
     number = int(walk.removeprefix("tr-"))
-    michael.patch(f"/api/library/{number}", json={"rating": 4, "mark": "loved"})
-    michael.post(f"/api/library/{number}/plays")
-    key = make_key(michael)
+    miles.patch(f"/api/library/{number}", json={"rating": 4, "mark": "loved"})
+    miles.post(f"/api/library/{number}/plays")
+    key = make_key(miles)
 
-    album = album_of(michael, key, artists(michael, key)["Dire Straits"])
+    album = album_of(miles, key, artists(miles, key)["Dire Straits"])
 
     (song,) = [s for s in album["song"] if s["id"] == walk]
     assert song["userRating"] == 4
@@ -183,14 +183,14 @@ def test_my_own_ratings_plays_and_loves_come_along(
 
 
 def test_cover_art_is_resized_but_never_enlarged(
-    michael: TestClient, make_audio: AudioFactory
+    miles: TestClient, make_audio: AudioFactory
 ) -> None:
-    import_music(michael, make_audio)
-    key = make_key(michael)
-    album = album_of(michael, key, artists(michael, key)["Dire Straits"])
+    import_music(miles, make_audio)
+    key = make_key(miles)
+    album = album_of(miles, key, artists(miles, key)["Dire Straits"])
 
     def cover(**params: str) -> Image.Image:
-        response = michael.get("/rest/getCoverArt", params={"apiKey": key, **params})
+        response = miles.get("/rest/getCoverArt", params={"apiKey": key, **params})
         assert response.status_code == 200
         assert response.headers["content-type"] == "image/jpeg"
         return Image.open(io.BytesIO(response.content))
@@ -200,24 +200,22 @@ def test_cover_art_is_resized_but_never_enlarged(
     assert cover(id=album["coverArt"], size="2000").size == (600, 600)
     # An Album's id works too: its first song with artwork.
     assert cover(id=album["id"], size="300").size == (300, 300)
-    missing = song_id(michael, "So Far Away")
-    assert failure(michael, "getCoverArt", apiKey=key, id=missing)["code"] == 70
+    missing = song_id(miles, "So Far Away")
+    assert failure(miles, "getCoverArt", apiKey=key, id=missing)["code"] == 70
 
 
 def test_a_song_streams_with_seeking(
-    michael: TestClient, make_audio: AudioFactory, settings: Settings
+    miles: TestClient, make_audio: AudioFactory, settings: Settings
 ) -> None:
-    upload(michael, make_audio("mp3", **WALK_OF_LIFE))
-    add_all(michael)
-    key = make_key(michael)
+    upload(miles, make_audio("mp3", **WALK_OF_LIFE))
+    add_all(miles)
+    key = make_key(miles)
     (path,) = files_under(settings.music_root)
     data = (settings.music_root / path).read_bytes()
-    params = {"apiKey": key, "id": song_id(michael, "Walk of Life")}
+    params = {"apiKey": key, "id": song_id(miles, "Walk of Life")}
 
-    whole = michael.get("/rest/stream", params=params)
-    part = michael.get(
-        "/rest/stream", params=params, headers={"Range": "bytes=100-199"}
-    )
+    whole = miles.get("/rest/stream", params=params)
+    part = miles.get("/rest/stream", params=params, headers={"Range": "bytes=100-199"})
 
     assert whole.status_code == 200
     assert whole.headers["content-type"] == "audio/mpeg"
@@ -228,15 +226,15 @@ def test_a_song_streams_with_seeking(
 
 
 def test_apple_lossless_streams_as_it_is(
-    michael: TestClient, make_audio: AudioFactory, settings: Settings
+    miles: TestClient, make_audio: AudioFactory, settings: Settings
 ) -> None:
-    upload(michael, make_audio("alac", **WALK_OF_LIFE))
-    add_all(michael)
+    upload(miles, make_audio("alac", **WALK_OF_LIFE))
+    add_all(miles)
     (path,) = files_under(settings.music_root)
 
-    response = michael.get(
+    response = miles.get(
         "/rest/stream.view",
-        params={"apiKey": make_key(michael), "id": song_id(michael, "Walk of Life")},
+        params={"apiKey": make_key(miles), "id": song_id(miles, "Walk of Life")},
     )
 
     assert response.status_code == 200
@@ -246,15 +244,15 @@ def test_apple_lossless_streams_as_it_is(
 
 
 def test_inbox_tracks_and_made_up_ids_are_out_of_reach(
-    michael: TestClient, make_audio: AudioFactory
+    miles: TestClient, make_audio: AudioFactory
 ) -> None:
-    upload(michael, with_cover(make_audio("mp3", **WALK_OF_LIFE), jpeg(50)))
-    (waiting,) = inbox_ids(michael)
-    key = make_key(michael)
+    upload(miles, with_cover(make_audio("mp3", **WALK_OF_LIFE), jpeg(50)))
+    (waiting,) = inbox_ids(miles)
+    key = make_key(miles)
 
-    assert artists(michael, key, musicFolderId="2") == {}
+    assert artists(miles, key, musicFolderId="2") == {}
     for method in ("stream", "getCoverArt"):
-        assert failure(michael, method, apiKey=key, id=f"tr-{waiting}")["code"] == 70
+        assert failure(miles, method, apiKey=key, id=f"tr-{waiting}")["code"] == 70
     for method, made_up in [
         ("getAlbum", "al-1-%%%"),
         ("getAlbum", "al-3-YQ"),
@@ -264,13 +262,13 @@ def test_inbox_tracks_and_made_up_ids_are_out_of_reach(
         ("getArtists", ""),
     ]:
         params = {"id": made_up} if made_up else {"musicFolderId": "7"}
-        assert failure(michael, method, apiKey=key, **params)["code"] == 70
+        assert failure(miles, method, apiKey=key, **params)["code"] == 70
 
 
-def test_artists_in_xml(michael: TestClient, make_audio: AudioFactory) -> None:
-    import_music(michael, make_audio)
+def test_artists_in_xml(miles: TestClient, make_audio: AudioFactory) -> None:
+    import_music(miles, make_audio)
 
-    response = michael.get("/rest/getArtists", params={"apiKey": make_key(michael)})
+    response = miles.get("/rest/getArtists", params={"apiKey": make_key(miles)})
 
     root = ET.fromstring(response.text)
     names = [
@@ -282,11 +280,11 @@ def test_artists_in_xml(michael: TestClient, make_audio: AudioFactory) -> None:
 
 
 def test_a_client_generated_from_the_schema_browses_to_a_song(
-    michael: TestClient, make_audio: AudioFactory
+    miles: TestClient, make_audio: AudioFactory
 ) -> None:
-    import_music(michael, make_audio)
-    phone = TestClient(michael.app, base_url=BASE_URL)
-    phone.params = {"apiKey": make_key(michael), "f": "json", "c": "tests"}
+    import_music(miles, make_audio)
+    phone = TestClient(miles.app, base_url=BASE_URL)
+    phone.params = {"apiKey": make_key(miles), "f": "json", "c": "tests"}
     client = Client(base_url=BASE_URL, raise_on_unexpected_status=True)
     client.set_httpx_client(phone)
 
@@ -309,14 +307,14 @@ def test_a_client_generated_from_the_schema_browses_to_a_song(
 
 
 def test_a_head_request_gets_the_headers_without_the_file(
-    michael: TestClient, make_audio: AudioFactory
+    miles: TestClient, make_audio: AudioFactory
 ) -> None:
     """Some apps ask about a cover or song before fetching it."""
-    import_music(michael, make_audio)
-    params = {"apiKey": make_key(michael), "id": song_id(michael, "Walk of Life")}
+    import_music(miles, make_audio)
+    params = {"apiKey": make_key(miles), "id": song_id(miles, "Walk of Life")}
 
-    cover = michael.head("/rest/getCoverArt.view", params=params)
-    audio = michael.head("/rest/stream", params=params)
+    cover = miles.head("/rest/getCoverArt.view", params=params)
+    audio = miles.head("/rest/stream", params=params)
 
     assert cover.status_code == 200
     assert cover.headers["content-type"] == "image/jpeg"

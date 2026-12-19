@@ -15,7 +15,7 @@ function setUp(admin: boolean) {
     ],
   })
   const wrapper = mount(MemberRow, {
-    props: { name: 'michael', admin },
+    props: { name: 'miles', admin },
     global: { plugins: [router] },
     attachTo: document.body,
   })

@@ -31,17 +31,17 @@ def member_id(client: TestClient, username: str) -> int:
 
 
 def test_an_admin_sees_every_member_with_what_they_hold(
-    michael: TestClient, make_audio: AudioFactory
+    miles: TestClient, make_audio: AudioFactory
 ) -> None:
-    upload(michael, make_audio("mp3", **WALK_OF_LIFE))
-    add_all(michael)
-    upload(michael, make_audio("mp3", **{**WALK_OF_LIFE, "title": "Ride"}))
-    michael.post("/api/playlists", json={"name": "Mix"})
+    upload(miles, make_audio("mp3", **WALK_OF_LIFE))
+    add_all(miles)
+    upload(miles, make_audio("mp3", **{**WALK_OF_LIFE, "title": "Ride"}))
+    miles.post("/api/playlists", json={"name": "Mix"})
 
-    listed = members(michael)
+    listed = members(miles)
 
-    assert sorted(listed) == ["mette", "michael"]
-    me = listed["michael"]
+    assert sorted(listed) == ["maud", "miles"]
+    me = listed["miles"]
     assert {k: me[k] for k in ("admin", "songs", "playlists", "imported", "inbox")} == {
         "admin": True,
         "songs": 1,
@@ -51,17 +51,17 @@ def test_an_admin_sees_every_member_with_what_they_hold(
     }
     assert me["color"] == "cobalt"
     assert me["last_seen_at"] is not None  # logged in just now
-    assert listed["mette"]["last_seen_at"] is None  # never
-    assert listed["mette"]["admin"] is False
+    assert listed["maud"]["last_seen_at"] is None  # never
+    assert listed["maud"]["admin"] is False
 
 
 def test_using_the_app_is_noted_as_last_seen(
-    michael: TestClient, add_member: AddMember
+    miles: TestClient, add_member: AddMember
 ) -> None:
     add_member("anna")
-    engine = michael.app.state.engine  # type: ignore[attr-defined]
-    anna = other_device(michael, "anna")
-    seen = members(michael)["anna"]["last_seen_at"]
+    engine = miles.app.state.engine  # type: ignore[attr-defined]
+    anna = other_device(miles, "anna")
+    seen = members(miles)["anna"]["last_seen_at"]
     assert seen is not None
 
     # Pretend the last visit was a day ago: the next request notes a new one.
@@ -77,117 +77,117 @@ def test_using_the_app_is_noted_as_last_seen(
         db.commit()
     anna.get("/api/me")
 
-    assert members(michael)["anna"]["last_seen_at"] > seen
+    assert members(miles)["anna"]["last_seen_at"] > seen
 
 
-def test_adding_a_member_checks_name_and_email(michael: TestClient) -> None:
+def test_adding_a_member_checks_name_and_email(miles: TestClient) -> None:
     for body, detail in (
-        ({"username": "Mette"}, "A Member called Mette already exists."),
+        ({"username": "Maud"}, "A Member called Maud already exists."),
         (
             {"username": "two words"},
             "Usernames are 1 to 40 letters, digits, dots, dashes or underscores.",
         ),
         ({"username": "anna", "email": "anna"}, "That isn't an email address."),
     ):
-        response = michael.post("/api/members", json=body)
+        response = miles.post("/api/members", json=body)
         assert response.status_code == 400, body
         assert response.json()["detail"] == detail
-    assert "anna" not in members(michael)
+    assert "anna" not in members(miles)
 
 
 def test_admin_is_granted_and_revoked_but_never_from_the_last_admin(
-    michael: TestClient,
+    miles: TestClient,
 ) -> None:
-    mette_id = member_id(michael, "mette")
-    michael_id = member_id(michael, "michael")
+    maud_id = member_id(miles, "maud")
+    miles_id = member_id(miles, "miles")
 
-    granted = michael.patch(f"/api/members/{mette_id}", json={"admin": True})
+    granted = miles.patch(f"/api/members/{maud_id}", json={"admin": True})
     assert granted.status_code == 200, granted.text
     assert granted.json()["admin"] is True
 
     # With two Admins, either may give it up, even their own.
     assert (
-        michael.patch(f"/api/members/{michael_id}", json={"admin": False}).status_code
+        miles.patch(f"/api/members/{miles_id}", json={"admin": False}).status_code
         == 200
     )
-    mette = other_device(michael, "mette")
-    refused = mette.patch(f"/api/members/{mette_id}", json={"admin": False})
+    maud = other_device(miles, "maud")
+    refused = maud.patch(f"/api/members/{maud_id}", json={"admin": False})
     assert refused.status_code == 400
     assert refused.json()["detail"] == "There must always be at least one Admin."
-    assert members(mette)["mette"]["admin"] is True
+    assert members(maud)["maud"]["admin"] is True
 
 
-def test_nobody_removes_themselves(michael: TestClient) -> None:
-    response = michael.delete(f"/api/members/{member_id(michael, 'michael')}")
+def test_nobody_removes_themselves(miles: TestClient) -> None:
+    response = miles.delete(f"/api/members/{member_id(miles, 'miles')}")
 
     assert response.status_code == 400
     assert response.json()["detail"] == "You can't remove yourself. Another Admin can."
 
 
 def test_removing_a_member_removes_their_own_things_but_not_their_music(
-    michael: TestClient, make_audio: AudioFactory, settings: Settings
+    miles: TestClient, make_audio: AudioFactory, settings: Settings
 ) -> None:
-    mette = other_device(michael, "mette")
-    upload(mette, make_audio("mp3", **WALK_OF_LIFE))
-    add_all(mette)
-    upload(mette, make_audio("mp3", **{**WALK_OF_LIFE, "title": "Ride"}))
-    (walk,) = [t["id"] for t in library(mette)["tracks"]]
-    mette.post("/api/playlists", json={"name": "Hers", "track_ids": [walk]})
-    mette.patch(f"/api/library/{walk}", json={"rating": 5})
+    maud = other_device(miles, "maud")
+    upload(maud, make_audio("mp3", **WALK_OF_LIFE))
+    add_all(maud)
+    upload(maud, make_audio("mp3", **{**WALK_OF_LIFE, "title": "Ride"}))
+    (walk,) = [t["id"] for t in library(maud)["tracks"]]
+    maud.post("/api/playlists", json={"name": "Hers", "track_ids": [walk]})
+    maud.patch(f"/api/library/{walk}", json={"rating": 5})
     music_before = files_under(settings.music_root)
 
-    response = michael.delete(f"/api/members/{member_id(michael, 'mette')}")
+    response = miles.delete(f"/api/members/{member_id(miles, 'maud')}")
 
     assert response.status_code == 204, response.text
-    assert "mette" not in members(michael)
+    assert "maud" not in members(miles)
     # Logged out everywhere.
-    assert mette.get("/api/me").status_code == 401
+    assert maud.get("/api/me").status_code == 401
     # The music they imported stays, its importer now unknown.
-    (song,) = michael.get("/api/collection").json()["tracks"]
+    (song,) = miles.get("/api/collection").json()["tracks"]
     assert (song["title"], song["imported_by"]) == ("Walk of Life", None)
     assert files_under(settings.music_root) == music_before
     # What waited in their Inbox is gone, files and all.
     assert files_under(settings.inbox_dir) == []
-    engine = michael.app.state.engine  # type: ignore[attr-defined]
+    engine = miles.app.state.engine  # type: ignore[attr-defined]
     with Session(engine) as db:
-        assert db.scalar(select(Member).where(Member.username == "mette")) is None
+        assert db.scalar(select(Member).where(Member.username == "maud")) is None
 
 
-def test_a_member_with_work_in_progress_is_not_removed(michael: TestClient) -> None:
-    mette_id = member_id(michael, "mette")
-    engine = michael.app.state.engine  # type: ignore[attr-defined]
+def test_a_member_with_work_in_progress_is_not_removed(miles: TestClient) -> None:
+    maud_id = member_id(miles, "maud")
+    engine = miles.app.state.engine  # type: ignore[attr-defined]
     with Session(engine) as db:
-        db.add(Job(kind="import", member_id=mette_id, payload={}, status="running"))
+        db.add(Job(kind="import", member_id=maud_id, payload={}, status="running"))
         db.commit()
 
-    response = michael.delete(f"/api/members/{mette_id}")
+    response = miles.delete(f"/api/members/{maud_id}")
 
     assert response.status_code == 409
     assert response.json()["detail"] == (
-        "mette has work in progress, such as an Import. Try again when it's done."
+        "maud has work in progress, such as an Import. Try again when it's done."
     )
 
 
-def test_only_admins_manage_members(michael: TestClient) -> None:
-    mette = other_device(michael, "mette")
-    michael_id = member_id(michael, "michael")
+def test_only_admins_manage_members(miles: TestClient) -> None:
+    maud = other_device(miles, "maud")
+    miles_id = member_id(miles, "miles")
 
     for response in (
-        mette.get("/api/members"),
-        mette.post("/api/members", json={"username": "anna"}),
-        mette.patch(f"/api/members/{michael_id}", json={"admin": False}),
-        mette.post(f"/api/members/{michael_id}/link", json={}),
-        mette.delete(f"/api/members/{michael_id}"),
+        maud.get("/api/members"),
+        maud.post("/api/members", json={"username": "anna"}),
+        maud.patch(f"/api/members/{miles_id}", json={"admin": False}),
+        maud.post(f"/api/members/{miles_id}/link", json={}),
+        maud.delete(f"/api/members/{miles_id}"),
     ):
         assert response.status_code == 403
         assert response.json()["detail"] == "Only Admins can manage Members."
 
 
-def test_unknown_members_are_404(michael: TestClient) -> None:
+def test_unknown_members_are_404(miles: TestClient) -> None:
     for response in (
-        michael.patch("/api/members/999", json={"admin": True}),
-        michael.post("/api/members/999/link", json={}),
-        michael.delete("/api/members/999"),
+        miles.patch("/api/members/999", json={"admin": True}),
+        miles.post("/api/members/999/link", json={}),
+        miles.delete("/api/members/999"),
     ):
         assert response.status_code == 404
         assert response.json()["detail"] == "No such Member."

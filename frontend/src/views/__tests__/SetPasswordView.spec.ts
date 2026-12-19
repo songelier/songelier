@@ -94,11 +94,11 @@ describe('SetPasswordView', () => {
   })
 
   it('warns when someone else is logged in on this browser', async () => {
-    useSessionStore().member = { ...anna, username: 'michael' }
+    useSessionStore().member = { ...anna, username: 'miles' }
 
     const { wrapper } = await open(invited)
 
-    expect(wrapper.text()).toContain('michael is logged in here. This logs you in as anna instead.')
+    expect(wrapper.text()).toContain('miles is logged in here. This logs you in as anna instead.')
   })
 
   it('follows another link opened in the same tab', async () => {

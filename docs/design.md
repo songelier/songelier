@@ -51,7 +51,7 @@ Defined in `frontend/src/assets/main.css` as CSS variables, exposed to Tailwind 
 │ Playlists  │ │ ...zebra rows, selected row in colour... │ │
 │  ...       │ └──────────── 36 songs, 3.1 hours ─────────┘ │
 │ Import     │                                              │
-│ M Michael ⇄│                                              │
+│ M Miles   ⇄│                                              │
 ├────────────┴──────────────────────────────────────────────┤
 │ ⏮ ⏯ ⏭ 🔈──   [ cover  Title / Artist — Album  ▬▬▬ ]  ⤨ ⟲ Up next │
 └───────────────────────────────────────────────────────────┘

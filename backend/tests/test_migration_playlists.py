@@ -55,9 +55,9 @@ def folder(music: Path, add: AddSong) -> Path:
 
 
 def migrate(admin: TestClient, folder: Path, *playlists: dict) -> str:
-    """Move everything in for mette; the Migration's address."""
-    mette = member_id(admin, "mette")
-    return move_in(admin, folder, SONGS, list(playlists), member_id=mette)
+    """Move everything in for maud; the Migration's address."""
+    maud = member_id(admin, "maud")
+    return move_in(admin, folder, SONGS, list(playlists), member_id=maud)
 
 
 def playlists(client: TestClient) -> dict[str, list[str]]:
@@ -102,8 +102,8 @@ def test_ordinary_playlists_become_the_members_own(
         playlist("Recent", DUSK_ID, **{"Smart Info": b"x"}),
     )
 
-    mette = other_device(admin, "mette")
-    assert playlists(mette) == {"Again": ["Noon", "Sunrise", "Noon"]}
+    maud = other_device(admin, "maud")
+    assert playlists(maud) == {"Again": ["Noon", "Sunrise", "Noon"]}
     assert playlists(admin) == {}
     made = report(admin, migration)
     assert made["playlists"] == [
@@ -116,42 +116,42 @@ def test_held_back_songs_take_their_places_when_they_are_added(
     admin: TestClient, folder: Path
 ) -> None:
     migration = migrate(admin, folder, MIXED)
-    mette = other_device(admin, "mette")
-    assert playlists(mette) == {"Mixed": ["Sunrise", "Noon", "Dusk"]}
+    maud = other_device(admin, "maud")
+    assert playlists(maud) == {"Mixed": ["Sunrise", "Noon", "Dusk"]}
     (listed,) = report(admin, migration)["playlists"]
     assert listed["waiting"] == ["The Owls: Night: Moon", "The Owls: Night: Stars"]
 
     add_from_inbox(admin, "Stars")
 
-    assert playlists(mette) == {"Mixed": ["Sunrise", "Noon", "Stars", "Dusk"]}
+    assert playlists(maud) == {"Mixed": ["Sunrise", "Noon", "Stars", "Dusk"]}
     (listed,) = report(admin, migration)["playlists"]
     assert (listed["songs"], listed["waiting"]) == (4, ["The Owls: Night: Moon"])
 
     add_all(admin)
 
-    assert playlists(mette) == {"Mixed": ["Sunrise", "Moon", "Noon", "Stars", "Dusk"]}
+    assert playlists(maud) == {"Mixed": ["Sunrise", "Moon", "Noon", "Stars", "Dusk"]}
 
 
 def test_places_are_found_in_a_playlist_that_was_changed_meanwhile(
     admin: TestClient, folder: Path
 ) -> None:
     migrate(admin, folder, MIXED, playlist("Emptied", MOON_ID, NOON_ID))
-    mette = other_device(admin, "mette")
-    sunrise, noon, dusk = opened(mette, "Mixed")
-    mixed, emptied = at(mette, "Mixed"), at(mette, "Emptied")
+    maud = other_device(admin, "maud")
+    sunrise, noon, dusk = opened(maud, "Mixed")
+    mixed, emptied = at(maud, "Mixed"), at(maud, "Emptied")
     # Dusk first, Sunrise out, and one of their own at the end.
     move = {"entry_ids": [dusk["entry_id"]], "before": sunrise["entry_id"]}
-    mette.post(f"{mixed}/move", json=move)
-    mette.post(f"{mixed}/remove", json={"entry_ids": [sunrise["entry_id"]]})
-    mette.post(f"{mixed}/add", json={"track_ids": [sunrise["id"]]})
-    (only,) = opened(mette, "Emptied")
-    mette.post(f"{emptied}/remove", json={"entry_ids": [only["entry_id"]]})
-    mette.patch(emptied, json={"name": "Renamed"})
-    assert playlists(mette) == {"Mixed": ["Dusk", "Noon", "Sunrise"], "Renamed": []}
+    maud.post(f"{mixed}/move", json=move)
+    maud.post(f"{mixed}/remove", json={"entry_ids": [sunrise["entry_id"]]})
+    maud.post(f"{mixed}/add", json={"track_ids": [sunrise["id"]]})
+    (only,) = opened(maud, "Emptied")
+    maud.post(f"{emptied}/remove", json={"entry_ids": [only["entry_id"]]})
+    maud.patch(emptied, json={"name": "Renamed"})
+    assert playlists(maud) == {"Mixed": ["Dusk", "Noon", "Sunrise"], "Renamed": []}
 
     add_all(admin)
 
-    assert playlists(mette) == {
+    assert playlists(maud) == {
         # Moon came before Noon, as nothing before it is left. Stars follows Noon.
         "Mixed": ["Dusk", "Moon", "Noon", "Stars", "Sunrise"],
         "Renamed": ["Moon"],
@@ -162,14 +162,14 @@ def test_a_deleted_playlist_and_a_removed_song_stay_away(
     admin: TestClient, folder: Path
 ) -> None:
     migrate(admin, folder, MIXED, playlist("Other", MOON_ID, SUNRISE_ID))
-    mette = other_device(admin, "mette")
-    mette.delete(at(mette, "Other"))
-    noon = opened(mette, "Mixed")[1]["id"]
-    mette.post("/api/library/remove", json={"track_ids": [noon]})
+    maud = other_device(admin, "maud")
+    maud.delete(at(maud, "Other"))
+    noon = opened(maud, "Mixed")[1]["id"]
+    maud.post("/api/library/remove", json={"track_ids": [noon]})
 
     add_all(admin)
 
-    assert playlists(mette) == {"Mixed": ["Sunrise", "Moon", "Stars", "Dusk"]}
+    assert playlists(maud) == {"Mixed": ["Sunrise", "Moon", "Stars", "Dusk"]}
 
 
 def test_songs_that_do_not_come_along_are_listed(
@@ -184,8 +184,8 @@ def test_songs_that_do_not_come_along_are_listed(
     moon = inbox_ids(admin)[0]
     admin.post("/api/inbox/discard", json={"track_ids": [moon]})
 
-    mette = other_device(admin, "mette")
-    assert playlists(mette) == {"Mixed": ["Sunrise"]}
+    maud = other_device(admin, "maud")
+    assert playlists(maud) == {"Mixed": ["Sunrise"]}
     splash = "The Ducks: Pond: Splash"
     assert report(admin, migration)["playlists"] == [
         {
@@ -218,8 +218,8 @@ def test_the_same_library_again_completes_a_playlist_and_does_not_double_it(
     songs = [*SONGS, entry(drops, Persistent_ID="S7")]
     rain = playlist("Rain", 7)
     mixed = playlist("Mixed", 7, SUNRISE_ID, GONE_ID, 7, NOON_ID)
-    michael = member_id(admin, "michael")
-    migration = scan(admin, folder, songs, [mixed, rain], member_id=michael)
+    miles = member_id(admin, "miles")
+    migration = scan(admin, folder, songs, [mixed, rain], member_id=miles)
     begin(admin, migration)
     for song in to_send(admin, migration)[:3]:
         send_song(admin, migration, folder, song)
@@ -228,7 +228,7 @@ def test_the_same_library_again_completes_a_playlist_and_does_not_double_it(
     sunrise = opened(admin, "Mixed")[0]["entry_id"]
     admin.post(f"{at(admin, 'Mixed')}/remove", json={"entry_ids": [sunrise]})
 
-    migration = move_in(admin, folder, songs, [mixed, rain], member_id=michael)
+    migration = move_in(admin, folder, songs, [mixed, rain], member_id=miles)
 
     # What was taken out meanwhile doesn't come back.
     assert playlists(admin) == {"Mixed": ["Drops", "Drops", "Noon"], "Rain": ["Drops"]}
@@ -239,15 +239,15 @@ def test_the_same_library_again_completes_a_playlist_and_does_not_double_it(
 def test_stopping_and_removing_leaves_no_playlist(
     admin: TestClient, folder: Path
 ) -> None:
-    mette = member_id(admin, "mette")
-    migration = scan(admin, folder, SONGS, [MIXED], member_id=mette)
+    maud = member_id(admin, "maud")
+    migration = scan(admin, folder, SONGS, [MIXED], member_id=maud)
     begin(admin, migration)
     for song in to_send(admin, migration)[:3]:
         send_song(admin, migration, folder, song)
 
     admin.post(f"{migration}/stop", json={"keep": False})
 
-    assert playlists(other_device(admin, "mette")) == {}
+    assert playlists(other_device(admin, "maud")) == {}
     assert report(admin, migration)["playlists"] == []
 
 
@@ -259,7 +259,7 @@ def test_without_a_member_there_are_no_playlists(
 
     assert plan_of(admin, migration)["history"]["playlists"] == ["Mixed"]
     assert report(admin, migration)["playlists"] == []
-    assert playlists(admin) == playlists(other_device(admin, "mette")) == {}
+    assert playlists(admin) == playlists(other_device(admin, "maud")) == {}
 
 
 def test_a_held_back_album_can_be_added_before_the_migration_is_done(
@@ -267,19 +267,19 @@ def test_a_held_back_album_can_be_added_before_the_migration_is_done(
 ) -> None:
     add("The Wrens/Rain/01 Drops.mp3")
     add("The Wrens/Rain/01 Puddles.mp3")
-    migration = scan(admin, folder, SONGS, [MIXED], member_id=member_id(admin, "mette"))
+    migration = scan(admin, folder, SONGS, [MIXED], member_id=member_id(admin, "maud"))
     begin(admin, migration)
-    mette = other_device(admin, "mette")
+    maud = other_device(admin, "maud")
     songs = to_send(admin, migration)
     for song in songs[:5]:
         send_song(admin, migration, folder, song)
     add_from_inbox(admin, "Moon")
-    sunrise = next(t["id"] for t in library(mette)["tracks"] if t["title"] == "Sunrise")
-    mette.post("/api/library/remove", json={"track_ids": [sunrise]})
-    assert playlists(mette) == {}
+    sunrise = next(t["id"] for t in library(maud)["tracks"] if t["title"] == "Sunrise")
+    maud.post("/api/library/remove", json={"track_ids": [sunrise]})
+    assert playlists(maud) == {}
 
     send_all(admin, migration, folder)
 
     assert current(admin) is None
-    assert playlists(mette) == {"Mixed": ["Moon", "Noon", "Dusk"]}
+    assert playlists(maud) == {"Mixed": ["Moon", "Noon", "Dusk"]}
     assert "Sunrise" in [t["title"] for t in collection(admin)["tracks"]]

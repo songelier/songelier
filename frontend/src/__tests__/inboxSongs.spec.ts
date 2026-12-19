@@ -45,6 +45,6 @@ it('says where songs go that a Migration held back', () => {
   const heldBack = (more: Partial<InboxAlbum>) =>
     inboxSongs([album('Night', [{ title: 'A' }], more)], byAlbum)[0]!.heldBack
   expect(heldBack({})).toBe('')
-  expect(heldBack({ held_back: true, for_member: 'mette' })).toContain('Library of mette')
+  expect(heldBack({ held_back: true, for_member: 'maud' })).toContain('Library of maud')
   expect(heldBack({ held_back: true })).toContain("nobody's Library")
 })

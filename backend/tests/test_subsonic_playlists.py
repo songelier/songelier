@@ -20,10 +20,10 @@ MONEY = {**WALK_OF_LIFE, "title": "Money for Nothing", "tracknumber": "2/9"}
 
 
 @pytest.fixture
-def songs(michael: TestClient, make_audio: AudioFactory) -> dict[str, int]:
-    """Three songs in the Collection and Michael's Library, by title."""
+def songs(miles: TestClient, make_audio: AudioFactory) -> dict[str, int]:
+    """Three songs in the Collection and Miles's Library, by title."""
     return add_songs(
-        michael,
+        miles,
         make_audio("mp3", **WALK_OF_LIFE),
         make_audio("mp3", **SO_FAR_AWAY),
         make_audio("mp3", **MONEY),
@@ -45,23 +45,23 @@ def as_seen(client: TestClient, playlist_id: int) -> tuple[str, list[str]]:
 
 
 def test_a_phone_app_lists_and_plays_my_playlists(
-    michael: TestClient, songs: dict[str, int]
+    miles: TestClient, songs: dict[str, int]
 ) -> None:
     drive = web_playlist(
-        michael,
+        miles,
         "Drive",
         songs["Walk of Life"],
         songs["So Far Away"],
         songs["Walk of Life"],
     )
-    web_playlist(michael, "Empty")
-    key = make_key(michael)
+    web_playlist(miles, "Empty")
+    key = make_key(miles)
 
-    listed = call(michael, "getPlaylists", apiKey=key)["playlists"]["playlist"]
-    playlist = call(michael, "getPlaylist", apiKey=key, id=f"pl-{drive}")["playlist"]
+    listed = call(miles, "getPlaylists", apiKey=key)["playlists"]["playlist"]
+    playlist = call(miles, "getPlaylist", apiKey=key, id=f"pl-{drive}")["playlist"]
 
     assert [(p["name"], p["songCount"]) for p in listed] == [("Drive", 3), ("Empty", 0)]
-    assert listed[0]["owner"] == "michael"
+    assert listed[0]["owner"] == "miles"
     assert listed[0]["id"] == f"pl-{drive}"
     assert [e["title"] for e in playlist["entry"]] == [
         "Walk of Life",
@@ -72,53 +72,53 @@ def test_a_phone_app_lists_and_plays_my_playlists(
 
 
 def test_making_a_playlist_on_the_phone_shows_in_the_web_app(
-    michael: TestClient, songs: dict[str, int]
+    miles: TestClient, songs: dict[str, int]
 ) -> None:
-    key = make_key(michael)
+    key = make_key(miles)
     walk, money = f"tr-{songs['Walk of Life']}", f"tr-{songs['Money for Nothing']}"
 
     made = ok(
-        michael, "createPlaylist", apiKey=key, name="Road", songId=[walk, money, walk]
+        miles, "createPlaylist", apiKey=key, name="Road", songId=[walk, money, walk]
     )
 
     number = int(made["playlist"]["id"].removeprefix("pl-"))
-    assert as_seen(michael, number) == (
+    assert as_seen(miles, number) == (
         "Road",
         ["Walk of Life", "Money for Nothing", "Walk of Life"],
     )
 
 
 def test_create_with_a_playlist_id_replaces_its_songs(
-    michael: TestClient, songs: dict[str, int]
+    miles: TestClient, songs: dict[str, int]
 ) -> None:
-    drive = web_playlist(michael, "Drive", songs["Walk of Life"], songs["So Far Away"])
+    drive = web_playlist(miles, "Drive", songs["Walk of Life"], songs["So Far Away"])
 
     ok(
-        michael,
+        miles,
         "createPlaylist",
-        apiKey=make_key(michael),
+        apiKey=make_key(miles),
         playlistId=f"pl-{drive}",
         songId=f"tr-{songs['Money for Nothing']}",
     )
 
-    assert as_seen(michael, drive) == ("Drive", ["Money for Nothing"])
+    assert as_seen(miles, drive) == ("Drive", ["Money for Nothing"])
 
 
 def test_updating_a_playlist_renames_removes_and_adds(
-    michael: TestClient, songs: dict[str, int]
+    miles: TestClient, songs: dict[str, int]
 ) -> None:
     drive = web_playlist(
-        michael,
+        miles,
         "Drive",
         songs["Walk of Life"],
         songs["So Far Away"],
         songs["Walk of Life"],
     )
-    key = make_key(michael)
-    before = call(michael, "getPlaylist", apiKey=key, id=f"pl-{drive}")["playlist"]
+    key = make_key(miles)
+    before = call(miles, "getPlaylist", apiKey=key, id=f"pl-{drive}")["playlist"]
 
     ok(
-        michael,
+        miles,
         "updatePlaylist",
         apiKey=key,
         playlistId=f"pl-{drive}",
@@ -127,67 +127,67 @@ def test_updating_a_playlist_renames_removes_and_adds(
         songIdToAdd=f"tr-{songs['Money for Nothing']}",
     )
 
-    assert as_seen(michael, drive) == (
+    assert as_seen(miles, drive) == (
         "Night Drive",
         ["So Far Away", "Money for Nothing"],
     )
-    after = call(michael, "getPlaylist", apiKey=key, id=f"pl-{drive}")["playlist"]
+    after = call(miles, "getPlaylist", apiKey=key, id=f"pl-{drive}")["playlist"]
     assert after["changed"] >= before["changed"]
 
 
 def test_web_changes_show_in_the_phone_app(
-    michael: TestClient, songs: dict[str, int]
+    miles: TestClient, songs: dict[str, int]
 ) -> None:
-    drive = web_playlist(michael, "Drive", songs["Walk of Life"])
-    key = make_key(michael)
+    drive = web_playlist(miles, "Drive", songs["Walk of Life"])
+    key = make_key(miles)
 
-    michael.patch(f"/api/playlists/{drive}", json={"name": "Commute"})
-    michael.post(
+    miles.patch(f"/api/playlists/{drive}", json={"name": "Commute"})
+    miles.post(
         f"/api/playlists/{drive}/add", json={"track_ids": [songs["So Far Away"]]}
     )
 
-    playlist = call(michael, "getPlaylist", apiKey=key, id=f"pl-{drive}")["playlist"]
+    playlist = call(miles, "getPlaylist", apiKey=key, id=f"pl-{drive}")["playlist"]
     assert playlist["name"] == "Commute"
     assert [e["title"] for e in playlist["entry"]] == ["Walk of Life", "So Far Away"]
 
 
 def test_deleting_a_playlist_keeps_its_songs_in_my_library(
-    michael: TestClient, songs: dict[str, int]
+    miles: TestClient, songs: dict[str, int]
 ) -> None:
-    drive = web_playlist(michael, "Drive", songs["Walk of Life"])
+    drive = web_playlist(miles, "Drive", songs["Walk of Life"])
 
-    ok(michael, "deletePlaylist", apiKey=make_key(michael), id=f"pl-{drive}")
+    ok(miles, "deletePlaylist", apiKey=make_key(miles), id=f"pl-{drive}")
 
-    assert michael.get(f"/api/playlists/{drive}").status_code == 404
-    assert len(library(michael)["tracks"]) == 3
+    assert miles.get(f"/api/playlists/{drive}").status_code == 404
+    assert len(library(miles)["tracks"]) == 3
 
 
 def test_songs_added_from_the_collection_land_in_my_library(
-    michael: TestClient, songs: dict[str, int]
+    miles: TestClient, songs: dict[str, int]
 ) -> None:
-    mette = other_device(michael, "mette")
+    maud = other_device(miles, "maud")
 
     ok(
-        mette,
+        maud,
         "createPlaylist",
-        apiKey=make_key(mette, "Mette's iPad"),
+        apiKey=make_key(maud, "Maud's iPad"),
         name="Hers",
         songId=f"tr-{songs['So Far Away']}",
     )
 
-    assert [t["title"] for t in library(mette)["tracks"]] == ["So Far Away"]
+    assert [t["title"] for t in library(maud)["tracks"]] == ["So Far Away"]
 
 
 def test_other_members_playlists_cant_be_read_or_changed(
-    michael: TestClient, songs: dict[str, int]
+    miles: TestClient, songs: dict[str, int]
 ) -> None:
-    drive = web_playlist(michael, "Drive", songs["Walk of Life"])
-    mette = other_device(michael, "mette")
-    hers = make_key(mette, "Mette's iPad")
+    drive = web_playlist(miles, "Drive", songs["Walk of Life"])
+    maud = other_device(miles, "maud")
+    hers = make_key(maud, "Maud's iPad")
     theirs = f"pl-{drive}"
 
-    assert call(mette, "getPlaylists", apiKey=hers)["playlists"] == {"playlist": []}
-    assert failure(mette, "getPlaylists", apiKey=hers, username="michael")["code"] == 50
+    assert call(maud, "getPlaylists", apiKey=hers)["playlists"] == {"playlist": []}
+    assert failure(maud, "getPlaylists", apiKey=hers, username="miles")["code"] == 50
     for method, params in [
         ("getPlaylist", {"id": theirs}),
         ("updatePlaylist", {"playlistId": theirs, "name": "Mine now"}),
@@ -197,15 +197,15 @@ def test_other_members_playlists_cant_be_read_or_changed(
         ),
         ("deletePlaylist", {"id": theirs}),
     ]:
-        assert failure(mette, method, apiKey=hers, **params)["code"] == 70, method
-    assert as_seen(michael, drive) == ("Drive", ["Walk of Life"])
+        assert failure(maud, method, apiKey=hers, **params)["code"] == 70, method
+    assert as_seen(miles, drive) == ("Drive", ["Walk of Life"])
 
 
 def test_a_playlists_name_is_no_longer_than_in_the_web_app(
-    michael: TestClient, songs: dict[str, int]
+    miles: TestClient, songs: dict[str, int]
 ) -> None:
-    drive = web_playlist(michael, "Drive", songs["Walk of Life"])
-    key = make_key(michael)
+    drive = web_playlist(miles, "Drive", songs["Walk of Life"])
+    key = make_key(miles)
     long = "x" * 201
 
     for method, params in (
@@ -213,33 +213,31 @@ def test_a_playlists_name_is_no_longer_than_in_the_web_app(
         ("createPlaylist", {"playlistId": f"pl-{drive}"}),
         ("updatePlaylist", {"playlistId": f"pl-{drive}"}),
     ):
-        error = failure(michael, method, apiKey=key, name=long, **params)
+        error = failure(miles, method, apiKey=key, name=long, **params)
         assert error["message"] == "That name is too long: 200 characters at most."
 
-    assert as_seen(michael, drive) == ("Drive", ["Walk of Life"])
-    listed = call(michael, "getPlaylists", apiKey=key)["playlists"]["playlist"]
+    assert as_seen(miles, drive) == ("Drive", ["Walk of Life"])
+    listed = call(miles, "getPlaylists", apiKey=key)["playlists"]["playlist"]
     assert [p["name"] for p in listed] == ["Drive"]
-    call(michael, "createPlaylist", apiKey=key, name=long[1:])
+    call(miles, "createPlaylist", apiKey=key, name=long[1:])
 
 
 def test_wrong_playlist_changes_change_nothing(
-    michael: TestClient, songs: dict[str, int]
+    miles: TestClient, songs: dict[str, int]
 ) -> None:
-    drive = web_playlist(michael, "Drive", songs["Walk of Life"])
-    key = make_key(michael)
+    drive = web_playlist(miles, "Drive", songs["Walk of Life"])
+    key = make_key(miles)
     walk = f"tr-{songs['Walk of Life']}"
 
-    assert failure(michael, "createPlaylist", apiKey=key)["code"] == 10
+    assert failure(miles, "createPlaylist", apiKey=key)["code"] == 10
     assert (
-        failure(michael, "createPlaylist", apiKey=key, name="X", songId="tr-999")[
-            "code"
-        ]
+        failure(miles, "createPlaylist", apiKey=key, name="X", songId="tr-999")["code"]
         == 70
     )
     wrong = {"playlistId": f"pl-{drive}", "songIndexToRemove": "1", "songIdToAdd": walk}
-    assert failure(michael, "updatePlaylist", apiKey=key, **wrong)["code"] == 0
-    assert failure(michael, "getPlaylist", apiKey=key, id="pl-999")["code"] == 70
+    assert failure(miles, "updatePlaylist", apiKey=key, **wrong)["code"] == 0
+    assert failure(miles, "getPlaylist", apiKey=key, id="pl-999")["code"] == 70
 
-    listed = call(michael, "getPlaylists", apiKey=key)["playlists"]["playlist"]
+    listed = call(miles, "getPlaylists", apiKey=key)["playlists"]["playlist"]
     assert [p["name"] for p in listed] == ["Drive"]
-    assert as_seen(michael, drive) == ("Drive", ["Walk of Life"])
+    assert as_seen(miles, drive) == ("Drive", ["Walk of Life"])

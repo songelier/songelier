@@ -89,7 +89,7 @@ function sortBy(key: SortKey) {
       <div
         class="grid h-[680px] grid-cols-[272px_1fr] grid-rows-[1fr_auto] overflow-hidden rounded-2xl border border-line"
       >
-        <AppSidebar :playlists="playlists" member-name="Michael" />
+        <AppSidebar :playlists="playlists" member-name="Miles" />
         <div class="grid min-h-0 grid-rows-[auto_1fr_auto] px-5 pt-[18px]">
           <header class="mb-3.5 flex items-center gap-4">
             <h1 class="font-display text-3xl leading-none font-bold tracking-tight">
@@ -195,7 +195,7 @@ function sortBy(key: SortKey) {
           <h3 class="piece">Star rating</h3>
           <StarRating :value="4" :size="22" show-empty />
           <h3 class="piece mt-6">Member row</h3>
-          <MemberRow name="Michael" admin />
+          <MemberRow name="Miles" admin />
         </div>
         <div class="md:col-span-3">
           <h3 class="piece">Album tiles (no artwork yet)</h3>

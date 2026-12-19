@@ -34,7 +34,7 @@ describe('members store', () => {
   it('adds a Member into the list by name, and gives their invite link', async () => {
     stubServer((method, _url, body) =>
       method === 'GET'
-        ? Response.json({ members: [row(1, 'mette', true), row(2, 'michael', true)] })
+        ? Response.json({ members: [row(1, 'maud', true), row(2, 'miles', true)] })
         : Response.json(
             {
               member: row(3, (body as { username: string }).username),
@@ -51,7 +51,7 @@ describe('members store', () => {
       link: '/set-password#abc',
     })
 
-    expect(members.members.map((m) => m.username)).toEqual(['Anna', 'mette', 'michael'])
+    expect(members.members.map((m) => m.username)).toEqual(['Anna', 'maud', 'miles'])
   })
 
   it("passes on the server's reason when a change is refused", async () => {
@@ -66,7 +66,7 @@ describe('members store', () => {
   it('takes a removed Member off the list', async () => {
     stubServer((method) =>
       method === 'GET'
-        ? Response.json({ members: [row(1, 'anna'), row(2, 'michael', true)] })
+        ? Response.json({ members: [row(1, 'anna'), row(2, 'miles', true)] })
         : new Response(null, { status: 204 }),
     )
     const members = useMembersStore()
@@ -74,7 +74,7 @@ describe('members store', () => {
 
     expect(await members.remove(1)).toBeNull()
 
-    expect(members.members.map((m) => m.username)).toEqual(['michael'])
+    expect(members.members.map((m) => m.username)).toEqual(['miles'])
   })
 
   it("resets a Member's views", async () => {
@@ -88,8 +88,8 @@ describe('members store', () => {
   it("revokes a Member's API keys and shows them gone", async () => {
     const server = stubServer((method) =>
       method === 'GET'
-        ? Response.json({ members: [{ ...row(1, 'mette'), api_keys: 2 }] })
-        : Response.json(row(1, 'mette')),
+        ? Response.json({ members: [{ ...row(1, 'maud'), api_keys: 2 }] })
+        : Response.json(row(1, 'maud')),
     )
     const members = useMembersStore()
     await members.load()
@@ -104,9 +104,9 @@ describe('members store', () => {
   it('makes a link, and shows what logging them out took with it', async () => {
     const server = stubServer((method) =>
       method === 'GET'
-        ? Response.json({ members: [{ ...row(1, 'mette'), api_keys: 2 }] })
+        ? Response.json({ members: [{ ...row(1, 'maud'), api_keys: 2 }] })
         : Response.json({
-            member: { ...row(1, 'mette'), can_log_in: false, link_expires_at: EXPIRES },
+            member: { ...row(1, 'maud'), can_log_in: false, link_expires_at: EXPIRES },
             link: '/set-password#abc',
             expires_at: EXPIRES,
           }),

@@ -17,16 +17,16 @@ from subsonic_schema import failure, make_key
 from songelier.settings import Settings
 
 
-def song_on_a_phone(michael: TestClient, make_audio: AudioFactory, fmt: str) -> tuple:
-    number = add_song(michael, make_audio(fmt, seconds=3.0, **WALK_OF_LIFE))
-    return number, {"apiKey": make_key(michael), "id": f"tr-{number}"}
+def song_on_a_phone(miles: TestClient, make_audio: AudioFactory, fmt: str) -> tuple:
+    number = add_song(miles, make_audio(fmt, seconds=3.0, **WALK_OF_LIFE))
+    return number, {"apiKey": make_key(miles), "id": f"tr-{number}"}
 
 
 @pytest.fixture
-def song(michael: TestClient, make_audio: AudioFactory) -> tuple:
+def song(miles: TestClient, make_audio: AudioFactory) -> tuple:
     """One song in the Collection, as FLAC of about 144 kbps: its id and the
     phone's parameters."""
-    return song_on_a_phone(michael, make_audio, "flac")
+    return song_on_a_phone(miles, make_audio, "flac")
 
 
 def cached(settings: Settings) -> list[str]:
@@ -39,12 +39,12 @@ def original(settings: Settings) -> bytes:
 
 
 def test_a_lower_bitrate_is_converted_and_kept(
-    michael: TestClient, song: tuple, settings: Settings
+    miles: TestClient, song: tuple, settings: Settings
 ) -> None:
     number, phone = song
     before = original(settings)
 
-    response = michael.get("/rest/stream", params={**phone, "maxBitRate": "64"})
+    response = miles.get("/rest/stream", params={**phone, "maxBitRate": "64"})
 
     assert response.status_code == 200
     assert response.headers["content-type"] == "audio/mpeg"
@@ -59,14 +59,14 @@ def test_a_lower_bitrate_is_converted_and_kept(
 
 
 def test_later_plays_reuse_the_copy_with_seeking(
-    michael: TestClient, song: tuple, settings: Settings
+    miles: TestClient, song: tuple, settings: Settings
 ) -> None:
     number, phone = song
-    michael.get("/rest/stream", params={**phone, "maxBitRate": "64"})
+    miles.get("/rest/stream", params={**phone, "maxBitRate": "64"})
     copy = settings.transcode_cache / "mp3-64" / f"{number}.mp3"
     made_at = copy.stat().st_mtime_ns
 
-    response = michael.get(
+    response = miles.get(
         "/rest/stream",
         params={**phone, "maxBitRate": "64"},
         headers={"Range": "bytes=0-99"},
@@ -78,24 +78,24 @@ def test_later_plays_reuse_the_copy_with_seeking(
 
 
 def test_bitrates_are_rounded_down_to_a_standard_one(
-    michael: TestClient, song: tuple, settings: Settings
+    miles: TestClient, song: tuple, settings: Settings
 ) -> None:
     number, phone = song
 
-    michael.get("/rest/stream", params={**phone, "maxBitRate": "100"})
+    miles.get("/rest/stream", params={**phone, "maxBitRate": "100"})
 
     assert cached(settings) == [f"mp3-96/{number}.mp3"]
 
 
 def test_another_format_is_converted_to(
-    michael: TestClient, song: tuple, settings: Settings
+    miles: TestClient, song: tuple, settings: Settings
 ) -> None:
     number, phone = song
 
-    opus = michael.get(
+    opus = miles.get(
         "/rest/stream", params={**phone, "format": "opus", "maxBitRate": "96"}
     )
-    aac = michael.get(
+    aac = miles.get(
         "/rest/stream", params={**phone, "format": "aac", "maxBitRate": "64"}
     )
 
@@ -123,11 +123,11 @@ def test_another_format_is_converted_to(
     ],
 )
 def test_otherwise_the_original_is_served(
-    michael: TestClient, song: tuple, settings: Settings, asked: dict[str, str]
+    miles: TestClient, song: tuple, settings: Settings, asked: dict[str, str]
 ) -> None:
     _, phone = song
 
-    response = michael.get("/rest/stream", params={**phone, **asked})
+    response = miles.get("/rest/stream", params={**phone, **asked})
 
     assert response.status_code == 200
     assert response.content == original(settings)
@@ -135,36 +135,36 @@ def test_otherwise_the_original_is_served(
 
 
 def test_the_format_it_already_has_is_served_as_it_is(
-    michael: TestClient, make_audio: AudioFactory, settings: Settings
+    miles: TestClient, make_audio: AudioFactory, settings: Settings
 ) -> None:
-    _, phone = song_on_a_phone(michael, make_audio, "mp3")
+    _, phone = song_on_a_phone(miles, make_audio, "mp3")
 
-    response = michael.get("/rest/stream", params={**phone, "format": "mp3"})
+    response = miles.get("/rest/stream", params={**phone, "format": "mp3"})
 
     assert response.content == original(settings)
     assert cached(settings) == []
 
 
 def test_a_download_for_offline_is_always_the_original(
-    michael: TestClient, song: tuple, settings: Settings
+    miles: TestClient, song: tuple, settings: Settings
 ) -> None:
     _, phone = song
 
-    response = michael.get("/rest/download", params={**phone, "maxBitRate": "64"})
+    response = miles.get("/rest/download", params={**phone, "maxBitRate": "64"})
 
     assert response.content == original(settings)
     assert cached(settings) == []
 
 
 def test_deleting_a_track_deletes_its_copies(
-    michael: TestClient, song: tuple, settings: Settings
+    miles: TestClient, song: tuple, settings: Settings
 ) -> None:
     number, phone = song
-    michael.get("/rest/stream", params={**phone, "maxBitRate": "64"})
-    michael.get("/rest/stream", params={**phone, "format": "opus"})
+    miles.get("/rest/stream", params={**phone, "maxBitRate": "64"})
+    miles.get("/rest/stream", params={**phone, "format": "opus"})
     assert len(cached(settings)) == 2
 
-    response = michael.post(
+    response = miles.post(
         "/api/collection/delete", json={"track_ids": [number], "confirm": True}
     )
 
@@ -173,13 +173,13 @@ def test_deleting_a_track_deletes_its_copies(
 
 
 def test_a_failed_conversion_leaves_nothing_half_written(
-    michael: TestClient, song: tuple, settings: Settings
+    miles: TestClient, song: tuple, settings: Settings
 ) -> None:
     _, phone = song
     (path,) = files_under(settings.music_root)
     (settings.music_root / path).write_bytes(b"not audio any more" * 1000)
 
-    error = failure(michael, "stream", **phone, format="opus")
+    error = failure(miles, "stream", **phone, format="opus")
 
     assert error == {"code": 0, "message": "Couldn't convert this song."}
     assert cached(settings) == []

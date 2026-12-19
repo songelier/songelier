@@ -16,8 +16,8 @@ describe('DeleteSongsDialog', () => {
         preview: {
           songs: 9,
           members: [
-            { username: 'mette', songs: 1, playlists: 0 },
-            { username: 'michael', songs: 9, playlists: 2 },
+            { username: 'maud', songs: 1, playlists: 0 },
+            { username: 'miles', songs: 9, playlists: 2 },
           ],
         },
       },
@@ -25,8 +25,8 @@ describe('DeleteSongsDialog', () => {
 
     expect(wrapper.get('h2').text()).toBe('Delete Brothers in Arms from the Collection?')
     expect(wrapper.findAll('li').map((li) => li.text())).toEqual([
-      'mette: 1 song',
-      'michael: 9 songs, in 2 Playlists',
+      'maud: 1 song',
+      'miles: 9 songs, in 2 Playlists',
     ])
     await wrapper
       .findAll('button')

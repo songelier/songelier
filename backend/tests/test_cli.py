@@ -45,10 +45,10 @@ def test_create_member_prints_an_invite_link(
     settings_env: Settings, client: TestClient
 ) -> None:
     result = runner.invoke(
-        app, ["create-member", "Michael", "--email", "michael@example.com"]
+        app, ["create-member", "Miles", "--email", "miles@example.com"]
     )
 
-    assert "Michael, an Admin" in result.output
+    assert "Miles, an Admin" in result.output
     assert "Put your instance's address in front" in result.output
     link = printed_link(result)
     assert link.startswith("/set-password#")
@@ -56,7 +56,7 @@ def test_create_member_prints_an_invite_link(
     assert joined.status_code == 200, joined.text
     assert (joined.json()["admin"], joined.json()["email"]) == (
         True,
-        "michael@example.com",
+        "miles@example.com",
     )
 
 
@@ -65,7 +65,7 @@ def test_links_are_whole_when_the_address_is_set(
 ) -> None:
     monkeypatch.setenv("SONGELIER_PUBLIC_ADDRESS", "https://music.example.com/")
 
-    result = runner.invoke(app, ["create-member", "Michael"])
+    result = runner.invoke(app, ["create-member", "Miles"])
 
     assert printed_link(result).startswith("https://music.example.com/set-password#")
     assert "in front" not in result.output
@@ -74,13 +74,13 @@ def test_links_are_whole_when_the_address_is_set(
 def test_reset_password_lets_a_locked_out_admin_back_in(
     settings_env: Settings, client: TestClient
 ) -> None:
-    create("Michael")
+    create("Miles")
 
-    result = runner.invoke(app, ["reset-password", "michael"])
+    result = runner.invoke(app, ["reset-password", "miles"])
 
-    log_in(client, "Michael")  # nothing changes until the link is used
+    log_in(client, "Miles")  # nothing changes until the link is used
     assert use_link(client, printed_link(result), "a new secret").status_code == 200
-    log_in(client, "Michael", "a new secret")
+    log_in(client, "Miles", "a new secret")
 
 
 def test_reset_password_needs_a_member(settings_env: Settings) -> None:
@@ -109,34 +109,34 @@ def test_create_member_needs_an_address_when_the_app_sends_mail(
 def test_create_member_makes_the_first_member_an_admin(
     settings_env: Settings, client: TestClient
 ) -> None:
-    first = create("Michael")
-    second = create("Mette")
+    first = create("Miles")
+    second = create("Maud")
 
     assert first.exit_code == 0, first.output
-    assert "Michael, an Admin, colour cobalt" in first.output
-    assert "Mette, a Member, colour teal" in second.output
-    log_in(client, "michael")
+    assert "Miles, an Admin, colour cobalt" in first.output
+    assert "Maud, a Member, colour teal" in second.output
+    log_in(client, "miles")
     assert client.get("/api/me").json()["admin"] is True
 
 
 def test_create_member_with_the_admin_option_and_a_colour(
     settings_env: Settings,
 ) -> None:
-    create("Michael")
+    create("Miles")
 
-    result = create("Mette", "--admin", "--color", "rose")
+    result = create("Maud", "--admin", "--color", "rose")
 
-    assert "Mette, an Admin, colour rose" in result.output
+    assert "Maud, an Admin, colour rose" in result.output
 
 
 def test_create_member_refuses_duplicates_and_bad_input(
     settings_env: Settings,
 ) -> None:
-    create("Michael")
+    create("Miles")
 
-    duplicate = create("MICHAEL")
-    short_password = create("Mette", password="short")
-    bad_name = create("Mette Wulff")
+    duplicate = create("MILES")
+    short_password = create("Maud", password="short")
+    bad_name = create("Maud Smith")
 
     assert duplicate.exit_code == 1
     assert "already exists" in duplicate.output

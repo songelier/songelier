@@ -70,18 +70,18 @@ def play(client: TestClient, ids: list[int]) -> list[int]:
 
 
 def test_a_conversion_that_takes_too_long_is_stopped(
-    michael: TestClient,
+    miles: TestClient,
     make_audio: AudioFactory,
     settings: Settings,
     slow: Slow,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    track_id = add_song(michael, make_audio("alac", seconds=2.0, **WALK_OF_LIFE))
+    track_id = add_song(miles, make_audio("alac", seconds=2.0, **WALK_OF_LIFE))
     log = slow(30)
     monkeypatch.setattr(ffmpeg, "TIME_LIMIT", 0.5)
 
     started = time.monotonic()
-    response = michael.get(f"/api/tracks/{track_id}/stream")
+    response = miles.get(f"/api/tracks/{track_id}/stream")
 
     assert time.monotonic() - started < 10
     assert response.status_code == 500
@@ -91,12 +91,12 @@ def test_a_conversion_that_takes_too_long_is_stopped(
 
 
 def test_only_a_few_conversions_run_at_once(
-    michael: TestClient, make_audio: AudioFactory, slow: Slow
+    miles: TestClient, make_audio: AudioFactory, slow: Slow
 ) -> None:
-    ids = import_lossless(michael, make_audio, 5)
+    ids = import_lossless(miles, make_audio, 5)
     log = slow(0.3)
 
-    assert play(michael, ids) == [200] * 5
+    assert play(miles, ids) == [200] * 5
 
     running = most = 0
     for line in log.read_text().split():
@@ -107,55 +107,55 @@ def test_only_a_few_conversions_run_at_once(
 
 
 def test_too_many_waiting_conversions_are_turned_away(
-    michael: TestClient,
+    miles: TestClient,
     make_audio: AudioFactory,
     slow: Slow,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    ids = import_lossless(michael, make_audio, 5)
+    ids = import_lossless(miles, make_audio, 5)
     slow(1)
     monkeypatch.setattr(ffmpeg, "MAX_WAITING", 1)
 
-    assert sorted(play(michael, ids)) == [200, 200, 200, 503, 503]
+    assert sorted(play(miles, ids)) == [200, 200, 200, 503, 503]
     # And they can be played afterwards.
-    assert play(michael, ids) == [200] * 5
+    assert play(miles, ids) == [200] * 5
 
 
 def test_the_same_song_is_converted_once(
-    michael: TestClient, make_audio: AudioFactory, slow: Slow
+    miles: TestClient, make_audio: AudioFactory, slow: Slow
 ) -> None:
-    track_id = add_song(michael, make_audio("alac", seconds=2.0, **WALK_OF_LIFE))
+    track_id = add_song(miles, make_audio("alac", seconds=2.0, **WALK_OF_LIFE))
     log = slow(0.5)
 
-    assert play(michael, [track_id] * 4) == [200] * 4
+    assert play(miles, [track_id] * 4) == [200] * 4
 
     assert log.read_text().count("start") == 1
 
 
 def test_a_failed_conversion_is_tried_again_next_time(
-    michael: TestClient, make_audio: AudioFactory, settings: Settings
+    miles: TestClient, make_audio: AudioFactory, settings: Settings
 ) -> None:
-    track_id = add_song(michael, make_audio("alac", seconds=2.0, **WALK_OF_LIFE))
+    track_id = add_song(miles, make_audio("alac", seconds=2.0, **WALK_OF_LIFE))
     (path,) = (p for p in settings.music_root.rglob("*") if p.is_file())
     whole = path.read_bytes()
     path.write_bytes(b"broken")
 
-    assert play(michael, [track_id] * 3) == [500] * 3
+    assert play(miles, [track_id] * 3) == [500] * 3
     path.write_bytes(whole)
-    assert play(michael, [track_id]) == [200]
+    assert play(miles, [track_id]) == [200]
 
 
 def test_a_song_that_is_really_a_playlist_opens_nothing(
-    michael: TestClient, make_audio: AudioFactory, settings: Settings
+    miles: TestClient, make_audio: AudioFactory, settings: Settings
 ) -> None:
     """ffmpeg would recognize the list and convert the file it points to."""
     upload(
-        michael,
+        miles,
         make_audio("mp3", **WALK_OF_LIFE),
         make_audio("alac", title="Trick", artist="Dire Straits", album="Tricks"),
     )
-    add_all(michael)
-    ids = {t["title"]: t["id"] for t in library(michael)["tracks"]}
+    add_all(miles)
+    ids = {t["title"]: t["id"] for t in library(miles)["tracks"]}
     files = {p.stem: p for p in settings.music_root.rglob("*") if p.is_file()}
     other = files["Trick"].parent / "other.mp3"
     other.write_bytes(files["03 Walk of Life"].read_bytes())
@@ -164,11 +164,11 @@ def test_a_song_that_is_really_a_playlist_opens_nothing(
         (file.parent / "other.mp3").write_bytes(other.read_bytes())
         file.write_bytes(trick)
 
-    browser = michael.get(f"/api/tracks/{ids['Trick']}/stream")
-    phone = michael.get(
+    browser = miles.get(f"/api/tracks/{ids['Trick']}/stream")
+    phone = miles.get(
         "/rest/stream",
         params={
-            "apiKey": make_key(michael),
+            "apiKey": make_key(miles),
             "id": f"tr-{ids['Walk of Life']}",
             "format": "opus",
             "f": "json",

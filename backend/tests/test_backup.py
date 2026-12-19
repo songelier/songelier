@@ -29,7 +29,7 @@ def backups(folder: Path) -> list[str]:
 def test_a_backup_taken_while_the_app_runs_opens_with_the_data(
     settings_env: Settings, client: TestClient, add_member: AddMember
 ) -> None:
-    add_member("michael")
+    add_member("miles")
 
     result = runner.invoke(app, ["backup"])
 
@@ -43,7 +43,7 @@ def test_a_backup_taken_while_the_app_runs_opens_with_the_data(
     with sqlite3.connect(settings_env.backup_dir / name) as db:
         assert db.execute("PRAGMA integrity_check").fetchone() == ("ok",)
         assert db.execute("PRAGMA journal_mode").fetchone() == ("delete",)
-        assert db.execute("SELECT username FROM members").fetchall() == [("michael",)]
+        assert db.execute("SELECT username FROM members").fetchall() == [("miles",)]
 
 
 def test_only_the_newest_backups_are_kept(

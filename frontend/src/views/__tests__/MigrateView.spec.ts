@@ -16,7 +16,7 @@ const MIGRATION: Migration = {
   folder: 'Music',
   status: 'scan',
   sending: null,
-  started_by: 'michael',
+  started_by: 'miles',
   mine: true,
   member_id: null,
   scanned_at: '2026-12-13T10:00:00',
@@ -87,8 +87,8 @@ const REPORT: Report = {
   finished_at: '2026-12-14T10:00:00',
   plan: PLAN,
   outcome: {
-    started_by: 'michael',
-    member: 'mette',
+    started_by: 'miles',
+    member: 'maud',
     albums: [{ title: 'Gold', artist: 'ABBA', songs: 2 }],
     songs: 2,
     held_back: [{ title: 'Arrival', artist: 'ABBA', songs: 2 }],
@@ -108,7 +108,7 @@ const REPORT: Report = {
 }
 const { id, folder, finished_at } = REPORT
 const FINISHED: FinishedMigration[] = [
-  { id, folder, finished_at, status: 'done', started_by: 'michael', albums: 1, songs: 2 },
+  { id, folder, finished_at, status: 'done', started_by: 'miles', albums: 1, songs: 2 },
 ]
 
 describe('MigrateView', () => {
@@ -129,7 +129,7 @@ describe('MigrateView', () => {
       if (method !== 'GET') requests.push({ method, url, ...(body ? { body } : {}) })
       if (url === '/api/migrations/current') return Response.json({ migration })
       if (url === '/api/members') {
-        return Response.json({ members: [{ id: 2, username: 'mette' }] })
+        return Response.json({ members: [{ id: 2, username: 'maud' }] })
       }
       if (url.endsWith('/plan')) return Response.json(plan)
       if (url.endsWith('/report')) return Response.json(REPORT)
@@ -386,20 +386,20 @@ describe('MigrateView', () => {
     const page = await open(null, { finished: FINISHED })
 
     const earlier = page.get('details')
-    expect(earlier.text()).toContain('by michael: 1 Album')
+    expect(earlier.text()).toContain('by miles: 1 Album')
     ;(earlier.element as HTMLDetailsElement).open = true
     await earlier.trigger('toggle')
     await flushPromises()
 
     expect(earlier.text()).toContain(
-      '2 songs in 1 Album came into the Collection and the Library of mette.',
+      '2 songs in 1 Album came into the Collection and the Library of maud.',
     )
     expect(earlier.text()).toContain(
-      '12 songs were in the Collection already, and joined the Library of mette.',
+      '12 songs were in the Collection already, and joined the Library of maud.',
     )
     expect(earlier.text()).toContain('Better files on the computer')
-    expect(earlier.text()).toContain('1 Album held back went into the Inbox of michael.')
-    expect(earlier.text()).toContain('Still waiting in the Inbox of michael')
+    expect(earlier.text()).toContain('1 Album held back went into the Inbox of miles.')
+    expect(earlier.text()).toContain('Still waiting in the Inbox of miles')
     expect(earlier.text()).toContain('It is no longer in the folder.')
     expect(earlier.get('a').attributes('href')).toBe('/api/migrations/3/report.txt')
     expect(button(page, 'Choose folder')).toBeDefined()

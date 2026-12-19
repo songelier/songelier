@@ -67,7 +67,7 @@ def assert_conforms(
     return body["subsonic-response"]
 
 
-def make_key(client: TestClient, name: str = "Michael's iPhone") -> str:
+def make_key(client: TestClient, name: str = "Miles's iPhone") -> str:
     response = client.post("/api/me/api-keys", json={"name": name})
     assert response.status_code == 201, response.text
     return response.json()["key"]

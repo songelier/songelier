@@ -28,11 +28,11 @@ def original(settings: Settings) -> bytes:
 
 
 def test_a_track_streams_whole_with_its_audio_type(
-    michael: TestClient, make_audio: AudioFactory, settings: Settings
+    miles: TestClient, make_audio: AudioFactory, settings: Settings
 ) -> None:
-    track_id = walk_of_life(michael, make_audio)
+    track_id = walk_of_life(miles, make_audio)
 
-    response = michael.get(f"/api/tracks/{track_id}/stream")
+    response = miles.get(f"/api/tracks/{track_id}/stream")
 
     assert response.status_code == 200
     assert response.headers["content-type"] == "audio/mpeg"
@@ -41,12 +41,12 @@ def test_a_track_streams_whole_with_its_audio_type(
 
 
 def test_a_range_request_gets_just_those_bytes_so_seeking_works(
-    michael: TestClient, make_audio: AudioFactory, settings: Settings
+    miles: TestClient, make_audio: AudioFactory, settings: Settings
 ) -> None:
-    track_id = walk_of_life(michael, make_audio)
+    track_id = walk_of_life(miles, make_audio)
     data = original(settings)
 
-    response = michael.get(
+    response = miles.get(
         f"/api/tracks/{track_id}/stream", headers={"Range": "bytes=100-199"}
     )
 
@@ -54,27 +54,27 @@ def test_a_range_request_gets_just_those_bytes_so_seeking_works(
     assert response.headers["content-range"] == f"bytes 100-199/{len(data)}"
     assert response.content == data[100:200]
 
-    tail = michael.get(f"/api/tracks/{track_id}/stream", headers={"Range": "bytes=-50"})
+    tail = miles.get(f"/api/tracks/{track_id}/stream", headers={"Range": "bytes=-50"})
     assert tail.status_code == 206
     assert tail.content == data[-50:]
 
 
 def test_any_member_can_stream_any_collection_track(
-    michael: TestClient, make_audio: AudioFactory
+    miles: TestClient, make_audio: AudioFactory
 ) -> None:
-    track_id = walk_of_life(michael, make_audio)
-    mette = other_device(michael, "mette")  # Walk of Life is not in her Library
+    track_id = walk_of_life(miles, make_audio)
+    maud = other_device(miles, "maud")  # Walk of Life is not in her Library
 
-    assert mette.get(f"/api/tracks/{track_id}/stream").status_code == 200
+    assert maud.get(f"/api/tracks/{track_id}/stream").status_code == 200
 
 
 def test_a_member_plays_songs_in_their_own_inbox(
-    michael: TestClient, make_audio: AudioFactory, settings: Settings
+    miles: TestClient, make_audio: AudioFactory, settings: Settings
 ) -> None:
-    upload(michael, make_audio("mp3", **WALK_OF_LIFE))
-    (in_inbox,) = inbox_ids(michael)
+    upload(miles, make_audio("mp3", **WALK_OF_LIFE))
+    (in_inbox,) = inbox_ids(miles)
 
-    response = michael.get(f"/api/tracks/{in_inbox}/stream")
+    response = miles.get(f"/api/tracks/{in_inbox}/stream")
 
     assert response.status_code == 200
     (path,) = files_under(settings.inbox_dir)
@@ -82,46 +82,46 @@ def test_a_member_plays_songs_in_their_own_inbox(
 
 
 def test_nobody_else_plays_an_inbox_song(
-    michael: TestClient, make_audio: AudioFactory
+    miles: TestClient, make_audio: AudioFactory
 ) -> None:
-    upload(michael, make_audio("mp3", **WALK_OF_LIFE))
-    (in_inbox,) = inbox_ids(michael)
-    mette = other_device(michael, "mette")
+    upload(miles, make_audio("mp3", **WALK_OF_LIFE))
+    (in_inbox,) = inbox_ids(miles)
+    maud = other_device(miles, "maud")
 
-    for client, track_id in ((mette, in_inbox), (michael, 9999)):
+    for client, track_id in ((maud, in_inbox), (miles, 9999)):
         response = client.get(f"/api/tracks/{track_id}/stream")
         assert response.status_code == 404
         assert response.json() == {"detail": "Not in the Collection."}
-    assert mette.get("/api/tracks", params={"ids": [in_inbox]}).json() == {"tracks": []}
+    assert maud.get("/api/tracks", params={"ids": [in_inbox]}).json() == {"tracks": []}
 
 
 def test_playing_to_the_end_counts_a_play_for_me_only(
-    michael: TestClient, make_audio: AudioFactory
+    miles: TestClient, make_audio: AudioFactory
 ) -> None:
-    track_id = walk_of_life(michael, make_audio)
-    mette = other_device(michael, "mette")
-    mette.post("/api/library/add", json={"track_ids": [track_id]})
+    track_id = walk_of_life(miles, make_audio)
+    maud = other_device(miles, "maud")
+    maud.post("/api/library/add", json={"track_ids": [track_id]})
 
-    first = michael.post(f"/api/library/{track_id}/plays")
-    second = michael.post(f"/api/library/{track_id}/plays")
+    first = miles.post(f"/api/library/{track_id}/plays")
+    second = miles.post(f"/api/library/{track_id}/plays")
 
     assert first.status_code == 200
     assert second.json()["plays"] == 2
     assert second.json()["last_played"] is not None
-    (mine,) = library(michael)["tracks"]
+    (mine,) = library(miles)["tracks"]
     assert mine["plays"] == 2
-    (hers,) = library(mette)["tracks"]
+    (hers,) = library(maud)["tracks"]
     assert hers["plays"] == 0
 
 
 def test_plays_of_tracks_outside_my_library_are_not_counted(
-    michael: TestClient, make_audio: AudioFactory
+    miles: TestClient, make_audio: AudioFactory
 ) -> None:
-    track_id = walk_of_life(michael, make_audio)
-    mette = other_device(michael, "mette")
+    track_id = walk_of_life(miles, make_audio)
+    maud = other_device(miles, "maud")
 
-    response = mette.post(f"/api/library/{track_id}/plays")
+    response = maud.post(f"/api/library/{track_id}/plays")
 
     assert response.status_code == 404
     assert response.json() == {"detail": "Not in your Library."}
-    assert library(mette)["total"] == 0
+    assert library(maud)["total"] == 0

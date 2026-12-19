@@ -7,7 +7,7 @@ import { stubServer } from './fakeServer'
 
 function logIn(preferences: Record<string, unknown> = {}) {
   useSessionStore().member = {
-    username: 'michael',
+    username: 'miles',
     admin: true,
     color: 'cobalt',
     theme: 'system',

@@ -31,19 +31,19 @@ def ids(client: TestClient, path: str, **params: object) -> list[int]:
 
 
 def test_a_list_gives_all_its_track_ids_in_the_chosen_order(
-    michael: TestClient, make_audio: AudioFactory
+    miles: TestClient, make_audio: AudioFactory
 ) -> None:
-    songs = brothers_in_arms(michael, make_audio)
+    songs = brothers_in_arms(miles, make_audio)
     in_album_order = [songs["So Far Away"], songs["Money for Nothing"]]
     in_album_order.append(songs["Walk of Life"])
 
-    assert ids(michael, "/api/library/ids") == in_album_order
-    assert ids(michael, "/api/library/ids", sort="title") == [
+    assert ids(miles, "/api/library/ids") == in_album_order
+    assert ids(miles, "/api/library/ids", sort="title") == [
         songs["Money for Nothing"],
         songs["So Far Away"],
         songs["Walk of Life"],
     ]
-    assert ids(michael, "/api/collection/ids", sort="title", descending=True) == [
+    assert ids(miles, "/api/collection/ids", sort="title", descending=True) == [
         songs["Walk of Life"],
         songs["So Far Away"],
         songs["Money for Nothing"],
@@ -51,26 +51,26 @@ def test_a_list_gives_all_its_track_ids_in_the_chosen_order(
 
 
 def test_list_ids_are_per_member_and_never_include_inbox_tracks(
-    michael: TestClient, make_audio: AudioFactory
+    miles: TestClient, make_audio: AudioFactory
 ) -> None:
-    songs = brothers_in_arms(michael, make_audio)
-    upload(michael, make_audio("mp3", title="Still in my Inbox"))
-    mette = other_device(michael, "mette")
-    mette.post("/api/library/add", json={"track_ids": [songs["Walk of Life"]]})
+    songs = brothers_in_arms(miles, make_audio)
+    upload(miles, make_audio("mp3", title="Still in my Inbox"))
+    maud = other_device(miles, "maud")
+    maud.post("/api/library/add", json={"track_ids": [songs["Walk of Life"]]})
 
-    assert ids(mette, "/api/library/ids") == [songs["Walk of Life"]]
-    assert sorted(ids(mette, "/api/collection/ids")) == sorted(songs.values())
+    assert ids(maud, "/api/library/ids") == [songs["Walk of Life"]]
+    assert sorted(ids(maud, "/api/collection/ids")) == sorted(songs.values())
 
 
 def test_tracks_are_looked_up_by_id_in_the_order_asked(
-    michael: TestClient, make_audio: AudioFactory
+    miles: TestClient, make_audio: AudioFactory
 ) -> None:
-    songs = brothers_in_arms(michael, make_audio)
-    upload(michael, make_audio("mp3", title="Still in my Inbox"))
-    (in_inbox,) = inbox_ids(michael)
+    songs = brothers_in_arms(miles, make_audio)
+    upload(miles, make_audio("mp3", title="Still in my Inbox"))
+    (in_inbox,) = inbox_ids(miles)
     wanted = [songs["Walk of Life"], in_inbox, 9999, songs["So Far Away"]]
 
-    response = michael.get("/api/tracks", params={"ids": wanted})
+    response = miles.get("/api/tracks", params={"ids": wanted})
 
     assert response.status_code == 200
     tracks = response.json()["tracks"]
@@ -86,18 +86,18 @@ def test_tracks_are_looked_up_by_id_in_the_order_asked(
 
 
 def test_list_ids_sort_by_who_imported(
-    michael: TestClient, make_audio: AudioFactory
+    miles: TestClient, make_audio: AudioFactory
 ) -> None:
-    upload(michael, make_audio("mp3", title="Michael's"))
-    add_all(michael)
-    mette = other_device(michael, "mette")
-    upload(mette, make_audio("mp3", title="Mette's"))
-    add_all(mette)
+    upload(miles, make_audio("mp3", title="Miles's"))
+    add_all(miles)
+    maud = other_device(miles, "maud")
+    upload(maud, make_audio("mp3", title="Maud's"))
+    add_all(maud)
     by_title = {
-        t["title"]: t["id"] for t in mette.get("/api/collection").json()["tracks"]
+        t["title"]: t["id"] for t in maud.get("/api/collection").json()["tracks"]
     }
 
-    assert ids(mette, "/api/collection/ids", sort="imported_by") == [
-        by_title["Mette's"],
-        by_title["Michael's"],
+    assert ids(maud, "/api/collection/ids", sort="imported_by") == [
+        by_title["Maud's"],
+        by_title["Miles's"],
     ]

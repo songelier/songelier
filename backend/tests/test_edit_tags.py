@@ -56,11 +56,11 @@ EVERYTHING = {
 
 @pytest.mark.parametrize("fmt", ["mp3", "aac", "alac", "flac"])
 def test_every_field_is_written_into_the_file(
-    fmt: str, michael: TestClient, make_audio: AudioFactory, settings: Settings
+    fmt: str, miles: TestClient, make_audio: AudioFactory, settings: Settings
 ) -> None:
-    upload(michael, make_audio(fmt, **WALK_OF_LIFE))
+    upload(miles, make_audio(fmt, **WALK_OF_LIFE))
 
-    edit(michael, inbox_ids(michael), **EVERYTHING)
+    edit(miles, inbox_ids(miles), **EVERYTHING)
 
     metadata = read_metadata(only_file(settings))
     assert metadata is not None
@@ -79,7 +79,7 @@ def test_every_field_is_written_into_the_file(
         assert raw.tags["trkn"] == [(3, 11)]
         assert raw.tags["disk"] == [(1, 2)]
         assert raw.tags["cpil"] is True
-    (album,) = inbox(michael)["albums"]
+    (album,) = inbox(miles)["albums"]
     assert album["album"] == "Brothers in Arms (20th Anniversary)"
     assert album["compilation"] is True
     assert album["tracks"][0]["title"] == "Walk of Life (Remastered)"
@@ -87,11 +87,11 @@ def test_every_field_is_written_into_the_file(
 
 @pytest.mark.parametrize("fmt", ["mp3", "aac", "flac"])
 def test_only_the_fields_sent_are_changed_and_empty_ones_are_removed(
-    fmt: str, michael: TestClient, make_audio: AudioFactory, settings: Settings
+    fmt: str, miles: TestClient, make_audio: AudioFactory, settings: Settings
 ) -> None:
-    upload(michael, make_audio(fmt, **{**WALK_OF_LIFE, "date": "1985-05-13"}))
+    upload(miles, make_audio(fmt, **{**WALK_OF_LIFE, "date": "1985-05-13"}))
 
-    edit(michael, inbox_ids(michael), genre="", year=None, track_count=None)
+    edit(miles, inbox_ids(miles), genre="", year=None, track_count=None)
 
     metadata = read_metadata(only_file(settings))
     assert metadata is not None
@@ -104,10 +104,10 @@ def test_only_the_fields_sent_are_changed_and_empty_ones_are_removed(
 
 
 def test_a_whole_album_is_fixed_at_once_and_filed_under_its_new_tags(
-    michael: TestClient, make_audio: AudioFactory, settings: Settings
+    miles: TestClient, make_audio: AudioFactory, settings: Settings
 ) -> None:
     upload(
-        michael,
+        miles,
         make_audio(
             "mp3", title="Rent", album="Actually", albumartist="PSB", tracknumber="2"
         ),
@@ -126,19 +126,19 @@ def test_a_whole_album_is_fixed_at_once_and_filed_under_its_new_tags(
             discnumber="2",
         ),
     )
-    assert len(inbox(michael)["albums"]) == 3
-    assert any(a["warnings"] for a in inbox(michael)["albums"])
+    assert len(inbox(miles)["albums"]) == 3
+    assert any(a["warnings"] for a in inbox(miles)["albums"])
 
     job = edit(
-        michael,
-        inbox_ids(michael),
+        miles,
+        inbox_ids(miles),
         album="Actually (Further Listening)",
         album_artist="Pet Shop Boys",
         disc_count=2,
     )
 
     assert (job["kind"], job["done"], job["total"]) == ("edit_tags", 3, 3)
-    (album,) = inbox(michael)["albums"]
+    (album,) = inbox(miles)["albums"]
     assert album["album"] == "Actually (Further Listening)"
     assert album["artist"] == "Pet Shop Boys"
     assert not any("another album artist" in w for w in album["warnings"])
@@ -149,7 +149,7 @@ def test_a_whole_album_is_fixed_at_once_and_filed_under_its_new_tags(
         "Always on My Mind",
     ]
 
-    add_all(michael)
+    add_all(miles)
 
     assert files_under(settings.music_root) == [
         "Pet Shop Boys/Actually (Further Listening)/1-01 It's a Sin.flac",
@@ -159,47 +159,47 @@ def test_a_whole_album_is_fixed_at_once_and_filed_under_its_new_tags(
 
 
 def test_the_inbox_warnings_follow_an_edit(
-    michael: TestClient, make_audio: AudioFactory
+    miles: TestClient, make_audio: AudioFactory
 ) -> None:
-    upload(michael, make_audio("mp3", album="Ultra"))
-    (track,) = inbox(michael)["albums"][0]["tracks"]
+    upload(miles, make_audio("mp3", album="Ultra"))
+    (track,) = inbox(miles)["albums"][0]["tracks"]
     assert track["warnings"] == ["No title", "No artist", "No track number"]
 
     edit(
-        michael,
+        miles,
         [track["id"]],
         title="Barrel of a Gun",
         artist="Depeche Mode",
         track_number=1,
     )
 
-    (track,) = inbox(michael)["albums"][0]["tracks"]
+    (track,) = inbox(miles)["albums"][0]["tracks"]
     assert track["warnings"] == []
 
 
 def test_only_the_owner_can_edit_their_inbox(
-    michael: TestClient, make_audio: AudioFactory
+    miles: TestClient, make_audio: AudioFactory
 ) -> None:
-    upload(michael, make_audio("mp3", **WALK_OF_LIFE))
-    ids = inbox_ids(michael)
-    mette = other_device(michael, "mette")
+    upload(miles, make_audio("mp3", **WALK_OF_LIFE))
+    ids = inbox_ids(miles)
+    maud = other_device(miles, "maud")
 
-    response = mette.post(
+    response = maud.post(
         "/api/inbox/edit", json={"track_ids": ids, "changes": {"title": "Mine"}}
     )
 
     assert response.status_code == 404
-    assert inbox(michael)["albums"][0]["tracks"][0]["title"] == "Walk of Life"
+    assert inbox(miles)["albums"][0]["tracks"][0]["title"] == "Walk of Life"
 
 
 def test_tracks_in_the_collection_are_not_edited_here(
-    michael: TestClient, make_audio: AudioFactory
+    miles: TestClient, make_audio: AudioFactory
 ) -> None:
-    upload(michael, make_audio("mp3", **WALK_OF_LIFE))
-    ids = inbox_ids(michael)
-    add_all(michael)
+    upload(miles, make_audio("mp3", **WALK_OF_LIFE))
+    ids = inbox_ids(miles)
+    add_all(miles)
 
-    response = michael.post(
+    response = miles.post(
         "/api/inbox/edit", json={"track_ids": ids, "changes": {"title": "X"}}
     )
 
@@ -211,12 +211,12 @@ def test_tracks_in_the_collection_are_not_edited_here(
     [{}, {"year": 0}, {"track_number": -1}, {"title": "x" * 501}, {"codec": "mp3"}],
 )
 def test_nonsense_is_refused(
-    changes: dict, michael: TestClient, make_audio: AudioFactory
+    changes: dict, miles: TestClient, make_audio: AudioFactory
 ) -> None:
-    upload(michael, make_audio("mp3", **WALK_OF_LIFE))
+    upload(miles, make_audio("mp3", **WALK_OF_LIFE))
 
-    response = michael.post(
-        "/api/inbox/edit", json={"track_ids": inbox_ids(michael), "changes": changes}
+    response = miles.post(
+        "/api/inbox/edit", json={"track_ids": inbox_ids(miles), "changes": changes}
     )
 
     assert response.status_code in (400, 422), response.text

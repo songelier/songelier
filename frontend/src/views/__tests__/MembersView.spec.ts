@@ -61,7 +61,7 @@ async function setUp(members: MemberRow[], answer: Partial<NewLink> = {}) {
     return Response.json({ ...members.find((m) => url.includes(`/${m.id}/`))!, api_keys: 0 })
   })
   useSessionStore().member = {
-    username: 'michael',
+    username: 'miles',
     admin: true,
     color: 'cobalt',
     theme: 'system',
@@ -109,19 +109,19 @@ describe('MembersView', () => {
   })
 
   it('shows how many API keys each Member has', async () => {
-    const { wrapper } = await setUp([row(1, 'mette', 2), row(2, 'michael', 1, true)])
+    const { wrapper } = await setUp([row(1, 'maud', 2), row(2, 'miles', 1, true)])
 
-    expect(line(wrapper, 'mette').text()).toContain('120 songs, 2 API keys')
-    expect(line(wrapper, 'michael').text()).toContain('1 API key')
+    expect(line(wrapper, 'maud').text()).toContain('120 songs, 2 API keys')
+    expect(line(wrapper, 'miles').text()).toContain('1 API key')
     wrapper.unmount()
   })
 
   it("revokes a Member's API keys only once confirmed", async () => {
-    const { wrapper, requests } = await setUp([row(1, 'mette', 2), row(2, 'michael', 0, true)])
+    const { wrapper, requests } = await setUp([row(1, 'maud', 2), row(2, 'miles', 0, true)])
 
-    await (await menuItem(wrapper, 'mette', 'Revoke API keys…')).trigger('click')
+    await (await menuItem(wrapper, 'maud', 'Revoke API keys…')).trigger('click')
     await flushPromises()
-    expect(document.body.textContent).toContain('Revoke mette’s API keys?')
+    expect(document.body.textContent).toContain('Revoke maud’s API keys?')
     expect(document.body.textContent).toContain('2 API keys stop working at once')
     expect(requests.some((r) => r.method === 'POST')).toBe(false)
 
@@ -129,25 +129,25 @@ describe('MembersView', () => {
     await flushPromises()
 
     expect(requests).toContainEqual({ method: 'POST', url: '/api/members/1/revoke-api-keys' })
-    expect(line(wrapper, 'mette').text()).not.toContain('API key')
-    expect(wrapper.text()).toContain('mette’s phone apps are logged out.')
+    expect(line(wrapper, 'maud').text()).not.toContain('API key')
+    expect(wrapper.text()).toContain('maud’s phone apps are logged out.')
     wrapper.unmount()
   })
 
   it('offers nothing to revoke for a Member without API keys', async () => {
-    const { wrapper } = await setUp([row(1, 'mette', 0), row(2, 'michael', 0, true)])
+    const { wrapper } = await setUp([row(1, 'maud', 0), row(2, 'miles', 0, true)])
 
-    const item = await menuItem(wrapper, 'mette', 'Revoke API keys…')
+    const item = await menuItem(wrapper, 'maud', 'Revoke API keys…')
 
     expect(item.attributes('aria-disabled')).toBe('true')
-    expect(item.text()).toContain('mette has no API keys.')
+    expect(item.text()).toContain('maud has no API keys.')
     wrapper.unmount()
   })
 
   it('adds a Member and gives the link to send them', async () => {
     const writeText = vi.fn<(text: string) => Promise<void>>()
     Object.assign(navigator, { clipboard: { writeText } })
-    const { wrapper, requests } = await setUp([row(2, 'michael', 0, true)])
+    const { wrapper, requests } = await setUp([row(2, 'miles', 0, true)])
 
     await wrapper
       .findAll('button')
@@ -179,10 +179,10 @@ describe('MembersView', () => {
   })
 
   it('makes a reset link, which logs them out at once only if asked', async () => {
-    const { wrapper, requests } = await setUp([row(1, 'mette', 1), row(2, 'michael', 0, true)])
+    const { wrapper, requests } = await setUp([row(1, 'maud', 1), row(2, 'miles', 0, true)])
 
     for (const logOut of [false, true]) {
-      await (await menuItem(wrapper, 'mette', 'Reset password…')).trigger('click')
+      await (await menuItem(wrapper, 'maud', 'Reset password…')).trigger('click')
       await flushPromises()
       expect(wrapper.get('dialog').text()).toContain('Nothing changes until they use it.')
       expect(wrapper.get('dialog').text()).toContain('other devices and phone apps')
@@ -205,12 +205,12 @@ describe('MembersView', () => {
     const past = '2020-01-01T00:00:00'
     const { wrapper } = await setUp([
       { ...row(1, 'anna', 0), invited: true, can_log_in: false, link_expires_at: past },
-      { ...row(2, 'mette', 0), link_expires_at: past },
-      row(3, 'michael', 0, true),
+      { ...row(2, 'maud', 0), link_expires_at: past },
+      row(3, 'miles', 0, true),
     ])
 
     expect(line(wrapper, 'anna').text()).toContain("Can't log in: the invite link has expired")
-    expect(line(wrapper, 'mette').text()).not.toContain('link')
+    expect(line(wrapper, 'maud').text()).not.toContain('link')
     expect((await menuItem(wrapper, 'anna', 'New invite link…')).exists()).toBe(true)
     wrapper.unmount()
   })
@@ -218,18 +218,18 @@ describe('MembersView', () => {
   it("doesn't count an invited Admin as the one there must be", async () => {
     const { wrapper } = await setUp([
       { ...row(1, 'anna', 0, true), invited: true, can_log_in: false },
-      row(2, 'michael', 0, true),
+      row(2, 'miles', 0, true),
     ])
 
-    const item = await menuItem(wrapper, 'michael', 'Remove Admin')
+    const item = await menuItem(wrapper, 'miles', 'Remove Admin')
 
     expect(item.attributes('aria-disabled')).toBe('true')
     wrapper.unmount()
   })
 
   describe('with a mail server', () => {
-    const confirmed = { ...row(1, 'mette', 0), email: 'm@example.com', email_confirmed: true }
-    const me = row(2, 'michael', 0, true)
+    const confirmed = { ...row(1, 'maud', 0), email: 'm@example.com', email_confirmed: true }
+    const me = row(2, 'miles', 0, true)
     const sent = { link: null, mailed_to: 'm@example.com' }
     beforeEach(() => (useFeaturesStore().mail = true))
 
@@ -259,7 +259,7 @@ describe('MembersView', () => {
     it('mails a reset link, unless they are logged out everywhere', async () => {
       const { wrapper, requests } = await setUp([confirmed, me], sent)
 
-      await (await menuItem(wrapper, 'mette', 'Reset password…')).trigger('click')
+      await (await menuItem(wrapper, 'maud', 'Reset password…')).trigger('click')
       await flushPromises()
       expect(wrapper.get('dialog').text()).toContain('Mail it to m@example.com')
       const logOut = wrapper.findAll('dialog input[type="checkbox"]')[0]!
@@ -282,7 +282,7 @@ describe('MembersView', () => {
 
       const without = "Can't log in without an email address"
       expect(line(wrapper, 'oscar').text()).toContain(without)
-      for (const name of ['mette', 'anna']) {
+      for (const name of ['maud', 'anna']) {
         expect(line(wrapper, name).text()).not.toContain(without)
       }
       wrapper.unmount()
@@ -290,9 +290,9 @@ describe('MembersView', () => {
 
     it("doesn't offer it for an address that isn't confirmed", async () => {
       const { wrapper, requests } = await setUp([{ ...confirmed, email_confirmed: false }, me])
-      expect(line(wrapper, 'mette').text()).toContain('m@example.com (not confirmed)')
+      expect(line(wrapper, 'maud').text()).toContain('m@example.com (not confirmed)')
 
-      await (await menuItem(wrapper, 'mette', 'Reset password…')).trigger('click')
+      await (await menuItem(wrapper, 'maud', 'Reset password…')).trigger('click')
       await flushPromises()
       expect(wrapper.get('dialog').text()).toContain("haven't confirmed their email address")
       await wrapper.get('dialog form').trigger('submit')
@@ -307,7 +307,7 @@ describe('MembersView', () => {
         mail_problem: "The mail server can't be reached.",
       })
 
-      await (await menuItem(wrapper, 'mette', 'Reset password…')).trigger('click')
+      await (await menuItem(wrapper, 'maud', 'Reset password…')).trigger('click')
       await flushPromises()
       await wrapper.get('dialog form').trigger('submit')
       await flushPromises()

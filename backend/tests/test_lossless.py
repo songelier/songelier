@@ -17,11 +17,11 @@ from songelier.settings import Settings
 
 
 def test_alac_is_converted_to_flac_on_first_play(
-    michael: TestClient, make_audio: AudioFactory, settings: Settings
+    miles: TestClient, make_audio: AudioFactory, settings: Settings
 ) -> None:
-    track_id = add_song(michael, make_audio("alac", seconds=2.0, **WALK_OF_LIFE))
+    track_id = add_song(miles, make_audio("alac", seconds=2.0, **WALK_OF_LIFE))
 
-    response = michael.get(f"/api/tracks/{track_id}/stream")
+    response = miles.get(f"/api/tracks/{track_id}/stream")
 
     assert response.status_code == 200
     assert response.headers["content-type"] == "audio/flac"
@@ -35,14 +35,14 @@ def test_alac_is_converted_to_flac_on_first_play(
 
 
 def test_later_plays_use_the_cached_flac_with_seeking(
-    michael: TestClient, make_audio: AudioFactory, settings: Settings
+    miles: TestClient, make_audio: AudioFactory, settings: Settings
 ) -> None:
-    track_id = add_song(michael, make_audio("alac", seconds=2.0, **WALK_OF_LIFE))
-    michael.get(f"/api/tracks/{track_id}/stream")
+    track_id = add_song(miles, make_audio("alac", seconds=2.0, **WALK_OF_LIFE))
+    miles.get(f"/api/tracks/{track_id}/stream")
     cached = settings.transcode_cache / "flac" / f"{track_id}.flac"
     made_at = cached.stat().st_mtime_ns
 
-    response = michael.get(
+    response = miles.get(
         f"/api/tracks/{track_id}/stream", headers={"Range": "bytes=0-99"}
     )
 
@@ -53,37 +53,37 @@ def test_later_plays_use_the_cached_flac_with_seeking(
 
 
 def test_the_cache_can_be_wiped_and_is_rebuilt(
-    michael: TestClient, make_audio: AudioFactory, settings: Settings
+    miles: TestClient, make_audio: AudioFactory, settings: Settings
 ) -> None:
-    track_id = add_song(michael, make_audio("alac", seconds=2.0, **WALK_OF_LIFE))
-    michael.get(f"/api/tracks/{track_id}/stream")
+    track_id = add_song(miles, make_audio("alac", seconds=2.0, **WALK_OF_LIFE))
+    miles.get(f"/api/tracks/{track_id}/stream")
 
     shutil.rmtree(settings.transcode_cache)
-    response = michael.get(f"/api/tracks/{track_id}/stream")
+    response = miles.get(f"/api/tracks/{track_id}/stream")
 
     assert response.status_code == 200
     assert files_under(settings.transcode_cache) == [f"flac/{track_id}.flac"]
 
 
 def test_aac_in_m4a_streams_as_the_original(
-    michael: TestClient, make_audio: AudioFactory, settings: Settings
+    miles: TestClient, make_audio: AudioFactory, settings: Settings
 ) -> None:
-    track_id = add_song(michael, make_audio("aac", seconds=2.0, **WALK_OF_LIFE))
+    track_id = add_song(miles, make_audio("aac", seconds=2.0, **WALK_OF_LIFE))
 
-    response = michael.get(f"/api/tracks/{track_id}/stream")
+    response = miles.get(f"/api/tracks/{track_id}/stream")
 
     assert response.headers["content-type"] == "audio/mp4"
     assert files_under(settings.transcode_cache) == []
 
 
 def test_a_failed_conversion_leaves_nothing_half_written(
-    michael: TestClient, make_audio: AudioFactory, settings: Settings
+    miles: TestClient, make_audio: AudioFactory, settings: Settings
 ) -> None:
-    track_id = add_song(michael, make_audio("alac", seconds=2.0, **WALK_OF_LIFE))
+    track_id = add_song(miles, make_audio("alac", seconds=2.0, **WALK_OF_LIFE))
     (original,) = [p for p in settings.music_root.rglob("*.m4a")]
     original.write_bytes(b"not audio any more")
 
-    response = michael.get(f"/api/tracks/{track_id}/stream")
+    response = miles.get(f"/api/tracks/{track_id}/stream")
 
     assert response.status_code == 500
     assert response.json() == {"detail": "Couldn't convert this song for playing."}
@@ -93,14 +93,14 @@ def test_a_failed_conversion_leaves_nothing_half_written(
 
 
 def test_alac_in_the_inbox_plays_too_and_its_flac_goes_when_discarded(
-    michael: TestClient, make_audio: AudioFactory, settings: Settings
+    miles: TestClient, make_audio: AudioFactory, settings: Settings
 ) -> None:
-    upload(michael, make_audio("alac", seconds=2.0, **WALK_OF_LIFE))
-    (track_id,) = inbox_ids(michael)
+    upload(miles, make_audio("alac", seconds=2.0, **WALK_OF_LIFE))
+    (track_id,) = inbox_ids(miles)
 
-    response = michael.get(f"/api/tracks/{track_id}/stream")
+    response = miles.get(f"/api/tracks/{track_id}/stream")
     assert response.headers["content-type"] == "audio/flac"
     assert files_under(settings.transcode_cache) == [f"flac/{track_id}.flac"]
 
-    michael.post("/api/inbox/discard", json={"track_ids": [track_id]})
+    miles.post("/api/inbox/discard", json={"track_ids": [track_id]})
     assert files_under(settings.transcode_cache) == []

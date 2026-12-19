@@ -32,24 +32,24 @@ def app_with(settings: Settings, **changes: object) -> TestClient:
 
 
 def test_every_answer_tells_the_browser_to_be_strict(
-    michael: TestClient, make_audio: AudioFactory
+    miles: TestClient, make_audio: AudioFactory
 ) -> None:
-    upload(michael, make_audio("mp3", **WALK_OF_LIFE))
-    add_all(michael)
-    key = make_key(michael)
-    song = library(michael)["tracks"][0]["id"]
+    upload(miles, make_audio("mp3", **WALK_OF_LIFE))
+    add_all(miles)
+    key = make_key(miles)
+    song = library(miles)["tracks"][0]["id"]
     answers = [
-        michael.get("/api/me"),
-        michael.get(f"/api/tracks/{song}/stream"),
-        michael.get("/rest/ping", params={"apiKey": key}),
-        michael.get("/nothing/here"),  # 404
-        michael.post("/api/session", content=b"x" * 2_000_000),  # 413
-        michael.post("/api/session", headers={"Sec-Fetch-Site": "cross-site"}),  # 403
+        miles.get("/api/me"),
+        miles.get(f"/api/tracks/{song}/stream"),
+        miles.get("/rest/ping", params={"apiKey": key}),
+        miles.get("/nothing/here"),  # 404
+        miles.post("/api/session", content=b"x" * 2_000_000),  # 413
+        miles.post("/api/session", headers={"Sec-Fetch-Site": "cross-site"}),  # 403
     ]
-    with Session(michael.app.state.engine) as db:  # type: ignore[attr-defined]
+    with Session(miles.app.state.engine) as db:  # type: ignore[attr-defined]
         db.execute(text("DROP TABLE sessions"))
         db.commit()
-    crashing = TestClient(michael.app, base_url=BASE_URL, raise_server_exceptions=False)
+    crashing = TestClient(miles.app, base_url=BASE_URL, raise_server_exceptions=False)
     answers.append(crashing.get("/api/me", headers={"Cookie": "__Host-session=x"}))
 
     assert [a.status_code for a in answers] == [200, 200, 200, 404, 413, 403, 500]
@@ -109,33 +109,33 @@ NOBODY = {"Origin": "null"}
 
 @pytest.mark.parametrize("headers", [NEIGHBOUR, FOREIGN, OLD_FOREIGN, NOBODY])
 def test_other_sites_cannot_act_for_a_member(
-    headers: dict[str, str], michael: TestClient
+    headers: dict[str, str], miles: TestClient
 ) -> None:
     answers = [
-        michael.post("/api/inbox", files={"files": b"x"}, headers=headers),
-        michael.patch("/api/me", json={"theme": "dark"}, headers=headers),
-        michael.delete("/api/session", headers=headers),
+        miles.post("/api/inbox", files={"files": b"x"}, headers=headers),
+        miles.patch("/api/me", json={"theme": "dark"}, headers=headers),
+        miles.delete("/api/session", headers=headers),
     ]
 
     assert [a.status_code for a in answers] == [403, 403, 403]
     assert answers[1].json() == {"detail": "This request came from another site."}
-    assert michael.get("/api/me").json()["theme"] == "system"
+    assert miles.get("/api/me").json()["theme"] == "system"
 
 
 @pytest.mark.parametrize("headers", [OWN, OLD_OWN, {}])
 def test_the_app_and_programs_can_act_for_a_member(
-    headers: dict[str, str], michael: TestClient
+    headers: dict[str, str], miles: TestClient
 ) -> None:
-    response = michael.patch("/api/me", json={"theme": "dark"}, headers=headers)
+    response = miles.patch("/api/me", json={"theme": "dark"}, headers=headers)
 
     assert response.status_code == 200
 
 
-def test_phone_apps_may_come_from_anywhere(michael: TestClient) -> None:
+def test_phone_apps_may_come_from_anywhere(miles: TestClient) -> None:
     """They log in with a key in each request, not with the cookie."""
-    form = {"apiKey": make_key(michael), "f": "json"}
+    form = {"apiKey": make_key(miles), "f": "json"}
 
-    answer = michael.post("/rest/ping", data=form, headers=FOREIGN).json()
+    answer = miles.post("/rest/ping", data=form, headers=FOREIGN).json()
 
     assert answer["subsonic-response"]["status"] == "ok"
 

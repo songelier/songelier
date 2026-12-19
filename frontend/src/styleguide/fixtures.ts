@@ -25,7 +25,7 @@ function songs(
 }
 
 export const songRows: SongRow[] = [
-  ...songs('Brothers in Arms', 'Dire Straits', 'Michael', [
+  ...songs('Brothers in Arms', 'Dire Straits', 'Miles', [
     ['So Far Away', '5:12', 4, 31],
     ['Money for Nothing', '8:26', 5, 58],
     ['Walk of Life', '4:12', 4, 44],
@@ -33,13 +33,13 @@ export const songRows: SongRow[] = [
     ['Why Worry', '8:31', 3, 12],
     ['Brothers in Arms', '6:55', 5, 41],
   ]),
-  ...songs('Violator', 'Depeche Mode', 'Michael', [
+  ...songs('Violator', 'Depeche Mode', 'Miles', [
     ['World in My Eyes', '4:26', 4, 22],
     ['Personal Jesus', '4:56', 5, 63],
     ['Enjoy the Silence', '6:12', 5, 71],
     ['Policy of Truth', '4:55', 4, 26],
   ]),
-  ...songs('Actually', 'Pet Shop Boys', 'Mette', [
+  ...songs('Actually', 'Pet Shop Boys', 'Maud', [
     ['What Have I Done to Deserve This?', '4:18', 5, 9],
     ['Rent', '5:08', 4, 6],
     ['Hit Music', '4:44', 0, 0, false],

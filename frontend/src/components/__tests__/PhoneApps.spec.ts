@@ -14,7 +14,7 @@ HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
 
 const iPad = {
   id: 1,
-  name: "Mette's iPad",
+  name: "Maud's iPad",
   created_at: '2026-12-01T10:00:00',
   last_used_at: null,
   works: true,
@@ -56,7 +56,7 @@ describe('PhoneApps', () => {
 
   it('shows what to log in with, and the keys with when they were last used', async () => {
     useSessionStore().member = {
-      username: 'mette',
+      username: 'maud',
       admin: false,
       color: 'cobalt',
       theme: 'system',
@@ -68,9 +68,9 @@ describe('PhoneApps', () => {
     await flushPromises()
 
     expect(wrapper.get('[data-testid=address]').text()).toBe(window.location.origin)
-    expect(wrapper.get('[data-testid=username]').text()).toBe('mette')
+    expect(wrapper.get('[data-testid=username]').text()).toBe('maud')
     expect(wrapper.text()).toContain('an API key as the password')
-    expect(wrapper.get('li').text()).toContain("Mette's iPad")
+    expect(wrapper.get('li').text()).toContain("Maud's iPad")
     expect(wrapper.get('li').text()).toContain('Last used: Never')
     wrapper.unmount()
   })
@@ -81,15 +81,15 @@ describe('PhoneApps', () => {
     const wrapper = mount(PhoneApps, { attachTo: document.body })
     await flushPromises()
 
-    await wrapper.get('input').setValue("Michael's iPhone")
+    await wrapper.get('input').setValue("Miles's iPhone")
     await wrapper.get('form').trigger('submit')
     await flushPromises()
 
     expect(wrapper.get('[data-testid=new-key]').text()).toBe('SECRET')
     expect(wrapper.text()).toContain('the only time the key is shown')
     expect(wrapper.findAll('li').map((li) => li.find('.font-bold').text())).toEqual([
-      "Michael's iPhone",
-      "Mette's iPad",
+      "Miles's iPhone",
+      "Maud's iPad",
     ])
     await button(wrapper, 'Copy key').trigger('click')
     await flushPromises()
@@ -105,7 +105,7 @@ describe('PhoneApps', () => {
     await flushPromises()
 
     await button(wrapper, 'Revoke…').trigger('click')
-    expect(document.body.textContent).toContain("Revoke Mette's iPad?")
+    expect(document.body.textContent).toContain("Revoke Maud's iPad?")
     expect(requests.some((r) => r.method === 'DELETE')).toBe(false)
     const confirm = [...document.body.querySelectorAll('button')].find(
       (b) => b.textContent?.trim() === 'Revoke key',

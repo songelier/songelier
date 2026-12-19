@@ -9,15 +9,15 @@ def preferences(client: TestClient) -> dict:
     return client.get("/api/me").json()["preferences"]
 
 
-def test_a_new_member_has_no_preferences(michael: TestClient) -> None:
-    assert preferences(michael) == {}
+def test_a_new_member_has_no_preferences(miles: TestClient) -> None:
+    assert preferences(miles) == {}
 
 
-def test_preferences_are_saved_by_their_top_level_keys(michael: TestClient) -> None:
+def test_preferences_are_saved_by_their_top_level_keys(miles: TestClient) -> None:
     columns = {"library.wide": ["title", "seconds", "track_number"]}
-    michael.patch("/api/me/preferences", json={"view": "albums", "columns": columns})
+    miles.patch("/api/me/preferences", json={"view": "albums", "columns": columns})
 
-    response = michael.patch(
+    response = miles.patch(
         "/api/me/preferences",
         json={"sort": {"library": {"key": "plays", "descending": True}}, "view": None},
     )
@@ -27,23 +27,23 @@ def test_preferences_are_saved_by_their_top_level_keys(michael: TestClient) -> N
         "columns": columns,
         "sort": {"library": {"key": "plays", "descending": True}},
     }
-    assert preferences(michael) == response.json()
+    assert preferences(miles) == response.json()
 
 
-def test_each_member_has_their_own(michael: TestClient) -> None:
-    michael.patch("/api/me/preferences", json={"view": "artists"})
-    mette = other_device(michael, "mette")
+def test_each_member_has_their_own(miles: TestClient) -> None:
+    miles.patch("/api/me/preferences", json={"view": "artists"})
+    maud = other_device(miles, "maud")
 
-    assert preferences(mette) == {}
-    assert preferences(michael) == {"view": "artists"}
+    assert preferences(maud) == {}
+    assert preferences(miles) == {"view": "artists"}
 
 
-def test_preferences_are_kept_small(michael: TestClient) -> None:
-    response = michael.patch("/api/me/preferences", json={"notes": "x" * 20_000})
+def test_preferences_are_kept_small(miles: TestClient) -> None:
+    response = miles.patch("/api/me/preferences", json={"notes": "x" * 20_000})
 
     assert response.status_code == 400
     assert response.json()["detail"] == "Preferences are too big."
-    assert preferences(michael) == {}
+    assert preferences(miles) == {}
 
 
 VIEWS = {
@@ -55,33 +55,33 @@ VIEWS = {
 
 
 def test_resetting_views_forgets_columns_sorts_and_the_view(
-    michael: TestClient,
+    miles: TestClient,
 ) -> None:
-    michael.patch("/api/me/preferences", json={**VIEWS, "other": 1})
+    miles.patch("/api/me/preferences", json={**VIEWS, "other": 1})
 
-    response = michael.post("/api/me/preferences/reset-views")
+    response = miles.post("/api/me/preferences/reset-views")
 
     assert response.status_code == 200, response.text
     # Only the view preferences: anything else saved stays.
     assert response.json() == {"other": 1}
-    assert preferences(michael) == {"other": 1}
+    assert preferences(miles) == {"other": 1}
 
 
-def test_an_admin_resets_another_members_views(michael: TestClient) -> None:
-    mette = other_device(michael, "mette")
-    mette.patch("/api/me/preferences", json=VIEWS)
-    michael.patch("/api/me/preferences", json=VIEWS)
-    mette_id = next(
+def test_an_admin_resets_another_members_views(miles: TestClient) -> None:
+    maud = other_device(miles, "maud")
+    maud.patch("/api/me/preferences", json=VIEWS)
+    miles.patch("/api/me/preferences", json=VIEWS)
+    maud_id = next(
         m["id"]
-        for m in michael.get("/api/members").json()["members"]
-        if m["username"] == "mette"
+        for m in miles.get("/api/members").json()["members"]
+        if m["username"] == "maud"
     )
 
-    response = michael.post(f"/api/members/{mette_id}/reset-views")
+    response = miles.post(f"/api/members/{maud_id}/reset-views")
 
     assert response.status_code == 204, response.text
-    assert preferences(mette) == {}
-    assert preferences(michael) == VIEWS
-    assert michael.post("/api/members/999/reset-views").status_code == 404
-    refused = mette.post(f"/api/members/{mette_id}/reset-views")
+    assert preferences(maud) == {}
+    assert preferences(miles) == VIEWS
+    assert miles.post("/api/members/999/reset-views").status_code == 404
+    refused = maud.post(f"/api/members/{maud_id}/reset-views")
     assert refused.status_code == 403

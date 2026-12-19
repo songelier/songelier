@@ -27,14 +27,14 @@ GUESSED = "That password is easy to guess."
         ("Password2026", COMMON),
         ("Summer2026!", COMMON),
         ("football 1", COMMON),
-        ("mette.j123456789", GUESSED),
-        ("Mette.J!!!", GUESSED),
+        ("maud.j123456789", GUESSED),
+        ("Maud.J!!!!", GUESSED),
         ("Songelier1", GUESSED),
     ],
 )
 def test_easy_ones_are_refused(password: str, why: str) -> None:
     with pytest.raises(PasswordError, match=why):
-        check_password(password, "Mette.J")
+        check_password(password, "Maud.J")
 
 
 @pytest.mark.parametrize(
@@ -49,26 +49,26 @@ def test_easy_ones_are_refused(password: str, why: str) -> None:
     ],
 )
 def test_others_are_not(password: str) -> None:
-    check_password(password, "mette")
+    check_password(password, "maud")
 
 
 def test_a_link_takes_no_easy_password_and_still_works_after(
-    michael: TestClient,
+    miles: TestClient,
 ) -> None:
-    link = make_link(michael, "mette")
-    device = TestClient(michael.app, base_url=BASE_URL)
+    link = make_link(miles, "maud")
+    device = TestClient(miles.app, base_url=BASE_URL)
 
-    refused = use_link(device, link, "mette12345")
+    refused = use_link(device, link, "maud123456")
 
     assert refused.status_code == 400
     assert refused.json()["detail"].startswith(GUESSED)
     assert use_link(device, link).status_code == 200
 
 
-def test_nor_do_settings(michael: TestClient) -> None:
+def test_nor_do_settings(miles: TestClient) -> None:
     for password, why in (("short", "Passwords need"), ("password123", COMMON)):
         body = {"current_password": PASSWORD, "new_password": password}
-        refused = michael.put("/api/me/password", json=body)
+        refused = miles.put("/api/me/password", json=body)
         assert refused.status_code == 400
         assert refused.json()["detail"].startswith(why)
 
@@ -83,9 +83,9 @@ def test_nor_does_the_command_line(settings_env: Settings) -> None:
 def test_passwords_from_before_still_work(
     client: TestClient, add_member: AddMember
 ) -> None:
-    add_member("mette")
+    add_member("maud")
     with Session(client.app.state.engine) as db:  # type: ignore[attr-defined]
         db.execute(update(Member).values(password_hash=PasswordHasher().hash("secret")))
         db.commit()
 
-    log_in(client, "mette", "secret")
+    log_in(client, "maud", "secret")

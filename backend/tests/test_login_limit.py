@@ -24,14 +24,14 @@ def browser(client: TestClient, address: str = "203.0.113.9") -> TestClient:
 
 
 def tries(
-    client: TestClient, username: str = "mette", password: str = "wrong guess"
+    client: TestClient, username: str = "maud", password: str = "wrong guess"
 ) -> Response:
     return client.post(
         "/api/session", json={"username": username, "password": password}
     )
 
 
-def fail(client: TestClient, times: int, username: str = "mette") -> None:
+def fail(client: TestClient, times: int, username: str = "maud") -> None:
     for _ in range(times):
         assert tries(client, username).status_code == 401
 
@@ -48,61 +48,61 @@ def make_older(client: TestClient, by: timedelta) -> None:
         session.commit()
 
 
-def fail_from_everywhere(client: TestClient, username: str = "mette") -> None:
+def fail_from_everywhere(client: TestClient, username: str = "maud") -> None:
     """As many wrong passwords as unknown browsers get in a day."""
     for n in range(20):
         fail(browser(client, f"198.51.100.{n}"), 5, username)
 
 
 @pytest.fixture
-def mette(client: TestClient, add_member: AddMember) -> TestClient:
-    """A browser at home, where mette logged in and out again."""
-    add_member("michael")
-    add_member("mette")
+def maud(client: TestClient, add_member: AddMember) -> TestClient:
+    """A browser at home, where maud logged in and out again."""
+    add_member("miles")
+    add_member("maud")
     home = browser(client, "192.0.2.1")
-    log_in(home, "mette")
+    log_in(home, "maud")
     assert home.delete("/api/session").status_code == 204
     return home
 
 
 def test_a_stranger_cannot_lock_a_member_out(
-    client: TestClient, mette: TestClient
+    client: TestClient, maud: TestClient
 ) -> None:
     fail_from_everywhere(client)
     # Other browsers are held up, also where the Member is.
     assert tries(browser(client, "192.0.2.1")).status_code == 429
 
-    log_in(mette, "mette")
+    log_in(maud, "maud")
 
 
 def test_a_known_browser_has_a_limit_of_its_own(
-    client: TestClient, mette: TestClient
+    client: TestClient, maud: TestClient
 ) -> None:
-    fail(mette, 5)
+    fail(maud, 5)
 
-    blocked = tries(mette, password=PASSWORD)
+    blocked = tries(maud, password=PASSWORD)
 
     assert blocked.status_code == 429
     assert 14 * 60 < int(blocked.headers["Retry-After"]) <= 15 * 60
     assert blocked.json()["detail"] == (
         "Too many failed logins. Try again in 15 minutes."
     )
-    log_in(browser(client), "mette")  # others aren't held up by it
+    log_in(browser(client), "maud")  # others aren't held up by it
     make_older(client, timedelta(minutes=15))
-    log_in(mette, "mette")
+    log_in(maud, "maud")
 
 
 def test_a_browser_is_known_only_to_those_who_logged_in_there(
-    client: TestClient, mette: TestClient
+    client: TestClient, maud: TestClient
 ) -> None:
-    fail_from_everywhere(client, "michael")
-    assert tries(mette, "michael", PASSWORD).status_code == 429
+    fail_from_everywhere(client, "miles")
+    assert tries(maud, "miles", PASSWORD).status_code == 429
 
     # Several Members may share one.
-    use_link(mette, make_link(admin(client), "michael"), "a new secret")
-    fail_from_everywhere(client, "mette")
-    log_in(mette, "michael", "a new secret")
-    log_in(mette, "mette")
+    use_link(maud, make_link(admin(client), "miles"), "a new secret")
+    fail_from_everywhere(client, "maud")
+    log_in(maud, "miles", "a new secret")
+    log_in(maud, "maud")
 
 
 def admin(client: TestClient) -> TestClient:
@@ -117,21 +117,21 @@ def admin(client: TestClient) -> TestClient:
 
 
 def test_five_tries_for_a_username_then_a_wait(
-    client: TestClient, mette: TestClient
+    client: TestClient, maud: TestClient
 ) -> None:
     stranger = browser(client)
     fail(stranger, 5)
-    assert tries(stranger, " METTE ", PASSWORD).status_code == 429
+    assert tries(stranger, " MAUD ", PASSWORD).status_code == 429
 
-    log_in(browser(client, "203.0.113.10"), "mette")  # elsewhere
-    log_in(stranger, "michael")  # or someone else
+    log_in(browser(client, "203.0.113.10"), "maud")  # elsewhere
+    log_in(stranger, "miles")  # or someone else
 
     make_older(client, timedelta(minutes=15))
-    log_in(stranger, "mette")
+    log_in(stranger, "maud")
 
 
 def test_twenty_tries_a_day_from_one_address(
-    client: TestClient, mette: TestClient
+    client: TestClient, maud: TestClient
 ) -> None:
     """So that one address can't use up what all have together."""
     stranger = browser(client)
@@ -150,16 +150,16 @@ def test_twenty_tries_a_day_from_one_address(
     fail(stranger, 1)
 
 
-def test_one_address_tries_few_usernames(client: TestClient, mette: TestClient) -> None:
+def test_one_address_tries_few_usernames(client: TestClient, maud: TestClient) -> None:
     for n in range(20):
         fail(browser(client), 1, f"guess{n}")
 
-    assert tries(browser(client), "mette", PASSWORD).status_code == 429
+    assert tries(browser(client), "maud", PASSWORD).status_code == 429
 
 
-@pytest.mark.parametrize("username", ["mette", "nobody"])
+@pytest.mark.parametrize("username", ["maud", "nobody"])
 def test_many_addresses_together_get_a_hundred_tries_a_day(
-    client: TestClient, mette: TestClient, username: str
+    client: TestClient, maud: TestClient, username: str
 ) -> None:
     """Alike for a name that nobody has, or the limit would tell."""
     fail_from_everywhere(client, username)
@@ -171,37 +171,37 @@ def test_many_addresses_together_get_a_hundred_tries_a_day(
 
 
 def test_a_link_is_a_way_in_and_makes_the_browser_known(
-    client: TestClient, mette: TestClient
+    client: TestClient, maud: TestClient
 ) -> None:
     fail_from_everywhere(client)
     phone = browser(client)
-    assert tries(phone, "mette", PASSWORD).status_code == 429
+    assert tries(phone, "maud", PASSWORD).status_code == 429
 
-    used = use_link(phone, make_link(admin(client), "mette"), "a new secret")
+    used = use_link(phone, make_link(admin(client), "maud"), "a new secret")
 
     assert used.status_code == 200
     fail_from_everywhere(client)
-    log_in(phone, "mette", "a new secret")
+    log_in(phone, "maud", "a new secret")
 
 
 def test_the_right_password_clears_only_its_own_mistakes(
-    client: TestClient, mette: TestClient
+    client: TestClient, maud: TestClient
 ) -> None:
     stranger = browser(client)
     fail(stranger, 4)
     phone = browser(client, "192.0.2.7")
     fail(phone, 4)
 
-    log_in(phone, "mette")
+    log_in(phone, "maud")
 
     fail(phone, 4)
-    log_in(phone, "mette")
+    log_in(phone, "maud")
     fail(stranger, 1)
     assert tries(stranger).status_code == 429
 
 
 def test_tries_at_the_same_moment_all_count(
-    client: TestClient, mette: TestClient
+    client: TestClient, maud: TestClient
 ) -> None:
     devices = [browser(client) for _ in range(12)]
     with ThreadPoolExecutor(12) as pool:
@@ -220,7 +220,7 @@ def test_tries_at_the_same_moment_all_count(
     ],
 )
 def test_an_ipv6_network_is_one_address(
-    client: TestClient, mette: TestClient, first: str, second: str, same: bool
+    client: TestClient, maud: TestClient, first: str, second: str, same: bool
 ) -> None:
     fail(browser(client, first), 5)
 
@@ -229,23 +229,23 @@ def test_an_ipv6_network_is_one_address(
 
 
 def test_changing_the_password_keeps_only_this_browser_known(
-    client: TestClient, mette: TestClient
+    client: TestClient, maud: TestClient
 ) -> None:
     phone = browser(client)
-    log_in(phone, "mette")
+    log_in(phone, "maud")
     body = {"current_password": PASSWORD, "new_password": "a new secret"}
     assert phone.put("/api/me/password", json=body).status_code == 204
 
     fail_from_everywhere(client)
 
-    log_in(phone, "mette", "a new secret")
-    assert tries(mette, "mette", "a new secret").status_code == 429
+    log_in(phone, "maud", "a new secret")
+    assert tries(maud, "maud", "a new secret").status_code == 429
 
 
 def test_logging_out_everywhere_leaves_no_browser_known(
-    client: TestClient, mette: TestClient
+    client: TestClient, maud: TestClient
 ) -> None:
-    make_link(admin(client), "mette", log_out=True)
+    make_link(admin(client), "maud", log_out=True)
 
     with db(client) as session:
         names = session.scalars(
@@ -255,7 +255,7 @@ def test_logging_out_everywhere_leaves_no_browser_known(
 
 
 def test_a_browser_is_forgotten_after_a_year(
-    client: TestClient, mette: TestClient
+    client: TestClient, maud: TestClient
 ) -> None:
     with db(client) as session:
         session.execute(
@@ -263,9 +263,9 @@ def test_a_browser_is_forgotten_after_a_year(
         )
         session.commit()
     fail_from_everywhere(client)
-    assert tries(mette, "mette", PASSWORD).status_code == 429
+    assert tries(maud, "maud", PASSWORD).status_code == 429
 
-    log_in(browser(client), "michael")
+    log_in(browser(client), "miles")
 
     with db(client) as session:
         assert session.scalar(select(func.count()).select_from(KnownBrowser)) == 1
@@ -274,9 +274,9 @@ def test_a_browser_is_forgotten_after_a_year(
 def test_the_cookie_is_safe_and_no_way_in(
     client: TestClient, add_member: AddMember
 ) -> None:
-    add_member("mette")
+    add_member("maud")
     device = browser(client)
-    cookies = tries(device, "mette", PASSWORD).headers.get_list("set-cookie")
+    cookies = tries(device, "maud", PASSWORD).headers.get_list("set-cookie")
     (cookie,) = [c.lower() for c in cookies if c.startswith(KNOWN + "=")]
     for attribute in ("httponly", "secure", "samesite=lax", "max-age=31536000"):
         assert attribute in cookie
@@ -290,15 +290,15 @@ def test_the_cookie_is_safe_and_no_way_in(
     # One that the app didn't make isn't taken over.
     planted = browser(client)
     planted.cookies.set(KNOWN, "planted")
-    answer = tries(planted, "mette", PASSWORD)
+    answer = tries(planted, "maud", PASSWORD)
     assert "planted" not in answer.headers["set-cookie"]
     # The same one is kept, and lasts as long again.
-    again = tries(device, "mette", PASSWORD)
+    again = tries(device, "maud", PASSWORD)
     assert f"{KNOWN}={token};" in again.headers["set-cookie"]
 
 
 def test_failed_logins_are_logged_without_what_was_typed(
-    client: TestClient, mette: TestClient, caplog: pytest.LogCaptureFixture
+    client: TestClient, maud: TestClient, caplog: pytest.LogCaptureFixture
 ) -> None:
     caplog.set_level(logging.INFO)
     stranger = browser(client, "2001:db8::7")
@@ -311,8 +311,8 @@ def test_failed_logins_are_logged_without_what_was_typed(
     ]
 
     assert ours == [
-        *["Failed login: mette, from 2001:db8::7"] * 5,
-        "Login refused after too many failed ones: mette, from 2001:db8::7",
+        *["Failed login: maud, from 2001:db8::7"] * 5,
+        "Login refused after too many failed ones: maud, from 2001:db8::7",
         "Failed login: an unknown username, from 2001:db8::7",
     ]
     assert "wrong guess" not in caplog.text

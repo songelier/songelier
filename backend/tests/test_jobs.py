@@ -47,19 +47,19 @@ def song(make_audio: AudioFactory, fmt: str, title: str, number: int) -> bytes:
 
 
 def test_an_import_is_a_job_with_its_result(
-    michael: TestClient, make_audio: AudioFactory
+    miles: TestClient, make_audio: AudioFactory
 ) -> None:
-    job = upload_job(michael, ("walk.mp3", song(make_audio, "mp3", "Walk", 3)))
+    job = upload_job(miles, ("walk.mp3", song(make_audio, "mp3", "Walk", 3)))
 
     assert job["kind"] == "import"
     assert job["status"] == "done"
     assert (job["done"], job["total"]) == (1, 1)
     assert job["result"] == {"added": 1, "skipped": [], "ignored": []}
-    assert michael.get(f"/api/jobs/{job['id']}").json() == job
+    assert miles.get(f"/api/jobs/{job['id']}").json() == job
 
 
 def test_a_zip_is_unpacked_junk_ignored_and_broken_audio_reported(
-    michael: TestClient, make_audio: AudioFactory, tmp_path: Path, settings: Settings
+    miles: TestClient, make_audio: AudioFactory, tmp_path: Path, settings: Settings
 ) -> None:
     bandcamp = make_zip(
         tmp_path / "Brothers in Arms.zip",
@@ -79,7 +79,7 @@ def test_a_zip_is_unpacked_junk_ignored_and_broken_audio_reported(
         },
     )
 
-    job = upload_job(michael, (bandcamp.name, bandcamp.read_bytes()))
+    job = upload_job(miles, (bandcamp.name, bandcamp.read_bytes()))
 
     result = job["result"]
     assert result["added"] == 2
@@ -97,7 +97,7 @@ def test_a_zip_is_unpacked_junk_ignored_and_broken_audio_reported(
         "Brothers in Arms.zip/Brothers in Arms/album.cue",
         "Brothers in Arms.zip/Brothers in Arms/liner notes.pdf",
     ]
-    (album,) = inbox(michael)["albums"]
+    (album,) = inbox(miles)["albums"]
     assert [t["title"] for t in album["tracks"]] == ["So Far Away", "Money for Nothing"]
     assert [t["source_name"] for t in album["tracks"]] == [
         "01 So Far Away.mp3",
@@ -108,7 +108,7 @@ def test_a_zip_is_unpacked_junk_ignored_and_broken_audio_reported(
 
 
 def test_a_cover_image_next_to_songs_is_embedded_when_they_have_none(
-    michael: TestClient, make_audio: AudioFactory, tmp_path: Path, settings: Settings
+    miles: TestClient, make_audio: AudioFactory, tmp_path: Path, settings: Settings
 ) -> None:
     bandcamp = make_zip(
         tmp_path / "album.zip",
@@ -122,7 +122,7 @@ def test_a_cover_image_next_to_songs_is_embedded_when_they_have_none(
         },
     )
 
-    upload_job(michael, (bandcamp.name, bandcamp.read_bytes()))
+    upload_job(miles, (bandcamp.name, bandcamp.read_bytes()))
 
     covers = sorted(
         (read_artwork(settings.inbox_dir / f) or (b"", "none"))[1]
@@ -130,22 +130,22 @@ def test_a_cover_image_next_to_songs_is_embedded_when_they_have_none(
     )
     # The three songs next to cover.jpg get it; the one in Other gets nothing.
     assert covers == ["image/jpeg", "image/jpeg", "image/jpeg", "none"]
-    (album,) = inbox(michael)["albums"]
+    (album,) = inbox(miles)["albums"]
     assert "No artwork" not in album["warnings"]
     # The Member can see the cover in their Inbox; nobody else can.
     first = album["tracks"][0]
     assert first["has_artwork"]
-    cover = michael.get(f"/api/tracks/{first['id']}/artwork")
+    cover = miles.get(f"/api/tracks/{first['id']}/artwork")
     assert (cover.status_code, cover.content) == (200, JPEG)
-    mette = other_device(michael, "mette")
-    assert mette.get(f"/api/tracks/{first['id']}/artwork").status_code == 404
+    maud = other_device(miles, "maud")
+    assert maud.get(f"/api/tracks/{first['id']}/artwork").status_code == 404
 
 
 def test_loose_files_uploaded_together_share_a_cover(
-    michael: TestClient, make_audio: AudioFactory, settings: Settings
+    miles: TestClient, make_audio: AudioFactory, settings: Settings
 ) -> None:
     upload_job(
-        michael,
+        miles,
         ("01.mp3", song(make_audio, "mp3", "So Far Away", 1)),
         ("folder.png", PNG),
     )
@@ -154,45 +154,45 @@ def test_loose_files_uploaded_together_share_a_cover(
     assert read_artwork(settings.inbox_dir / track_file) == (PNG, "image/png")
 
 
-def test_jobs_are_private(michael: TestClient, make_audio: AudioFactory) -> None:
-    job = upload_job(michael, ("walk.mp3", song(make_audio, "mp3", "Walk", 3)))
-    mette = other_device(michael, "mette")
+def test_jobs_are_private(miles: TestClient, make_audio: AudioFactory) -> None:
+    job = upload_job(miles, ("walk.mp3", song(make_audio, "mp3", "Walk", 3)))
+    maud = other_device(miles, "maud")
 
-    assert mette.get(f"/api/jobs/{job['id']}").status_code == 404
-    assert mette.get("/api/jobs").json() == {"jobs": []}
-    assert [j["id"] for j in michael.get("/api/jobs").json()["jobs"]] == [job["id"]]
+    assert maud.get(f"/api/jobs/{job['id']}").status_code == 404
+    assert maud.get("/api/jobs").json() == {"jobs": []}
+    assert [j["id"] for j in miles.get("/api/jobs").json()["jobs"]] == [job["id"]]
 
 
 def test_an_unfinished_import_carries_on_after_a_restart(
-    michael: TestClient, make_audio: AudioFactory, settings: Settings
+    miles: TestClient, make_audio: AudioFactory, settings: Settings
 ) -> None:
     # An Import whose files were saved, but the app stopped before it ran.
-    worker: jobs.Worker = michael.app.state.worker  # type: ignore[attr-defined]
+    worker: jobs.Worker = miles.app.state.worker  # type: ignore[attr-defined]
     worker.paused = True
-    job = upload_job(michael, ("walk.mp3", song(make_audio, "mp3", "Walk", 3)))
+    job = upload_job(miles, ("walk.mp3", song(make_audio, "mp3", "Walk", 3)))
     assert job["status"] == "queued"
-    assert inbox(michael)["count"] == 0
-    with Session(michael.app.state.engine) as db:  # type: ignore[attr-defined]
+    assert inbox(miles)["count"] == 0
+    with Session(miles.app.state.engine) as db:  # type: ignore[attr-defined]
         db.get_one(Job, job["id"]).status = "running"  # it was cut off
         db.commit()
 
     with TestClient(create_app(settings), base_url="https://testserver"):
         pass  # starting the app again runs what was left
 
-    assert michael.get(f"/api/jobs/{job['id']}").json()["status"] == "done"
-    assert inbox(michael)["count"] == 1
+    assert miles.get(f"/api/jobs/{job['id']}").json()["status"] == "done"
+    assert inbox(miles)["count"] == 1
 
 
-def test_a_failing_job_says_why(michael: TestClient) -> None:
+def test_a_failing_job_says_why(miles: TestClient) -> None:
     def boom(context: jobs.JobContext) -> None:
         raise RuntimeError("the disk is full")
 
     jobs.HANDLERS["boom"] = boom
     try:
-        worker: jobs.Worker = michael.app.state.worker  # type: ignore[attr-defined]
-        with Session(michael.app.state.engine) as db:  # type: ignore[attr-defined]
+        worker: jobs.Worker = miles.app.state.worker  # type: ignore[attr-defined]
+        with Session(miles.app.state.engine) as db:  # type: ignore[attr-defined]
             job = worker.submit(db, "boom", {}, member_id=None)
-        with Session(michael.app.state.engine) as db:  # type: ignore[attr-defined]
+        with Session(miles.app.state.engine) as db:  # type: ignore[attr-defined]
             failed = db.get_one(Job, job.id)
             assert (failed.status, failed.error) == ("failed", "the disk is full")
     finally:
@@ -201,21 +201,19 @@ def test_a_failing_job_says_why(michael: TestClient) -> None:
 
 @pytest.mark.parametrize("name", ["../../escape.mp3", "/etc/escape.mp3"])
 def test_a_zip_cannot_write_outside_the_inbox(
-    name: str, michael: TestClient, make_audio: AudioFactory, tmp_path: Path
+    name: str, miles: TestClient, make_audio: AudioFactory, tmp_path: Path
 ) -> None:
     sneaky = make_zip(tmp_path / "sneaky.zip", {name: song(make_audio, "mp3", "X", 1)})
 
-    job = upload_job(michael, (sneaky.name, sneaky.read_bytes()))
+    job = upload_job(miles, (sneaky.name, sneaky.read_bytes()))
 
     assert job["result"]["added"] == 1
     assert not (tmp_path / "escape.mp3").exists()
 
 
-def test_a_damaged_zip_is_reported(
-    michael: TestClient, make_audio: AudioFactory
-) -> None:
+def test_a_damaged_zip_is_reported(miles: TestClient, make_audio: AudioFactory) -> None:
     job = upload_job(
-        michael,
+        miles,
         ("broken.zip", b"PK\x03\x04 not really a zip"),
         ("walk.mp3", song(make_audio, "mp3", "Walk", 3)),
     )
@@ -227,18 +225,18 @@ def test_a_damaged_zip_is_reported(
 
 
 def test_a_job_that_breaks_the_database_session_is_shown_as_failed(
-    michael: TestClient, monkeypatch: pytest.MonkeyPatch
+    miles: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     def broken(context: jobs.JobContext) -> None:
         context.db.add(Job(kind=None))
         context.db.commit()
 
     monkeypatch.setitem(jobs.HANDLERS, "broken", broken)
-    app = michael.app
+    app = miles.app
     with Session(app.state.engine) as db:  # type: ignore[attr-defined]
         job = app.state.worker.submit(db, "broken", {}, member_id=1)  # type: ignore[attr-defined]
 
-    shown = michael.get(f"/api/jobs/{job.id}").json()
+    shown = miles.get(f"/api/jobs/{job.id}").json()
     assert shown["status"] == "failed"
     assert "NOT NULL" in shown["error"]
 
@@ -247,7 +245,7 @@ DAMAGED = "Couldn't read this audio file. It may be damaged."
 
 
 def test_one_bad_song_does_not_stop_an_import(
-    michael: TestClient,
+    miles: TestClient,
     make_audio: AudioFactory,
     settings: Settings,
     monkeypatch: pytest.MonkeyPatch,
@@ -270,7 +268,7 @@ def test_one_bad_song_does_not_stop_an_import(
         for n, name in enumerate(names, start=1)
     ]
 
-    job = upload_job(michael, *files)
+    job = upload_job(miles, *files)
 
     assert job["status"] == "done", job
     assert job["result"]["added"] == 2
@@ -278,41 +276,41 @@ def test_one_bad_song_does_not_stop_an_import(
         {"name": names[0], "reason": DAMAGED},
         {"name": names[2], "reason": "Something went wrong with this file."},
     ]
-    assert inbox(michael)["count"] == 2
+    assert inbox(miles)["count"] == 2
     assert len(files_under(settings.inbox_dir)) == 2
 
 
 def test_odd_track_numbers_are_left_out(
-    michael: TestClient, make_audio: AudioFactory
+    miles: TestClient, make_audio: AudioFactory
 ) -> None:
     files = [
         (f"{n}.flac", make_audio("flac", **{**WALK_OF_LIFE, "tracknumber": number}))
         for n, number in enumerate(("①", "²/9", "9" * 30))
     ]
 
-    job = upload_job(michael, *((name, path.read_bytes()) for name, path in files))
+    job = upload_job(miles, *((name, path.read_bytes()) for name, path in files))
 
     assert job["result"]["added"] == 3, job
-    (album,) = inbox(michael)["albums"]
+    (album,) = inbox(miles)["albums"]
     assert [t["track_number"] for t in album["tracks"]] == [None] * 3
 
 
 def test_a_cover_too_big_for_a_flac_is_passed_over(
-    michael: TestClient, make_audio: AudioFactory
+    miles: TestClient, make_audio: AudioFactory
 ) -> None:
     """A picture in a FLAC file can't be larger than 16 MB."""
     big = PNG + b"\0" * 17_000_000
 
     job = upload_job(
-        michael, ("a.flac", song(make_audio, "flac", "A", 1)), ("cover.png", big)
+        miles, ("a.flac", song(make_audio, "flac", "A", 1)), ("cover.png", big)
     )
 
     assert job["result"] == {"added": 1, "skipped": [], "ignored": []}
-    assert "No artwork" in inbox(michael)["albums"][0]["warnings"]
+    assert "No artwork" in inbox(miles)["albums"][0]["warnings"]
 
 
-def test_raw_aac_is_reported_as_unsupported(michael: TestClient) -> None:
-    job = upload_job(michael, ("walk.aac", b"\xff\xf1\x50\x80" + b"\0" * 64))
+def test_raw_aac_is_reported_as_unsupported(miles: TestClient) -> None:
+    job = upload_job(miles, ("walk.aac", b"\xff\xf1\x50\x80" + b"\0" * 64))
 
     assert job["result"]["skipped"] == [
         {"name": "walk.aac", "reason": "This audio format isn't supported."}
@@ -320,13 +318,13 @@ def test_raw_aac_is_reported_as_unsupported(michael: TestClient) -> None:
 
 
 def test_nothing_of_a_damaged_zip_is_imported(
-    michael: TestClient, make_audio: AudioFactory, tmp_path: Path, settings: Settings
+    miles: TestClient, make_audio: AudioFactory, tmp_path: Path, settings: Settings
 ) -> None:
     songs = {f"{n}.mp3": song(make_audio, "mp3", f"S{n}", n) for n in (1, 2)}
     data = bytearray(make_zip(tmp_path / "a.zip", songs).read_bytes())
     data[data.index(songs["2.mp3"]) + 1000] ^= 0xFF  # fails its checksum
 
-    job = upload_job(michael, ("album.zip", bytes(data)))
+    job = upload_job(miles, ("album.zip", bytes(data)))
 
     assert job["result"] == {
         "added": 0,

@@ -31,14 +31,14 @@ from songelier.storage.audio_files import TrackMetadata
 
 def test_only_admins_can_migrate(admin: TestClient) -> None:
     at = start(admin)
-    mette = other_device(admin, "mette")
+    maud = other_device(admin, "maud")
 
     for response in (
-        mette.get("/api/migrations/current"),
-        mette.post("/api/migrations", json={"folder": "Music"}),
-        mette.get(f"{at}/plan"),
-        mette.post(f"{at}/files", json={}),
-        mette.delete(at),
+        maud.get("/api/migrations/current"),
+        maud.post("/api/migrations", json={"folder": "Music"}),
+        maud.get(f"{at}/plan"),
+        maud.post(f"{at}/files", json={}),
+        maud.delete(at),
     ):
         assert response.status_code == 403
         assert response.json()["detail"] == "Only Admins can move music in."
@@ -50,7 +50,7 @@ def test_another_admin_sees_it_but_cannot_go_on_with_it(admin: TestClient) -> No
     anna = other_device(admin, "anna")
 
     seen = anna.get("/api/migrations/current").json()["migration"]
-    assert (seen["started_by"], seen["mine"], seen["files"]) == ("michael", False, 1)
+    assert (seen["started_by"], seen["mine"], seen["files"]) == ("miles", False, 1)
     assert plan_of(anna, at)["songs"] == 1
     assert anna.post(f"{at}/files", json={}).status_code == 403
     assert anna.patch(at, json={"skip_albums": ["x"]}).status_code == 403
@@ -65,15 +65,15 @@ def test_another_admin_sees_it_but_cannot_go_on_with_it(admin: TestClient) -> No
 
 
 def test_it_is_for_a_member_or_for_nobody(admin: TestClient) -> None:
-    at = start(admin, member_id=member_id(admin, "mette"))
+    at = start(admin, member_id=member_id(admin, "maud"))
 
     def chosen() -> int | None:
         return admin.get("/api/migrations/current").json()["migration"]["member_id"]
 
-    assert chosen() == member_id(admin, "mette")
+    assert chosen() == member_id(admin, "maud")
     assert admin.patch(at, json={"member_id": 99}).status_code == 400
     assert admin.patch(at, json={"skip_albums": []}).status_code == 200
-    assert chosen() == member_id(admin, "mette")
+    assert chosen() == member_id(admin, "maud")
     assert admin.patch(at, json={"member_id": None}).status_code == 200
     assert chosen() is None
 
@@ -81,10 +81,10 @@ def test_it_is_for_a_member_or_for_nobody(admin: TestClient) -> None:
 def test_removing_the_member_or_the_admin_keeps_the_migration(
     admin: TestClient,
 ) -> None:
-    start(admin, member_id=member_id(admin, "mette"))
+    start(admin, member_id=member_id(admin, "maud"))
     anna = other_device(admin, "anna")
 
-    for name in ("mette", "michael"):
+    for name in ("maud", "miles"):
         gone = anna.delete(f"/api/members/{member_id(anna, name)}")
         assert gone.status_code == 204, gone.text
 

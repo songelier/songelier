@@ -62,7 +62,7 @@ it('shows the Inbox as one list, where a split compilation is selected at once',
     if (url === '/api/me/preferences') saved.push(body)
     return Response.json({ count: 4, albums })
   })
-  useSessionStore().member = { username: 'michael', preferences: {} } as never
+  useSessionStore().member = { username: 'miles', preferences: {} } as never
   const page = mount(ImportView)
   await flushPromises()
   const titles = () => page.findAll('tbody .title').map((t) => t.text())

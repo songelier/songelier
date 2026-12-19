@@ -15,15 +15,15 @@ from songelier.storage.db import create_db_engine, upgrade_schema
 
 
 def test_a_discarded_tracks_id_is_never_used_again(
-    michael: TestClient, make_audio: AudioFactory
+    miles: TestClient, make_audio: AudioFactory
 ) -> None:
-    upload(michael, make_audio("mp3", **WALK_OF_LIFE))
-    (gone,) = inbox_ids(michael)
-    michael.post("/api/inbox/discard", json={"track_ids": [gone]})
+    upload(miles, make_audio("mp3", **WALK_OF_LIFE))
+    (gone,) = inbox_ids(miles)
+    miles.post("/api/inbox/discard", json={"track_ids": [gone]})
 
-    upload(michael, make_audio("mp3", **WALK_OF_LIFE))
+    upload(miles, make_audio("mp3", **WALK_OF_LIFE))
 
-    (new,) = inbox_ids(michael)
+    (new,) = inbox_ids(miles)
     assert new > gone
 
 
@@ -55,7 +55,7 @@ def test_the_schema_migration_to_stable_ids_keeps_everything(
         db.execute(
             text(
                 "INSERT INTO members (id, username, password_hash, admin, color,"
-                " theme, created_at) VALUES (1, 'michael', 'x', 1, 'blue', 'system',"
+                " theme, created_at) VALUES (1, 'miles', 'x', 1, 'blue', 'system',"
                 " '2026-01-01 00:00:00')"
             )
         )
