@@ -1,6 +1,10 @@
 // What the demo changes when the app starts.
+import { Info } from '@lucide/vue'
 import type { Router } from 'vue-router'
 
+import { added } from '@/additions'
+import CreditsDialog from './CreditsDialog.vue'
+import { showCredits } from './credits'
 import DemoImportView from './ImportView.vue'
 import WelcomeView from './WelcomeView.vue'
 
@@ -20,4 +24,7 @@ export function installDemo(router: Router): void {
   })
   // Nobody adds music: the Import page explains it instead (ImportExplained).
   router.addRoute({ path: '/import', name: 'import', component: DemoImportView })
+  // The credits the music's licences ask for: once by themselves, and a link.
+  added.links.push({ label: 'Music credits', icon: Info, action: showCredits })
+  added.layers.push(CreditsDialog)
 }

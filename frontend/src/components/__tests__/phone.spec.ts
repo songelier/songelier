@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
+import { Music } from '@lucide/vue'
 
 import ActionSheet from '../ActionSheet.vue'
 import AlbumBlocks from '../AlbumBlocks.vue'
@@ -9,6 +10,7 @@ import MenuButton, { type MenuItem } from '../MenuButton.vue'
 import NowPlaying from '../NowPlaying.vue'
 import SongList from '../SongList.vue'
 import TabBar from '../TabBar.vue'
+import { added } from '@/additions'
 import { isPhone } from '@/phone'
 import type { SongRow } from '@/music'
 import router from '@/router'
@@ -191,6 +193,22 @@ describe('TabBar', () => {
       'Log out',
     ])
     expect(await labels(false)).not.toContain('Members')
+  })
+
+  it('has what the build adds, after Import', async () => {
+    const action = vi.fn<() => void>()
+    added.links.push({ label: 'Music credits', icon: Music, action })
+    try {
+      const bar = mount(TabBar, { props: { memberName: 'anna' }, global: { plugins: [router] } })
+      await bar.get('button').trigger('click')
+      const item = bar.findAll('dialog li')[1]!
+      expect(item.text()).toBe('Music credits')
+
+      await item.get('button').trigger('click')
+      expect(action).toHaveBeenCalledOnce()
+    } finally {
+      added.links.length = 0
+    }
   })
 })
 

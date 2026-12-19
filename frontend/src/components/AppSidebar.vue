@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Music (My Library, the Collection and Import), then Playlists, laid out
+// Music (My Library, the Collection, Import and what the build adds), then Playlists, laid out
 // alike; the Member row sits quietly at the bottom. Songs dragged onto a Playlist are
 // added to it, and onto "New playlist" make a new one of them.
 import { ListMusic, Plus, Upload } from '@lucide/vue'
@@ -8,6 +8,7 @@ import { RouterLink, useRouter } from 'vue-router'
 
 import MemberRow from './MemberRow.vue'
 import MenuButton, { type MenuItem } from './MenuButton.vue'
+import { added } from '@/additions'
 import { carriesSongs, droppedSongs } from '@/dragSongs'
 import { useScopeLinks } from '@/scopeLinks'
 
@@ -116,6 +117,15 @@ function saveName(playlist: { id: number; name: string }) {
               {{ inboxCount }}<span class="sr-only"> waiting in your Inbox</span>
             </span>
           </RouterLink>
+        </li>
+        <li v-for="link in added.links" :key="link.label">
+          <button
+            class="flex w-full cursor-pointer items-center gap-2.5 rounded-lg px-3.5 py-[7px] text-left hover:bg-mist"
+            @click="link.action"
+          >
+            <component :is="link.icon" :size="16" aria-hidden="true" class="shrink-0" />
+            {{ link.label }}
+          </button>
         </li>
       </ul>
     </nav>

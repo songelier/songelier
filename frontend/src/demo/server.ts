@@ -5,6 +5,8 @@
 //   own POST /api/session with a password the browser never sees, and answers
 //   with the session cookie. 404 for anyone else.
 // - GET /demo/status.json: when the demo was put back last, and when next.
+// - GET /demo/credits.json: the music's credits, which CC BY and BY-SA ask for
+//   wherever the music is shown. They are kept with the music, in the demo's repo.
 
 export interface DemoStatus {
   /** ISO times. */
@@ -32,6 +34,29 @@ export async function demoStatus(): Promise<DemoStatus | null> {
     if (!response.ok) return null
     const status = (await response.json()) as DemoStatus
     return status.next_reset && status.last_reset ? status : null
+  } catch {
+    return null
+  }
+}
+
+export interface AlbumCredit {
+  album: string
+  artist: string
+  year?: number | null
+  licence: { name: string; url: string }
+  /** Where the Album comes from. */
+  source: string
+  /** Credits from inside the Album, such as the cover's artist. */
+  also?: { text: string; url?: string }[]
+}
+
+/** The credits, or null when they can't be had just now. */
+export async function demoCredits(): Promise<AlbumCredit[] | null> {
+  try {
+    const response = await fetch('/demo/credits.json')
+    if (!response.ok) return null
+    const credits = (await response.json()) as { albums?: AlbumCredit[] }
+    return Array.isArray(credits.albums) ? credits.albums : null
   } catch {
     return null
   }

@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
 
+import { added } from '@/additions'
 import { DEMO } from '@/demo'
+import CreditsDialog from '@/demo/CreditsDialog.vue'
 import { DEMO_BUILD, installDemo } from '@/demo/install'
 import DemoImportView from '@/demo/ImportView.vue'
 import WelcomeView from '@/demo/WelcomeView.vue'
@@ -12,7 +14,7 @@ describe('the demo build', () => {
     expect(DEMO).toBe(import.meta.env.MODE === 'demo')
   })
 
-  it('marks the page, welcomes visitors where they would log in, and explains Import', () => {
+  it('marks the page, welcomes visitors, explains Import, and adds the credits', () => {
     const LoginView = { template: '<form />' }
     const router = createRouter({
       history: createMemoryHistory(),
@@ -31,5 +33,7 @@ describe('the demo build', () => {
     expect(login.matched[0]!.components!.default).toBe(WelcomeView)
     expect(login.meta).toMatchObject({ bare: true, public: true })
     expect(router.resolve({ name: 'import' }).matched[0]!.components!.default).toBe(DemoImportView)
+    expect(added.links.map((l) => l.label)).toEqual(['Music credits'])
+    expect(added.layers).toEqual([CreditsDialog])
   })
 })

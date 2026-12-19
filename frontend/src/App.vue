@@ -15,6 +15,7 @@ import NowPlaying from '@/components/NowPlaying.vue'
 import PlayerBar from '@/components/PlayerBar.vue'
 import TabBar from '@/components/TabBar.vue'
 import UpNextPanel from '@/components/UpNextPanel.vue'
+import { added } from '@/additions'
 import { applyAppearance } from '@/member'
 import { isPhone } from '@/phone'
 import { useFeaturesStore } from '@/stores/features'
@@ -237,5 +238,6 @@ async function logOut() {
       :question="playlists.duplicates"
       @answer="playlists.answerDuplicates"
     />
+    <component :is="layer" v-for="(layer, i) in added.layers" :key="i" />
   </div>
 </template>

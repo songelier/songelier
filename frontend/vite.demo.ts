@@ -4,6 +4,10 @@
 // (git-ignored):
 //
 //   uv run songelier create-member john.doe --password "..." --color cobalt
+//
+// DEMO_CREDITS there names a credits.json, as the demo's repo makes it; without
+// one, the app says that the credits can't be loaded.
+import { readFile } from 'node:fs/promises'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Plugin } from 'vite'
 
@@ -11,12 +15,15 @@ const FAMILY = ['john.doe', 'jane.doe', 'tiny.doe']
 const BACKEND = 'http://127.0.0.1:8000'
 const HOUR = 60 * 60 * 1000
 
-export function demoServer(password: string | undefined): Plugin {
+export function demoServer(env: Record<string, string>): Plugin {
+  const password = env.DEMO_PASSWORD
+
   return {
     name: 'songelier-demo-server',
     configureServer(server) {
       server.middlewares.use('/demo', (req, res, next) => {
         if (req.method === 'GET' && req.url === '/status.json') return status(res)
+        if (req.method === 'GET' && req.url === '/credits.json') return credits(res)
         const login = req.url?.match(/^\/login\/([^/?]+)$/)
         if (req.method === 'POST' && login) return logIn(decodeURIComponent(login[1]!), res)
         next()
@@ -34,6 +41,14 @@ export function demoServer(password: string | undefined): Plugin {
         next_reset: new Date(last + HOUR).toISOString(),
       }),
     )
+  }
+
+  async function credits(res: ServerResponse) {
+    const file = env.DEMO_CREDITS
+    const json = file ? await readFile(file, 'utf8').catch(() => null) : null
+    if (!json) return answer(res, 404, 'Set DEMO_CREDITS in .env.demo.local.')
+    res.setHeader('Content-Type', 'application/json')
+    res.end(json)
   }
 
   /** Log in through the app's own login, and hand on its cookies. */

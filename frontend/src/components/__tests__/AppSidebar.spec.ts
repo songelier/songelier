@@ -1,9 +1,12 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
 
+import { Music } from '@lucide/vue'
+
 import AppSidebar from '../AppSidebar.vue'
+import { added } from '@/additions'
 import { useSessionStore } from '@/stores/session'
 
 const page = { template: '<div />' }
@@ -50,6 +53,21 @@ function setUp(playlists: { id: number; name: string }[] = []) {
 
 describe('AppSidebar', () => {
   beforeEach(() => setActivePinia(createPinia()))
+
+  it('has what the build adds, under Music', async () => {
+    const action = vi.fn<() => void>()
+    added.links.push({ label: 'Music credits', icon: Music, action })
+    try {
+      const { wrapper } = setUp()
+      const button = wrapper.get('nav[aria-label="Music"] li:last-child button')
+      expect(button.text()).toBe('Music credits')
+
+      await button.trigger('click')
+      expect(action).toHaveBeenCalledOnce()
+    } finally {
+      added.links.length = 0
+    }
+  })
 
   it('keeps the view and search when switching between My Library and the Collection', async () => {
     const { router, link } = setUp()

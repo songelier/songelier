@@ -6,6 +6,7 @@ import { computed, ref } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 
 import ActionSheet from './ActionSheet.vue'
+import { added } from '@/additions'
 import { useMemberMenu } from '@/memberMenu'
 import { useScopeLinks } from '@/scopeLinks'
 
@@ -36,6 +37,7 @@ const more = computed(() => [
     label: props.inboxCount ? `Import music (${props.inboxCount} in your Inbox)` : 'Import music',
     action: () => router.push({ name: 'import' }),
   },
+  ...added.links.map(({ label, action }) => ({ label, action })),
   ...memberMenu(props.admin, () => emit('logOut')),
 ])
 

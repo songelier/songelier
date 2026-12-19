@@ -14,7 +14,7 @@ export default defineConfig(({ mode }) => ({
     vueDevTools(),
     tailwindcss(),
     // The dev loop's stand-in for the demo's server.
-    mode === 'demo' && demoServer(loadEnv(mode, process.cwd(), '').DEMO_PASSWORD),
+    mode === 'demo' && demoServer(loadEnv(mode, process.cwd(), '')),
   ],
   // The public demo's build (src/demo/), with `--mode demo` or
   // VITE_SONGELIER_DEMO=true. A literal, so any other build leaves the demo out.
