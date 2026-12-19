@@ -1,8 +1,9 @@
 <script setup lang="ts">
 // Settings' "Phone apps": what to log in to an OpenSubsonic phone app with: the
 // server address, the username, and an API key as the password. A new key is
-// shown once; revoking one stops it at once.
-import { onMounted, ref } from 'vue'
+// shown once; revoking one stops it at once. A Member has at most as many keys
+// as the server allows.
+import { computed, onMounted, ref } from 'vue'
 
 import { lastUsed } from '@/member'
 import { type ApiKey, useApiKeysStore } from '@/stores/apiKeys'
@@ -25,6 +26,16 @@ const busy = ref(false)
 const made = ref<{ name: string; key: string } | null>(null)
 const copied = ref<'address' | 'key' | null>(null)
 const revoking = ref<ApiKey | null>(null)
+
+/** Why no more keys can be made, as the server says it; null while there is room. */
+const full = computed(() => {
+  const most = features.maxApiKeys
+  const count = keys.keys.length
+  if (most === null || count < most) return null
+  const have = count === 1 ? '1 key' : `${count} keys`
+  const allowed = count === most ? 'the most allowed' : `and ${most} is the most allowed`
+  return `You have ${have}, ${allowed}. Revoke one you no longer use before making another.`
+})
 
 async function create() {
   busy.value = true
@@ -121,12 +132,16 @@ async function revoke() {
           placeholder="Which phone? Such as My iPhone"
           maxlength="60"
           required
+          :disabled="full !== null"
         />
       </div>
-      <BaseButton type="submit" :disabled="busy || !name.trim()" class="h-12"
+      <BaseButton type="submit" :disabled="busy || full !== null || !name.trim()" class="h-12"
         >Create key</BaseButton
       >
     </form>
+    <p v-if="features.phoneApps && full" class="text-[15px] text-muted" data-testid="full">
+      {{ full }}
+    </p>
 
     <ul v-if="keys.keys.length" class="flex flex-col divide-y divide-line" aria-label="API keys">
       <li v-for="key in keys.keys" :key="key.id" class="flex items-center gap-3 py-2.5">

@@ -118,6 +118,38 @@ describe('PhoneApps', () => {
     wrapper.unmount()
   })
 
+  it('makes no more keys at the cap, and has room again after a revoke', async () => {
+    useFeaturesStore().maxApiKeys = 1
+    const wrapper = mount(PhoneApps, { attachTo: document.body })
+    await flushPromises()
+
+    expect(wrapper.get('[data-testid="full"]').text()).toBe(
+      'You have 1 key, the most allowed. Revoke one you no longer use before making another.',
+    )
+    expect(wrapper.get('input').attributes('disabled')).toBeDefined()
+    expect(button(wrapper, 'Create key').attributes('disabled')).toBeDefined()
+
+    await button(wrapper, 'Revoke…').trigger('click')
+    await button(wrapper, 'Revoke key').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.find('[data-testid="full"]').exists()).toBe(false)
+    expect(wrapper.get('input').attributes('disabled')).toBeUndefined()
+    wrapper.unmount()
+  })
+
+  it('says how many keys there are when there are more than allowed', async () => {
+    useFeaturesStore().maxApiKeys = 1
+    stubServer(() => Response.json([iPad, { ...iPad, id: 2, name: 'Car' }]))
+    const wrapper = mount(PhoneApps, { attachTo: document.body })
+    await flushPromises()
+
+    expect(wrapper.get('[data-testid="full"]').text()).toBe(
+      'You have 2 keys, and 1 is the most allowed. Revoke one you no longer use before making another.',
+    )
+    wrapper.unmount()
+  })
+
   it('says when a key no longer works, and when phone apps are off', async () => {
     stubServer(() => Response.json([{ ...iPad, works: false }]))
     const wrapper = mount(PhoneApps, { attachTo: document.body })

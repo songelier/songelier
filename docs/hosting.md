@@ -107,6 +107,7 @@ echo "SONGELIER_SECRET_KEY=$(openssl rand -base64 32)" >> .env
 - **Keep it with the server's setup,** somewhere you can get it back from, and not in the folder with the backups: whoever has both can read the API keys.
 - **Each instance has its own.**
 - **With another secret the API keys stop working.** Everyone then makes new ones in Settings. If you lose it, nothing else is lost.
+- **Each Member can have up to 20 keys.** `SONGELIER_MAX_API_KEYS` sets another number, at least 1. Keys over it keep working, but their Member makes no more until they have revoked enough.
 - **API keys from before this version** are encrypted when the app first starts with the secret, and keep working. Backups from before still hold them readable, until the nightly backups have replaced them (14 nights, unless you changed that). Delete copies that you keep elsewhere, or have everyone make new keys.
 
 ## Email

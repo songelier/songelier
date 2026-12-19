@@ -13,7 +13,7 @@ import secrets
 from collections.abc import Callable, Iterable
 from datetime import timedelta
 
-from sqlalchemy import Engine, select, text
+from sqlalchemy import Engine, func, select, text
 from sqlalchemy.orm import Session
 
 from songelier.errors import NotFound, Refused
@@ -118,11 +118,28 @@ def keys_of(db: Session, member: Member) -> list[ApiKey]:
     )
 
 
-def new_key(db: Session, vault: Vault, member: Member, name: str) -> tuple[ApiKey, str]:
+def too_many_keys(count: int, most: int) -> str:
+    """Why a Member with this many keys can't make another."""
+    keys = "1 key" if count == 1 else f"{count} keys"
+    allowed = "the most allowed" if count == most else f"and {most} is the most allowed"
+    return (
+        f"You have {keys}, {allowed}."
+        " Revoke one you no longer use before making another."
+    )
+
+
+def new_key(
+    db: Session, vault: Vault, member: Member, name: str, most: int
+) -> tuple[ApiKey, str]:
     """Make a key for a phone app, and commit. Gives the key itself too, the
-    only time it can be shown."""
+    only time it can be shown. A Member with `most` keys or more gets none."""
     if not vault.on:
         raise Refused(PHONE_APPS_OFF)
+    count = db.scalar(
+        select(func.count()).select_from(ApiKey).where(ApiKey.member_id == member.id)
+    )
+    if count is not None and count >= most:
+        raise Refused(too_many_keys(count, most))
     key = secrets.token_urlsafe(32)
     api_key = ApiKey(member_id=member.id, name=name, encrypted_key=vault.encrypt(key))
     db.add(api_key)

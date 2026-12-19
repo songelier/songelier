@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Response, status
 from pydantic import BaseModel, Field
 
 from songelier.api.auth import CurrentMember, current_member
-from songelier.deps import Db, VaultDep
+from songelier.deps import Db, SettingsDep, VaultDep
 from songelier.people import api_keys
 from songelier.people.vault import Vault
 from songelier.storage.models import ApiKey
@@ -49,14 +49,18 @@ def list_keys(member: CurrentMember, db: Db, vault: VaultDep) -> list[ApiKeyOut]
 
 @router.post("", status_code=status.HTTP_201_CREATED)
 def create_key(
-    body: NewApiKey, member: CurrentMember, db: Db, vault: VaultDep
+    body: NewApiKey,
+    member: CurrentMember,
+    db: Db,
+    vault: VaultDep,
+    settings: SettingsDep,
 ) -> CreatedApiKey:
     """Make a key for a phone app. The answer holds the key, the only time it
-    is ever shown."""
+    is ever shown. Refused when the Member has as many as the settings allow."""
     name = body.name.strip()
     if vault.on and not name:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Name the key.")
-    api_key, key = api_keys.new_key(db, vault, member, name)
+    api_key, key = api_keys.new_key(db, vault, member, name, settings.max_api_keys)
     return CreatedApiKey(**_out(vault, api_key).model_dump(), key=key)
 
 

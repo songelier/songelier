@@ -124,6 +124,9 @@ class Settings:
     # What the API keys in the database are encrypted with (people/vault.py). Without
     # it, phone apps are off.
     secret_key: str | None = field(default=None, repr=False)
+    # The most API keys one Member may have. Keys over it keep working; the
+    # Member makes no more until they are under it.
+    max_api_keys: int = 20
     # Serve the API's documentation at /docs, for development.
     api_docs: bool = False
     # Run background jobs at once, inside the request that queues them. For
@@ -139,6 +142,8 @@ class Settings:
                 f"{ENV_PREFIX}SECRET_KEY needs at least {MIN_SECRET_KEY_LENGTH}"
                 " characters. Make one with: openssl rand -base64 32"
             )
+        if self.max_api_keys < 1:
+            raise SettingsError(f"{ENV_PREFIX}MAX_API_KEYS needs to be at least 1.")
 
     @classmethod
     def from_env(cls) -> Settings:
@@ -174,6 +179,7 @@ class Settings:
             public_address=public_address,
             mail=_mail_from_env(public_address),
             secret_key=os.environ.get(ENV_PREFIX + "SECRET_KEY", "").strip() or None,
+            max_api_keys=int(os.environ.get(ENV_PREFIX + "MAX_API_KEYS", 20)),
             api_docs=os.environ.get(ENV_PREFIX + "API_DOCS") == "true",
             lookup_contact=os.environ.get(ENV_PREFIX + "LOOKUP_CONTACT") or None,
         )
