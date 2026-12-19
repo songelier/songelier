@@ -74,7 +74,7 @@ MAILTO=you@example.com
 
 An update that fails is put back, and the mail shows what went wrong. If the server can't send mail, look at `songelier-instances list` now and then.
 
-Images come from `ghcr.io/songelier/songelier`. While that is private, the server has to log in to it once, with `docker login ghcr.io` and a GitHub token that may only read packages (`read:packages`).
+Images come from `ghcr.io/songelier/songelier`, which anyone can pull without logging in.
 
 ### Removing
 
