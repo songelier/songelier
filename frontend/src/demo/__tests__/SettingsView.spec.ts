@@ -9,11 +9,19 @@ import { useSessionStore } from '@/stores/session'
 import SettingsView from '@/views/SettingsView.vue'
 
 const next = new Date(2026, 11, 19, 17, 0)
+let asked: string[] = []
 
 async function open(page: typeof SettingsView, status: Response | null) {
+  asked = []
   stubServer((_method, url) => {
+    asked.push(url)
     if (url === '/demo/status.json') return status ?? new Response(null, { status: 404 })
     if (url === '/api/features') return Response.json({ phone_apps: true, mail: false })
+    if (url === '/api/me/logins')
+      return Response.json([
+        { id: 1, device: 'Firefox on Linux', here: true, last_used_at: next.toISOString() },
+        { id: 2, device: 'Chrome on Mac', here: false, last_used_at: next.toISOString() },
+      ])
     return Response.json([])
   })
   useSessionStore().member = {
@@ -61,11 +69,22 @@ describe('Settings in the demo', () => {
     expect(note.text()).toContain('Everyone visiting as this Member sees the same keys')
   })
 
+  it("shows no other visitors' devices, and says why", async () => {
+    const page = await open(DemoSettingsView, null)
+
+    expect(page.get('#logins').text()).toBe("Where you're logged in")
+    expect(page.text()).toContain('shares its logins')
+    expect(page.find('[aria-label="Devices"]').exists()).toBe(false)
+    expect(page.text()).not.toContain('Chrome on Mac')
+    expect(asked).not.toContain('/api/me/logins')
+  })
+
   it('leaves the normal Settings as they are', async () => {
     const page = await open(SettingsView, null)
 
     expect(page.findAll('input[type="password"]').length).toBeGreaterThan(0)
     expect(page.find('[data-testid="demo-keys"]').exists()).toBe(false)
     expect(page.find('#account').exists()).toBe(false)
+    expect(page.get('[aria-label="Devices"]').text()).toContain('Chrome on Mac')
   })
 })

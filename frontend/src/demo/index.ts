@@ -11,7 +11,8 @@
 //   own Settings, and the music credits
 // - views/ImportView.vue: the drop zone is the default of the `intake` slot
 // - views/SettingsView.vue: the password and email forms are the default of the
-//   `account` slot, and `phone-apps-note` goes into PhoneApps.vue's `note`
+//   `account` slot, "Where you're logged in" of the `logins` slot, and
+//   `phone-apps-note` goes into PhoneApps.vue's `note`
 // - additions.ts: the "Music credits" link (in the sidebar and a phone's More) and
 //   the credits dialog, which App.vue shows
 //

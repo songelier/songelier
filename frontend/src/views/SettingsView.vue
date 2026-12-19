@@ -15,7 +15,7 @@ import { useLoginsStore } from '@/stores/logins'
 import { usePreferencesStore } from '@/stores/preferences'
 import { useSessionStore } from '@/stores/session'
 
-defineSlots<{ account?(): unknown; 'phone-apps-note'?(): unknown }>()
+defineSlots<{ account?(): unknown; logins?(): unknown; 'phone-apps-note'?(): unknown }>()
 
 const session = useSessionStore()
 const features = useFeaturesStore()
@@ -287,7 +287,7 @@ async function changePassword() {
       </form>
     </slot>
 
-    <LoggedInDevices />
+    <slot name="logins"><LoggedInDevices /></slot>
   </div>
 
   <AppDialog v-if="confirmingReset" title="Reset your views?" @close="confirmingReset = false">
