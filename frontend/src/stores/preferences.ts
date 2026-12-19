@@ -6,7 +6,7 @@ import { defineStore } from 'pinia'
 import { computed } from 'vue'
 
 import { api } from '@/api'
-import { COLUMNS, type ColumnKey, type ColumnList, defaultColumns } from '@/columns'
+import { COLUMN_LISTS, COLUMNS, type ColumnKey, type ColumnList, defaultColumns } from '@/columns'
 import type { ViewSort } from '@/music'
 import type { BrowseView } from './browse'
 import { useSessionStore } from './session'
@@ -23,9 +23,56 @@ interface Preferences {
   sort?: Record<string, ViewSort>
 }
 
+const VIEWS: readonly unknown[] = ['songs', 'albums', 'artists'] satisfies BrowseView[]
+const INBOX_VIEWS: readonly unknown[] = ['albums', 'songs'] satisfies InboxView[]
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function isColumn(key: unknown): key is ColumnKey {
+  return typeof key === 'string' && Object.hasOwn(COLUMNS, key)
+}
+
+/**
+ * The preferences as stored, with only what has the shape saved here: the
+ * server keeps whatever it is sent, so an old or broken value, or one sent by
+ * hand, is left out, and its default is used instead.
+ */
+export function readable(stored: unknown): Preferences {
+  const raw = isRecord(stored) ? stored : {}
+  const found: Preferences = {}
+  if (VIEWS.includes(raw.view)) found.view = raw.view as BrowseView
+  if (INBOX_VIEWS.includes(raw.inbox_view)) found.inbox_view = raw.inbox_view as InboxView
+  // Only the lists there are, so no other key is copied.
+  if (isRecord(raw.columns)) {
+    const columns: Record<string, ColumnKey[]> = {}
+    for (const list of COLUMN_LISTS) {
+      const keys = raw.columns[`${list}.wide`]
+      if (Array.isArray(keys)) columns[`${list}.wide`] = [...new Set(keys.filter(isColumn))]
+    }
+    found.columns = columns
+  }
+  if (isRecord(raw.sort)) {
+    const sort: Record<string, ViewSort> = {}
+    for (const list of COLUMN_LISTS) {
+      const state = raw.sort[list]
+      if (
+        isRecord(state) &&
+        (isColumn(state.key) || state.key === 'position') &&
+        typeof state.descending === 'boolean'
+      )
+        sort[list] = { key: state.key, descending: state.descending }
+    }
+    found.sort = sort
+  }
+  return found
+}
+
 export const usePreferencesStore = defineStore('preferences', () => {
   const session = useSessionStore()
-  const saved = computed(() => (session.member?.preferences ?? {}) as Preferences)
+  // Saving starts from these, so a change also puts right what was wrong.
+  const saved = computed(() => readable(session.member?.preferences))
 
   function save(changes: Record<string, unknown>): void {
     const member = session.member
@@ -37,7 +84,7 @@ export const usePreferencesStore = defineStore('preferences', () => {
   }
 
   function columns(list: ColumnList): ColumnKey[] {
-    const chosen = (saved.value.columns?.[`${list}.wide`] ?? []).filter((k) => k in COLUMNS)
+    const chosen = saved.value.columns?.[`${list}.wide`] ?? []
     if (!chosen.length) return defaultColumns(list)
     return chosen.includes('title') ? chosen : ['title', ...chosen]
   }

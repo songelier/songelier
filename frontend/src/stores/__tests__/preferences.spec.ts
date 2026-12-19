@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 
+import { defaultColumns } from '@/columns'
 import { usePreferencesStore } from '../preferences'
 import { useSessionStore } from '../session'
 import { stubServer } from './fakeServer'
@@ -80,6 +81,70 @@ describe('preferences store', () => {
     preferences.setView('songs')
     expect(useSessionStore().member!.preferences).toEqual({
       sort: { collection: { key: 'plays', descending: true } },
+    })
+  })
+
+  it('uses the defaults for whatever has another shape than it saves', () => {
+    for (const wrong of [5, 'everything', null, true, [], {}]) {
+      logIn({
+        view: wrong,
+        inbox_view: wrong,
+        columns: { 'library.wide': wrong, 'collection.wide': [wrong, 'nonsense', 'constructor'] },
+        sort: { library: wrong, collection: { key: wrong, descending: false } },
+      })
+      const preferences = usePreferencesStore()
+
+      expect(preferences.view).toBe('songs')
+      expect(preferences.inboxView).toBe('albums')
+      expect(preferences.columns('library')).toEqual(defaultColumns('library'))
+      expect(preferences.columns('collection')).toEqual(defaultColumns('collection'))
+      expect(preferences.sortOf('library')).toBeUndefined()
+      expect(preferences.sortOf('collection')).toBeUndefined()
+    }
+    for (const wrong of [5, 'x', null, [['title']]]) {
+      logIn({ columns: wrong, sort: wrong })
+      expect(usePreferencesStore().columns('library')).toEqual(defaultColumns('library'))
+      expect(usePreferencesStore().sortOf('library')).toBeUndefined()
+    }
+    logIn(5 as unknown as Record<string, unknown>)
+    expect(usePreferencesStore().view).toBe('songs')
+  })
+
+  it('keeps what fits of a list, and saves it put right', () => {
+    const server = stubServer(() => Response.json({}))
+    // As the server answers: a key such as __proto__ is the stored object's own.
+    logIn(
+      JSON.parse(`{
+        "columns": {
+          "library.wide": ["artist", "nonsense", "artist", 7, "album"],
+          "collection.wide": "artist",
+          "__proto__": ["title"],
+          "library.narrow": ["title"]
+        },
+        "sort": {
+          "playlists": { "key": "position", "descending": true },
+          "library": { "key": "artist" }
+        }
+      }`),
+    )
+    const preferences = usePreferencesStore()
+
+    expect(preferences.columns('library')).toEqual(['title', 'artist', 'album'])
+    expect(preferences.sortOf('playlists')).toEqual({ key: 'position', descending: true })
+    expect(preferences.sortOf('library')).toBeUndefined()
+
+    preferences.setColumns('playlists', ['title', 'plays'])
+    preferences.setSort('collection', { key: 'plays', descending: false })
+
+    const [columns, sort] = server.mock.calls.map(([, init]) => JSON.parse(init!.body as string))
+    expect(columns).toEqual({
+      columns: { 'library.wide': ['artist', 'album'], 'playlists.wide': ['title', 'plays'] },
+    })
+    expect(sort).toEqual({
+      sort: {
+        playlists: { key: 'position', descending: true },
+        collection: { key: 'plays', descending: false },
+      },
     })
   })
 

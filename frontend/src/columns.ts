@@ -23,7 +23,8 @@ export const COLUMNS: Record<ColumnKey, { label: string; numeric?: boolean }> = 
 export const COLUMN_ORDER = Object.keys(COLUMNS) as ColumnKey[]
 
 /** Which song lists keep their own columns: one setting for all Playlists. */
-export type ColumnList = 'library' | 'collection' | 'playlists'
+export const COLUMN_LISTS = ['library', 'collection', 'playlists'] as const
+export type ColumnList = (typeof COLUMN_LISTS)[number]
 
 export function defaultColumns(list: ColumnList): ColumnKey[] {
   const common: ColumnKey[] = ['title', 'seconds', 'artist', 'album', 'rating', 'plays']
