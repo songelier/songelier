@@ -6,6 +6,7 @@ import { ref } from 'vue'
 
 import { api, ApiError } from '@/api'
 import type { SongRow } from '@/music'
+import { inParts } from '@/parts'
 import { addedToLibrary } from './songChanges'
 import { type OwnData, toSongRow, type TrackRow, UNREACHABLE } from './trackList'
 
@@ -41,8 +42,10 @@ export interface DuplicateQuestion {
 export const NEW_PLAYLIST = 'New Playlist'
 
 function failure(error: unknown, fallback: string): string {
-  if (error instanceof ApiError) return error.status === 404 ? 'That Playlist is gone.' : fallback
-  return UNREACHABLE
+  if (!(error instanceof ApiError)) return UNREACHABLE
+  if (error.status === 404) return 'That Playlist is gone.'
+  // Such as a Playlist with no room for more songs.
+  return error.status === 400 ? error.message : fallback
 }
 
 export const usePlaylistsStore = defineStore('playlists', () => {
@@ -116,13 +119,23 @@ export const usePlaylistsStore = defineStore('playlists', () => {
     }
   }
 
+  /** A new Playlist, with songs; a big selection goes in parts, the first
+   * making the Playlist. */
   async function create(name: string, trackIds: number[] = []): Promise<OpenPlaylist | null> {
-    const made = await change(
-      '/playlists',
-      { name, track_ids: trackIds },
-      "Couldn't make the Playlist.",
-    )
-    if (made) addedToLibrary(trackIds)
+    const [first, ...rest] = inParts(trackIds)
+    let made = await change('/playlists', { name, track_ids: first }, "Couldn't make the Playlist.")
+    if (made) addedToLibrary(first!)
+    for (const part of rest) {
+      if (!made) break
+      const more = await change(
+        `/playlists/${made.id}/add`,
+        { track_ids: part },
+        "Couldn't add the songs.",
+      )
+      if (!more) break
+      made = more
+      addedToLibrary(part)
+    }
     return made
   }
 
@@ -188,25 +201,40 @@ export const usePlaylistsStore = defineStore('playlists', () => {
       if (choice === 'skip') trackIds = trackIds.filter((t) => !present.has(t))
       if (!trackIds.length) return null
     }
-    const body = { track_ids: trackIds, before: before && Number(before) }
-    const added = await change(`/playlists/${id}/add`, body, "Couldn't add the songs.")
-    if (added) addedToLibrary(trackIds)
+    // In parts, each above the same entry, so they keep their order.
+    let added: OpenPlaylist | null = null
+    for (const part of inParts(trackIds)) {
+      const body = { track_ids: part, before: before && Number(before) }
+      added = await change(`/playlists/${id}/add`, body, "Couldn't add the songs.")
+      if (!added) break
+      addedToLibrary(part)
+    }
     return added
   }
 
-  function removeEntries(id: number, entryIds: string[]): Promise<OpenPlaylist | null> {
-    const body = { entry_ids: entryIds.map(Number) }
-    return change(`/playlists/${id}/remove`, body, "Couldn't remove the songs.")
+  async function removeEntries(id: number, entryIds: string[]): Promise<OpenPlaylist | null> {
+    let changed: OpenPlaylist | null = null
+    for (const part of inParts(entryIds.map(Number))) {
+      const body = { entry_ids: part }
+      changed = await change(`/playlists/${id}/remove`, body, "Couldn't remove the songs.")
+      if (!changed) break
+    }
+    return changed
   }
 
   /** Move entries, keeping their order, above another entry or to the end. */
-  function move(
+  async function move(
     id: number,
     entryIds: string[],
     before: string | null,
   ): Promise<OpenPlaylist | null> {
-    const body = { entry_ids: entryIds.map(Number), before: before && Number(before) }
-    return change(`/playlists/${id}/move`, body, "Couldn't move the songs.")
+    let changed: OpenPlaylist | null = null
+    for (const part of inParts(entryIds.map(Number))) {
+      const body = { entry_ids: part, before: before && Number(before) }
+      changed = await change(`/playlists/${id}/move`, body, "Couldn't move the songs.")
+      if (!changed) break
+    }
+    return changed
   }
 
   /** A rating, mark or play count changed: show it on every copy of the song. */

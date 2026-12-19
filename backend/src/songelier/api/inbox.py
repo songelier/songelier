@@ -78,6 +78,7 @@ def edit_tags(
     max_body_size=MAX_COVER_UPLOAD,
 )
 def set_artwork(
+    # Starlette reads at most 1,000 fields of a form, so at most 1,000 songs.
     track_ids: Annotated[list[int], Form()],
     image: UploadFile,
     member: CurrentMember,

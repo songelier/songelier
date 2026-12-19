@@ -28,6 +28,9 @@ from songelier.storage.models import (
 )
 
 LONGEST_NAME = 200
+# The most songs a Playlist holds, so it stays quick to open and to change. One
+# brought in by a Migration may hold more, but grows no further.
+LONGEST_PLAYLIST = 10_000
 
 
 def own_playlist(db: Session, member: Member, playlist_id: int) -> Playlist:
@@ -119,6 +122,13 @@ def add_songs_to(
     entries = playlist_entries(db, playlist)
     if before is not None:
         _check_in(entries, [before])
+    room = LONGEST_PLAYLIST - len(entries)
+    if len(track_ids) > room:
+        left = f"room for {room:,} more" if room > 0 else "no room for more"
+        raise Refused(
+            f"A Playlist holds at most {LONGEST_PLAYLIST:,} songs, "
+            f"and this one has {left}."
+        )
     add_to_library(db, member, track_ids)
     new = [
         PlaylistEntry(

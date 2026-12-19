@@ -4,6 +4,7 @@
 // to show a change. Actions return an error, or null.
 import { api, ApiError } from '@/api'
 import { coverVersion, type SongRow } from '@/music'
+import { inParts } from '@/parts'
 import { useBrowseStores, useLibraryArtistsStore } from './browse'
 import { usePlayerStore } from './player'
 import { usePlaylistsStore } from './playlists'
@@ -27,27 +28,41 @@ function everyCopy(): SongRow[][] {
 // --- My Library ---------------------------------------------------------------
 
 export async function addToLibrary(ids: number[]): Promise<string | null> {
+  const added: number[] = []
   try {
-    await api('/library/add', { method: 'POST', body: { track_ids: ids } })
+    for (const part of inParts(ids)) {
+      await api('/library/add', { method: 'POST', body: { track_ids: part } })
+      added.push(...part)
+    }
   } catch {
     return UNREACHABLE
+  } finally {
+    if (added.length) addedToLibrary(added)
   }
-  addedToLibrary(ids)
   return null
 }
 
 export async function removeFromLibrary(ids: number[]): Promise<string | null> {
+  const removed: number[] = []
   try {
-    await api('/library/remove', { method: 'POST', body: { track_ids: ids } })
+    for (const part of inParts(ids)) {
+      await api('/library/remove', { method: 'POST', body: { track_ids: part } })
+      removed.push(...part)
+    }
   } catch {
     return UNREACHABLE
+  } finally {
+    if (removed.length) showRemoved(removed)
   }
+  return null
+}
+
+function showRemoved(ids: number[]): void {
   for (const list of everyTrackList()) list.noteRemoved(ids)
   void useLibraryArtistsStore().reload()
   usePlayerStore().noteRemoved(ids)
   // The server took them out of my Playlists too.
   void usePlaylistsStore().reload()
-  return null
 }
 
 /** Add every song of an Album or artist to my Library. */

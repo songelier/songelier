@@ -1,6 +1,7 @@
 """The HTTP API seam: a Member's own Playlists. A Playlist only ever holds
 Tracks from its Member's Library, in the order chosen, repeats allowed."""
 
+import pytest
 from conftest import (
     WALK_OF_LIFE,
     AudioFactory,
@@ -13,6 +14,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import delete, text
 from sqlalchemy.orm import Session
 
+from songelier.music import playlists
 from songelier.storage.models import Member
 
 
@@ -253,3 +255,35 @@ def test_moving_songs_above_an_entry_that_cannot_exist_is_refused(
     )
 
     assert response.status_code == 400
+
+
+def test_a_playlist_holds_only_so_many_songs(
+    miles: TestClient, make_audio: AudioFactory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """So that it stays quick to open and to change (#61)."""
+    monkeypatch.setattr(playlists, "LONGEST_PLAYLIST", 3)
+    a, b = songs(miles, make_audio, "A", "B")
+    playlist = create(miles, "Mix", [a, b])
+    add = f"/api/playlists/{playlist['id']}/add"
+
+    too_many = miles.post(add, json={"track_ids": [a, b]})
+    post(miles, add, {"track_ids": [a]})
+    full = miles.post(add, json={"track_ids": [b]})
+
+    assert too_many.status_code == full.status_code == 400
+    assert too_many.json()["detail"] == (
+        "A Playlist holds at most 3 songs, and this one has room for 1 more."
+    )
+    assert full.json()["detail"] == (
+        "A Playlist holds at most 3 songs, and this one has no room for more."
+    )
+    assert titles(miles.get(f"/api/playlists/{playlist['id']}").json()) == [
+        "A",
+        "B",
+        "A",
+    ]
+    long = miles.post("/api/playlists", json={"name": "Long", "track_ids": [a] * 4})
+    assert long.status_code == 400
+    assert [p["name"] for p in miles.get("/api/playlists").json()["playlists"]] == [
+        "Mix"
+    ]

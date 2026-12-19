@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 
 from songelier.errors import Refused
 from songelier.jobs import JobContext, Worker, handles
+from songelier.music.track_lists import SongIds
 from songelier.music.tracks import columns_of, metadata_of
 from songelier.storage.audio_files import (
     MAX_IMAGE_BYTES,
@@ -59,7 +60,7 @@ class TagChanges(BaseModel):
 
 
 class TagEdit(BaseModel):
-    track_ids: list[int]
+    track_ids: SongIds
     changes: TagChanges
 
 

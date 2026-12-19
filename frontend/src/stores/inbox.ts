@@ -3,6 +3,7 @@ import { defineStore } from 'pinia'
 
 import { api, ApiError, uploadRefusal } from '@/api'
 import type { SongRow } from '@/music'
+import { inParts, MOST_IN_A_FORM } from '@/parts'
 import { isActive, useJobsStore, type Job } from './jobs'
 import { songsDiscarded } from './songChanges'
 
@@ -152,9 +153,10 @@ export const useInboxStore = defineStore('inbox', () => {
    */
   async function editTags(ids: number[], changes: TagChanges): Promise<string | null> {
     try {
-      jobs.follow(
-        await api<Job>('/inbox/edit', { method: 'POST', body: { track_ids: ids, changes } }),
-      )
+      for (const part of inParts(ids)) {
+        const body = { track_ids: part, changes }
+        jobs.follow(await api<Job>('/inbox/edit', { method: 'POST', body }))
+      }
       return null
     } catch (error) {
       return message(error, "Couldn't save the changes.")
@@ -163,11 +165,13 @@ export const useInboxStore = defineStore('inbox', () => {
 
   /** Make a JPEG or PNG the cover of Inbox songs. A job writes the files. */
   async function setArtwork(ids: number[], image: File): Promise<string | null> {
-    const form = new FormData()
-    for (const id of ids) form.append('track_ids', String(id))
-    form.append('image', image)
     try {
-      jobs.follow(await api<Job>('/inbox/artwork', { method: 'POST', body: form }))
+      for (const part of inParts(ids, MOST_IN_A_FORM)) {
+        const form = new FormData()
+        for (const id of part) form.append('track_ids', String(id))
+        form.append('image', image)
+        jobs.follow(await api<Job>('/inbox/artwork', { method: 'POST', body: form }))
+      }
       return null
     } catch (error) {
       return uploadRefusal(error) ?? message(error, "Couldn't save the cover.")
@@ -176,8 +180,10 @@ export const useInboxStore = defineStore('inbox', () => {
 
   async function discard(ids: number[]): Promise<string | null> {
     try {
-      await api('/inbox/discard', { method: 'POST', body: { track_ids: ids } })
-      songsDiscarded(ids)
+      for (const part of inParts(ids)) {
+        await api('/inbox/discard', { method: 'POST', body: { track_ids: part } })
+        songsDiscarded(part)
+      }
       return null
     } catch (error) {
       return message(error, "Couldn't discard the songs.")
@@ -189,12 +195,14 @@ export const useInboxStore = defineStore('inbox', () => {
   /** Start adding songs to the Collection. A job moves their files. */
   async function addToCollection(ids: number[]): Promise<string | null> {
     try {
-      const job = await api<Job>('/inbox/add-to-collection', {
-        method: 'POST',
-        body: { track_ids: ids },
-      })
-      idsOfAddJob.value[job.id] = ids
-      jobs.follow(job)
+      for (const part of inParts(ids)) {
+        const job = await api<Job>('/inbox/add-to-collection', {
+          method: 'POST',
+          body: { track_ids: part },
+        })
+        idsOfAddJob.value[job.id] = part
+        jobs.follow(job)
+      }
       return null
     } catch (error) {
       await load()

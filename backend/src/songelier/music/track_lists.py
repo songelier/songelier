@@ -12,9 +12,9 @@ players.
 import re
 from datetime import datetime
 from enum import StrEnum
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import (
     ColumnElement,
     Select,
@@ -32,6 +32,12 @@ from sqlalchemy.orm import Session
 
 from songelier.storage.audio_files import COMPILATIONS
 from songelier.storage.models import LibraryEntry, Member, Track
+
+# The most songs one request may name: far more than a person picks by hand, and
+# few enough that the work for them stays small, as each song added to a Playlist
+# takes the server a few KB. The web app sends a bigger selection in parts.
+MOST_AT_ONCE = 10_000
+SongIds = Annotated[list[int], Field(max_length=MOST_AT_ONCE)]
 
 SortKey = Literal[
     "title",

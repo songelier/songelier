@@ -19,7 +19,7 @@ from songelier.music.playlists import (
     remove_entries_from,
     rename,
 )
-from songelier.music.track_lists import TrackRow
+from songelier.music.track_lists import SongIds, TrackRow
 from songelier.storage.models import Member, Playlist
 
 router = APIRouter(prefix="/api/playlists", dependencies=[Depends(current_member)])
@@ -53,7 +53,7 @@ class PlaylistOut(PlaylistSummary):
 
 class NewPlaylist(BaseModel):
     name: Name
-    track_ids: list[int] = []
+    track_ids: SongIds = []
 
 
 class Rename(BaseModel):
@@ -61,16 +61,16 @@ class Rename(BaseModel):
 
 
 class AddSongs(BaseModel):
-    track_ids: list[int]
+    track_ids: SongIds
     before: int | None = None  # an entry id; None adds at the end
 
 
 class Entries(BaseModel):
-    entry_ids: list[int]
+    entry_ids: SongIds
 
 
 class Move(BaseModel):
-    entry_ids: list[int]
+    entry_ids: SongIds
     before: int | None = None  # an entry id; None moves to the end
 
 

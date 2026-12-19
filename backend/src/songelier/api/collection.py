@@ -15,6 +15,7 @@ from songelier.jobs import JobOut, job_out
 from songelier.music import collection
 from songelier.music.collection import DeletionPreview
 from songelier.music.tags import TagEdit, TaggedTrack, editable_tags, start_set_artwork
+from songelier.music.track_lists import SongIds
 from songelier.music.tracks import collection_tracks, delete_tracks
 
 router = APIRouter(prefix="/api/collection", dependencies=[Depends(current_member)])
@@ -28,7 +29,7 @@ uploads = APIRouter(
 
 
 class TrackIds(BaseModel):
-    ids: list[int]
+    ids: SongIds
 
 
 class TaggedTracks(BaseModel):
@@ -66,6 +67,7 @@ def edit(
     max_body_size=MAX_COVER_UPLOAD,
 )
 def set_artwork(
+    # Starlette reads at most 1,000 fields of a form, so at most 1,000 songs.
     track_ids: Annotated[list[int], Form()],
     image: UploadFile,
     member: CurrentMember,
@@ -88,7 +90,7 @@ deleting = require_admin("Only Admins can delete songs from the Collection.")
 
 
 class Deletion(BaseModel):
-    track_ids: list[int]
+    track_ids: SongIds
     confirm: bool = False
 
 

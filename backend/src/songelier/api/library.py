@@ -11,7 +11,7 @@ from songelier.api.browse import add_browse_routes
 from songelier.deps import Db
 from songelier.errors import NotFound
 from songelier.music import library
-from songelier.music.track_lists import Mark
+from songelier.music.track_lists import Mark, SongIds
 from songelier.storage.models import utcnow
 
 router = APIRouter(prefix="/api/library", dependencies=[Depends(current_member)])
@@ -19,7 +19,7 @@ add_browse_routes(router, library_only=True)
 
 
 class TrackSelection(BaseModel):
-    track_ids: list[int]
+    track_ids: SongIds
 
 
 @router.post("/add")

@@ -87,7 +87,8 @@ def ok(client: TestClient, method: str, **params: str | list[str]) -> dict:
     return answer
 
 
-def failure(client: TestClient, method: str, **params: str) -> dict:
-    answer = call(client, method, **params)
+def failure(client: TestClient, method: str, **params: str | list[str]) -> dict:
+    response = client.get(f"/rest/{method}", params={"f": "json", **params})
+    answer = assert_conforms(method, response)
     assert answer["status"] == "failed", answer
     return answer["error"]

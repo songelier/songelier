@@ -15,6 +15,9 @@ from conftest import (
 from fastapi.testclient import TestClient
 from subsonic_schema import call, failure, make_key, ok
 
+from songelier.music import playlists as music_playlists
+from songelier.subsonic import protocol
+
 SO_FAR_AWAY = {**WALK_OF_LIFE, "title": "So Far Away", "tracknumber": "1/9"}
 MONEY = {**WALK_OF_LIFE, "title": "Money for Nothing", "tracknumber": "2/9"}
 
@@ -241,3 +244,28 @@ def test_wrong_playlist_changes_change_nothing(
     listed = call(miles, "getPlaylists", apiKey=key)["playlists"]["playlist"]
     assert [p["name"] for p in listed] == ["Drive"]
     assert as_seen(miles, drive) == ("Drive", ["Walk of Life"])
+
+
+def test_a_phone_app_names_only_so_many_songs_at_once(
+    miles: TestClient, songs: dict[str, int], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """As in the web app (#61): a call names at most so many songs, and a
+    Playlist holds at most so many."""
+    key = make_key(miles)
+    walk = f"tr-{songs['Walk of Life']}"
+    monkeypatch.setattr(protocol, "MOST_AT_ONCE", 2)
+    error = failure(miles, "createPlaylist", apiKey=key, name="Long", songId=[walk] * 3)
+    assert error == {"code": 0, "message": "At most 2 at a time."}
+
+    monkeypatch.setattr(music_playlists, "LONGEST_PLAYLIST", 1)
+    drive = web_playlist(miles, "Drive", songs["Walk of Life"])
+    error = failure(
+        miles, "updatePlaylist", apiKey=key, playlistId=f"pl-{drive}", songIdToAdd=walk
+    )
+
+    assert error["code"] == 0
+    assert "at most 1 songs" in error["message"]
+    assert as_seen(miles, drive) == ("Drive", ["Walk of Life"])
+    assert [p["name"] for p in miles.get("/api/playlists").json()["playlists"]] == [
+        "Drive"
+    ]

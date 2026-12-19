@@ -28,6 +28,7 @@ from sqlalchemy.orm import Session
 
 from songelier.deps import Db
 from songelier.errors import DomainError, NotFound
+from songelier.music.track_lists import MOST_AT_ONCE
 from songelier.people.api_keys import PHONE_APPS_OFF, member_for_key, member_for_login
 from songelier.people.vault import Vault
 from songelier.storage.models import Member
@@ -76,7 +77,11 @@ class Call:
         return {name: found[-1] for name, found in self.values.items()}
 
     def every(self, name: str) -> list[str]:
-        return [value for value in self.values.get(name, []) if value]
+        """Every value of a parameter, up to as many as one request may name."""
+        found = [value for value in self.values.get(name, []) if value]
+        if len(found) > MOST_AT_ONCE:
+            raise SubsonicError(GENERIC, f"At most {MOST_AT_ONCE:,} at a time.")
+        return found
 
     def require(self, name: str) -> str:
         value = self.params.get(name)

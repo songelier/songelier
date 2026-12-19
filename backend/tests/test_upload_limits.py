@@ -26,6 +26,7 @@ from sqlalchemy.orm import Session
 from subsonic_schema import make_key
 
 from songelier.app import create_app
+from songelier.music.track_lists import MOST_AT_ONCE
 from songelier.people.members import create_member
 from songelier.settings import Settings
 from songelier.storage import files
@@ -123,15 +124,45 @@ def test_other_requests_are_small_too(client: TestClient) -> None:
     assert client.post("/api/session", json=huge).status_code == 413
 
 
-def test_a_long_list_of_songs_is_not_too_large(miles: TestClient) -> None:
-    """Selecting everything in a big Collection sends every id. (Some builds of
-    SQLite, CI's among them, take at most 32,766 in a query; the image's takes
-    250,000.)"""
-    ids = list(range(100_000, 130_000))
+def test_a_long_list_of_songs_is_read(miles: TestClient) -> None:
+    """As many songs as one request may name; the web app sends a bigger
+    selection, such as everything in a big Collection, in parts."""
+    ids = list(range(100_000, 100_000 + MOST_AT_ONCE))
 
     response = miles.post("/api/library/add", json={"track_ids": ids})
 
     assert response.status_code == 404  # read, and no such songs
+
+
+def test_a_longer_list_is_refused_before_any_work(miles: TestClient) -> None:
+    """Each song named can cost the server a few KB, so one request can't name
+    many (#61). Repeats count: a Playlist may hold a song more than once."""
+    too_many = [1] * (MOST_AT_ONCE + 1)
+    # A form, as for a cover, holds fewer: Starlette reads at most 1,000 fields.
+    form = {"track_ids": ["1"] * 1001}
+    image = {"image": ("cover.png", b"not looked at", "image/png")}
+
+    for path, body in [
+        ("/api/library/add", {"track_ids": too_many}),
+        ("/api/library/remove", {"track_ids": too_many}),
+        ("/api/playlists", {"name": "Long", "track_ids": too_many}),
+        ("/api/playlists/1/add", {"track_ids": too_many}),
+        ("/api/playlists/1/remove", {"entry_ids": too_many}),
+        ("/api/playlists/1/move", {"entry_ids": too_many}),
+        ("/api/collection/tags", {"ids": too_many}),
+        ("/api/collection/edit", {"track_ids": too_many, "changes": {}}),
+        ("/api/inbox/edit", {"track_ids": too_many, "changes": {}}),
+        ("/api/inbox/discard", {"track_ids": too_many}),
+        ("/api/inbox/add-to-collection", {"track_ids": too_many}),
+    ]:
+        assert miles.post(path, json=body).status_code == 422, path
+    for path in ["/api/collection/artwork", "/api/inbox/artwork"]:
+        response = miles.post(path, data=form, files=image)
+        assert response.status_code == 400, path
+        assert (
+            response.json()["detail"]
+            == "Too many fields. Maximum number of fields is 1000."
+        )
 
 
 def test_an_import_over_the_limit_is_refused(
