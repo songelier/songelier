@@ -39,6 +39,7 @@ RUN groupadd --gid 10001 songelier \
     && install -d -o songelier -g songelier /music /data /inbox /transcode-cache /backups
 COPY --from=backend /app/.venv /app/.venv
 COPY --from=frontend /frontend/dist /app/static
+COPY LICENSE NOTICE /app/
 ENV PATH="/app/.venv/bin:$PATH" \
     SONGELIER_MUSIC_ROOT=/music \
     SONGELIER_DATABASE_PATH=/data/songelier.db \
@@ -54,4 +55,5 @@ CMD ["songelier", "serve", "--host", "0.0.0.0", "--port", "8000"]
 # Last, so that a new number doesn't rebuild the rest. CI sets it for a release.
 ARG VERSION=""
 LABEL org.opencontainers.image.source="https://github.com/songelier/songelier" \
+      org.opencontainers.image.licenses="AGPL-3.0-or-later" \
       org.opencontainers.image.version="$VERSION"
