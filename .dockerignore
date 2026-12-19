@@ -10,3 +10,5 @@ dev-music
 **/.pytest_cache
 **/.ruff_cache
 **/.env
+**/.env.local
+**/.env.*.local
