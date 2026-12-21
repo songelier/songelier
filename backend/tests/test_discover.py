@@ -45,6 +45,16 @@ ALBUMS = [
 
 # Each song, and whether its artist allows downloading it.
 DOWNLOADABLE = {song[0]: song[5] for album in ALBUMS for song in album[5]}
+# Each Album's songs.
+SONGS = {album[0]: [song[0] for song in album[5]] for album in ALBUMS}
+
+
+def image(album_id: str) -> str:
+    """The address Jamendo gives for an Album's cover, with its first song."""
+    return (
+        "https://usercontent.jamendo.com?type=album"
+        f"&id={album_id}&width=300&trackid={SONGS[album_id][0]}"
+    )
 
 
 def answer(data: bytes, status: int = 200, headers: dict | None = None) -> Answer:
@@ -72,6 +82,10 @@ class FakeJamendo:
         if self.down:
             raise Unreachable(503)
         if parts.netloc == "usercontent.jamendo.com":
+            # Some Albums' covers are only there when asked with their song.
+            songs = SONGS.get(query["id"][0], [])
+            if query.get("trackid", [""])[0] not in songs:
+                return answer(GIF)
             return answer(self.cover)
         if parts.netloc == STORAGE:
             return self.file(query["trackid"][0], headers)
@@ -89,6 +103,9 @@ class FakeJamendo:
         elif parts.path == "/v3.0/albums/tracks/":
             ids = query["id"][0].split(" ")
             results = [self.album(album) for album in ALBUMS if album[0] in ids]
+        elif parts.path == "/v3.0/albums/":
+            ids = query["id"][0].split(" ")
+            results = [{"id": i, "image": image(i)} for i in ids if i in SONGS]
         else:
             raise Missing(404)
         head = {"status": "success" if not self.code else "failed", "code": self.code}
@@ -124,6 +141,7 @@ class FakeJamendo:
             "name": name,
             "artist_name": artist,
             "releasedate": date,
+            "image": image(album_id),
             "tracks": [
                 {
                     "id": song_id,
@@ -328,6 +346,26 @@ def test_shows_one_album_and_its_cover(miles: TestClient, jamendo: FakeJamendo) 
     assert cover.headers["content-type"] == "image/jpeg"
     jamendo.cover = GIF  # Jamendo's own, for an Album without a cover
     assert miles.get("/api/discover/jamendo/albums/101/cover").status_code == 404
+
+
+def test_asks_for_a_cover_with_one_of_the_albums_songs(
+    miles: TestClient, jamendo: FakeJamendo
+) -> None:
+    def albums_asked() -> int:
+        return sum(1 for path, _, _ in jamendo.asked if path.endswith("/albums/"))
+
+    # An Album found already: Jamendo said which song with it.
+    found(miles)
+    assert miles.get("/api/discover/jamendo/albums/102/cover").content == JPEG
+    assert albums_asked() == 0
+
+    # One not found yet, such as after a restart: Jamendo is asked which song,
+    # once.
+    restarted = JamendoSource(CLIENT_ID, jamendo.open)
+    for _ in range(2):
+        cover = restarted.cover("101")
+        assert cover is not None and cover.data == JPEG
+    assert albums_asked() == 1
 
 
 def test_previews_songs_through_the_server(

@@ -9,6 +9,9 @@ Songs are previewed and downloaded as Jamendo's VBR MP3s ("mp32"): it has them
 for every song, with some tags. Its FLACs, where there are any, come without.
 Every song can be heard, from the address Jamendo gives it on its own storage;
 only those whose artist allows it can be downloaded.
+
+An Album's cover is asked for with one of its songs: for some Albums, the Album
+alone gets Jamendo's placeholder. Which song, Jamendo says with the Album.
 """
 
 import html
@@ -47,7 +50,8 @@ SEARCH_LIMIT = 40
 MAX_ANSWER_BYTES = 5_000_000
 MAX_SONG_BYTES = 500_000_000
 CHUNK_BYTES = 64 * 1024
-# Songs whose address to hear them at is kept: a few searches' worth.
+# Songs whose address to hear them at is kept, and Albums whose song to ask
+# for their cover with: a few searches' worth.
 REMEMBERED = 2000
 
 # Our genres and Jamendo's tags for them: those it makes charts of.
@@ -98,6 +102,14 @@ def _on_storage(url: str) -> bool:
     )
 
 
+def _cover_song(result: dict[str, Any]) -> str:
+    """The song Jamendo asks for an Album's cover with, in the address it gives
+    for the cover; "" when it gives none."""
+    query = urllib.parse.urlsplit(str(result.get("image") or "")).query
+    song_id = urllib.parse.parse_qs(query).get("trackid", [""])[0]
+    return song_id if song_id.isdigit() else ""
+
+
 def _chunks(body: BinaryIO) -> Iterator[bytes]:
     with body:
         while chunk := body.read(CHUNK_BYTES):
@@ -113,6 +125,8 @@ class JamendoSource:
         self._open = open_url
         # Where to hear each song, as Jamendo said with the Albums found.
         self._audio: OrderedDict[str, str] = OrderedDict()
+        # The song of each Album to ask for its cover with.
+        self._cover_songs: OrderedDict[str, str] = OrderedDict()
         self._lock = threading.Lock()
 
     def genres(self) -> list[str]:
@@ -155,9 +169,20 @@ class JamendoSource:
     def cover(self, album_id: str) -> Picture | None:
         if not album_id.isdigit():
             return None
-        query = urllib.parse.urlencode(
-            {"type": "album", "id": album_id, "width": COVER_PIXELS}
-        )
+        with self._lock:
+            song_id = self._cover_songs.get(album_id)
+        if song_id is None:
+            albums = self._get("albums", {"id": album_id})
+            song_id = _cover_song(albums[0]) if albums else ""
+            self._remember(self._cover_songs, album_id, song_id)
+        params: dict[str, object] = {
+            "type": "album",
+            "id": album_id,
+            "width": COVER_PIXELS,
+        }
+        if song_id:
+            params["trackid"] = song_id
+        query = urllib.parse.urlencode(params)
         try:
             data = self._open(f"{COVERS}?{query}", {}).read_all(MAX_IMAGE_BYTES)
         except Missing:
@@ -220,7 +245,7 @@ class JamendoSource:
         url = str(tracks[0].get("audio") or "") if tracks else ""
         if not _on_storage(url):
             raise NotFound("That song can't be played.")
-        self._remember(song_id, url)
+        self._remember(self._audio, song_id, url)
         return url
 
     def _failed(self, song_id: str) -> Exception:
@@ -230,12 +255,12 @@ class JamendoSource:
             self._audio.pop(song_id, None)
         return SourceUnavailable(self.name)
 
-    def _remember(self, song_id: str, url: str) -> None:
+    def _remember(self, memory: OrderedDict[str, str], key: str, value: str) -> None:
         with self._lock:
-            self._audio[song_id] = url
-            self._audio.move_to_end(song_id)
-            while len(self._audio) > REMEMBERED:
-                self._audio.popitem(last=False)
+            memory[key] = value
+            memory.move_to_end(key)
+            while len(memory) > REMEMBERED:
+                memory.popitem(last=False)
 
     def _file(self, song_id: str, action: str, headers: dict[str, str]) -> Answer:
         if not song_id.isdigit():
@@ -309,7 +334,7 @@ class JamendoSource:
             song_id = str(track.get("id", ""))
             audio = str(track.get("audio") or "")
             if _on_storage(audio):
-                self._remember(song_id, audio)
+                self._remember(self._audio, song_id, audio)
             songs.append(
                 FoundSong(
                     id=song_id,
@@ -323,6 +348,7 @@ class JamendoSource:
             )
         if not songs:
             return None
+        self._remember(self._cover_songs, str(result["id"]), _cover_song(result))
         year = str(result.get("releasedate") or "")[:4]
         return FoundAlbum(
             source=self.key,
