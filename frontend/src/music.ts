@@ -33,6 +33,8 @@ export interface SongRow {
   entryId?: string
   /** Still in the Member's own Inbox: playing from there. */
   inInbox?: boolean
+  /** Not here at all but at a source of Discover's, played to hear it first. */
+  preview?: { streamUrl: string; coverUrl: string }
 }
 
 /** What identifies a row in a list: its Playlist entry, or else its song. */
@@ -119,9 +121,10 @@ export function coverUrl(id: number | string, size: CoverSize): string {
 
 /** The embedded artwork of a song, if it has any. */
 export function artworkUrl(
-  song: Pick<SongRow, 'id' | 'hasArtwork'>,
+  song: Pick<SongRow, 'id' | 'hasArtwork' | 'preview'>,
   size: CoverSize,
 ): string | undefined {
+  if (song.preview) return song.preview.coverUrl
   return song.hasArtwork ? coverUrl(song.id, size) : undefined
 }
 

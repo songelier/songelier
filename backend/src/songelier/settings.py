@@ -138,6 +138,9 @@ class Settings:
     # Sent with cover searches, as MusicBrainz asks (ADR-0006): an email
     # address or URL of whoever runs the app. Kept out of the repo.
     lookup_contact: str | None = None
+    # Jamendo's client id for this instance: with it, Discover finds music
+    # there (ADR-0012). Jamendo asks every application to register its own.
+    jamendo_client_id: str | None = field(default=None, repr=False)
 
     def __post_init__(self) -> None:
         if self.secret_key and len(self.secret_key) < MIN_SECRET_KEY_LENGTH:
@@ -186,6 +189,10 @@ class Settings:
             api_docs=os.environ.get(ENV_PREFIX + "API_DOCS") == "true",
             cover_search=os.environ.get(ENV_PREFIX + "COVER_SEARCH", "true") != "false",
             lookup_contact=os.environ.get(ENV_PREFIX + "LOOKUP_CONTACT") or None,
+            jamendo_client_id=os.environ.get(
+                ENV_PREFIX + "JAMENDO_CLIENT_ID", ""
+            ).strip()
+            or None,
         )
 
     def ensure_dirs(self) -> None:

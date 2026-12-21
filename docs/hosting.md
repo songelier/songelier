@@ -137,6 +137,15 @@ While mail doesn't work, nobody can log in with a password. An Admin who is logg
 
 The mailbox is the key to an account: reset links and codes both go there. So it needs a good password of its own.
 
+## Discover
+
+Discover finds music that its artists share under Creative Commons licences, to hear and download into a Member's Inbox (ADR-0012). It finds it on [Jamendo](https://www.jamendo.com), and is off until you give the instance a Jamendo client id of its own:
+
+1. Register an application at [devportal.jamendo.com](https://devportal.jamendo.com). Reading is enough. Jamendo asks for one per application, not to be shared: give each instance its own.
+2. Set `SONGELIER_JAMENDO_CLIENT_ID` to its client id, in `.env` like the secret key, and restart.
+
+Downloads follow what Jamendo allows for each song, and land in the Inbox like an Import. But Jamendo's API terms also ask applications not to offer "an offline access to the content", and downloading into your music is that. Read [the terms](https://devportal.jamendo.com/api_terms_of_use) and decide for your household; without a client id, nothing goes to Jamendo.
+
 ## The container
 
 `instances/compose.yaml` locks the container down: a read-only image, no capabilities, no way to gain privileges, and limits on memory, CPU, processes and the log. Keep all of that if you use a setup of your own. `.github/check-image.sh` starts the image that way and checks that the app works; CI runs it on every push.
@@ -145,7 +154,7 @@ The mailbox is the key to an account: reset links and codes both go there. So it
 - **Storage:** the app writes to `/music`, `/data`, `/inbox`, `/transcode-cache`, `/backups` and `/tmp`, and nothing else. `/data` holds the database and must be a local disk, not a network share (ADR-0004). `/tmp` must be on disk too, not in memory: uploads arrive there first, and an Import may be 10 GB (`SONGELIER_MAX_IMPORT_GB`).
 - **Size:** uploads stop when a disk has less than 1 GB free, but Docker doesn't limit how large a volume grows. When instances share a disk, give each a file system or dataset with a quota, or one can fill it for all.
 - **Network:** the app needs to be reached by the reverse proxy and by nothing else, so publish no port on a server. Give each instance a network of its own with the proxy, so that instances can't reach each other. The script does both.
-- **Outgoing:** the cover search goes to `musicbrainz.org`, `coverartarchive.org` and `archive.org` (ADR-0006), and mail to your mail server, if you set one. Nothing else goes out. Block the rest if you can, and at least your home network and the server itself: a container can reach those by default. With `SONGELIER_COVER_SEARCH=false` there is no cover search: "Find cover…" isn't offered, a cover can still be chosen from the computer, and nothing goes out apart from mail.
+- **Outgoing:** the cover search goes to `musicbrainz.org`, `coverartarchive.org` and `archive.org` (ADR-0006), Discover to `api.jamendo.com`, `usercontent.jamendo.com` and `*.storage.jamendo.com` if you set it up (ADR-0012), and mail to your mail server, if you set one. Nothing else goes out. Block the rest if you can, and at least your home network and the server itself: a container can reach those by default. With `SONGELIER_COVER_SEARCH=false` there is no cover search: "Find cover…" isn't offered, a cover can still be chosen from the computer, and nothing goes out apart from mail.
 
 ## Backups
 

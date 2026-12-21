@@ -129,7 +129,8 @@ export const usePlayerStore = defineStore('player', () => {
   function refresh(): Promise<void> {
     const queued = new Set(queue.value.map((e) => e.id))
     songs.value = new Map([...songs.value].filter(([id]) => queued.has(id)))
-    return fetchSongs([...songs.value.keys()])
+    // Previews aren't Tracks: there's nothing of theirs to fetch.
+    return fetchSongs([...songs.value.values()].filter((s) => !s.preview).map((s) => s.id))
   }
 
   function change(ids: string[], data: Partial<SongRow>): void {
@@ -352,7 +353,8 @@ export const usePlayerStore = defineStore('player', () => {
     elapsed.value = 0
     duration.value = 0
     error.value = null
-    audio.src = `/api/tracks/${entry.value.id}/stream`
+    const preview = songs.value.get(entry.value.id)?.preview
+    audio.src = preview?.streamUrl ?? `/api/tracks/${entry.value.id}/stream`
     start()
     loadAround()
   }
@@ -403,7 +405,7 @@ export const usePlayerStore = defineStore('player', () => {
   async function ended(): Promise<void> {
     const song = entry.value
     if (!song) return
-    void countPlay(song.id)
+    if (!songs.value.get(song.id)?.preview) void countPlay(song.id)
     if (repeat.value === 'one') {
       seek(0)
       start()

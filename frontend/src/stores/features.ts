@@ -18,6 +18,9 @@ export const useFeaturesStore = defineStore('features', () => {
   /** Covers can be found online (ADR-0006). On until the server says otherwise. */
   const coverSearch = ref(true)
 
+  /** Music can be found and downloaded (ADR-0012). On until the server says otherwise. */
+  const discover = ref(true)
+
   async function load(): Promise<void> {
     try {
       const features = await api<{
@@ -25,15 +28,17 @@ export const useFeaturesStore = defineStore('features', () => {
         phone_apps: boolean
         max_api_keys: number
         cover_search: boolean
+        discover: boolean
       }>('/features')
       mail.value = features.mail
       phoneApps.value = features.phone_apps
       maxApiKeys.value = features.max_api_keys
       coverSearch.value = features.cover_search
+      discover.value = features.discover
     } catch {
       mail.value = false
     }
   }
 
-  return { mail, phoneApps, maxApiKeys, coverSearch, load }
+  return { mail, phoneApps, maxApiKeys, coverSearch, discover, load }
 })

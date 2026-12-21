@@ -72,7 +72,7 @@ export interface ImportResult {
 }
 
 /** Jobs that change what's in the Inbox. */
-const INBOX_JOBS = ['import', 'edit_tags', 'set_artwork', 'add_to_collection']
+const INBOX_JOBS = ['import', 'edit_tags', 'set_artwork', 'add_to_collection', 'discover']
 
 const UNREACHABLE = "Can't reach the server. Check that it's running, then try again."
 

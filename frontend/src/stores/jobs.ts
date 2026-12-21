@@ -47,11 +47,33 @@ export function describeJob(job: Job): string {
     if (job.status === 'queued') return 'Waiting to add songs to the Collection'
     return `Adding ${Math.min(job.done + 1, job.total || 1)} of ${songs(job.total || 1)} to the Collection`
   }
+  if (job.kind === 'discover') {
+    const result = job.result as DownloadResult | null
+    const title = result?.title ?? 'an Album'
+    if (job.status === 'queued') return `Waiting to download ${title}`
+    if (!result?.fetched) {
+      if (!job.total) return `Downloading ${title}`
+      return `Downloading ${Math.min(job.done + 1, job.total)} of ${songs(job.total)} of ${title}`
+    }
+    return `Putting ${title} in your Inbox`
+  }
   return job.status === 'queued' ? 'Waiting to start' : 'Working'
+}
+
+/** What a download from Discover says, besides an Import's result. */
+export interface DownloadResult {
+  source: string
+  album: string
+  title: string
+  /** The songs are fetched; then they are Imported. */
+  fetched: boolean
+  added: number
+  skipped: { name: string; reason: string }[]
 }
 
 /** Where the Member sees a job's work and result. */
 export function jobRoute(job: Job): RouteLocationRaw | null {
+  if (job.kind === 'discover') return { name: 'discover' }
   return ['import', 'edit_tags', 'add_to_collection'].includes(job.kind) ? { name: 'import' } : null
 }
 

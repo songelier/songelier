@@ -1,32 +1,95 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
 
-import type { DiscoverAlbum } from '@/discover'
+import type { DiscoverAlbum, DiscoverResults } from '@/discover'
 import { apiError, stubServer } from '@/stores/__tests__/fakeServer'
+import { useFeaturesStore } from '@/stores/features'
+import { type Job, useJobsStore } from '@/stores/jobs'
+import { usePlayerStore } from '@/stores/player'
 import DiscoverView from '../DiscoverView.vue'
 
 const page = { template: '<div />' }
 
-const ALBUM: DiscoverAlbum = {
-  id: 's1',
-  title: 'Low Tide Letters',
-  artist: 'The Harbour Lamps',
-  year: 2024,
-  genre: 'Folk',
-  licence: 'CC BY',
-  source: 'Jamendo',
-  songs: 10,
-  seconds: 2460,
+const BY_SA = {
+  name: 'CC BY-SA',
+  url: 'https://creativecommons.org/licenses/by-sa/3.0/',
+  fully_free: true,
 }
 
-async function setUp(fail = false) {
-  const fetchMock = stubServer(() =>
-    fail ? apiError(502, 'Not now.') : Response.json({ genres: ['Folk', 'Jazz'], albums: [ALBUM] }),
-  )
+function song(id: string, title: string, downloadable = true) {
+  return {
+    id,
+    title,
+    number: Number(id) % 100,
+    seconds: 200,
+    licence: BY_SA,
+    playable: true,
+    downloadable,
+  }
+}
+
+const HARBOUR: DiscoverAlbum = {
+  source: 'jamendo',
+  source_name: 'Jamendo',
+  id: '101',
+  title: 'Harbour Lights',
+  artist: 'The Lamps',
+  year: 2019,
+  genre: 'Rock',
+  licences: [BY_SA],
+  downloadable: true,
+  page: 'https://www.jamendo.com/album/101',
+  songs: [song('201', 'Low Tide'), song('202', 'High Water')],
+}
+
+const LOCKED: DiscoverAlbum = {
+  ...HARBOUR,
+  id: '102',
+  title: 'Night Shift',
+  downloadable: false,
+  songs: [song('203', 'Neon', false)],
+}
+
+function job(status: Job['status'], done = 0): Job {
+  return {
+    id: 7,
+    kind: 'discover',
+    status,
+    done,
+    total: 2,
+    result: {
+      source: 'jamendo',
+      album: '101',
+      title: 'Harbour Lights',
+      fetched: status === 'done',
+      added: status === 'done' ? 2 : 0,
+      skipped: [],
+      ignored: [],
+    },
+    error: null,
+  }
+}
+
+async function setUp(answer: Partial<DiscoverResults> | 'fail' = {}) {
+  const fetchMock = stubServer((method, url) => {
+    if (answer === 'fail') return apiError(502, 'Not now.')
+    if (method === 'POST') return Response.json(job('queued'), { status: 202 })
+    if (url.startsWith('/api/jobs/')) return Response.json(job('running', 1))
+    return Response.json({
+      genres: ['Jazz', 'Rock'],
+      albums: [HARBOUR, LOCKED],
+      unavailable: [],
+      ...answer,
+    })
+  })
   const router = createRouter({
     history: createMemoryHistory(),
-    routes: [{ path: '/import', name: 'import', component: page }],
+    routes: [
+      { path: '/import', name: 'import', component: page },
+      { path: '/discover', name: 'discover', component: page },
+    ],
   })
   const wrapper = mount(DiscoverView, { global: { plugins: [router] } })
   await flushPromises()
@@ -34,24 +97,28 @@ async function setUp(fail = false) {
 }
 
 describe('DiscoverView', () => {
+  beforeEach(() => setActivePinia(createPinia()))
   afterEach(() => vi.unstubAllGlobals())
 
-  it('shows what the server finds, with its cover through the server', async () => {
+  it("shows what the sources have, linking to the Album's page there", async () => {
     const { wrapper } = await setUp()
-    expect(wrapper.text()).toContain('Low Tide Letters')
-    expect(wrapper.text()).toContain('10 songs, 41 minutes · Jamendo')
-    expect(wrapper.get('img').attributes('src')).toBe('/api/discover/albums/s1/cover')
+    const harbour = wrapper.findAll('li')[0]!
+    expect(harbour.text()).toContain('Harbour Lights')
+    expect(harbour.text()).toContain('2 songs, 7 minutes · Jamendo')
+    expect(harbour.get('img').attributes('src')).toBe('/api/discover/jamendo/albums/101/cover')
+    expect(harbour.get('a[href="https://www.jamendo.com/album/101"]').text()).toBe('Jamendo')
+    expect(harbour.get(`a[href="${BY_SA.url}"]`).text()).toBe('CC BY-SA')
   })
 
   it('asks again for a genre and for licences free for anything', async () => {
     const { wrapper, fetchMock } = await setUp()
     const buttons = wrapper.findAll('[aria-pressed]')
-    expect(buttons.map((b) => b.text())).toEqual(['Folk', 'Jazz'])
+    expect(buttons.map((b) => b.text())).toEqual(['Jazz', 'Rock'])
 
     await buttons[1]!.trigger('click')
     await flushPromises()
     expect(fetchMock.mock.lastCall![0]).toBe(
-      '/api/discover/albums?search=&fully_free=false&genre=Jazz',
+      '/api/discover/albums?search=&fully_free=false&genre=Rock',
     )
 
     await wrapper.findAll('[role=radio]')[1]!.trigger('click')
@@ -59,14 +126,60 @@ describe('DiscoverView', () => {
     expect(fetchMock.mock.lastCall![0]).toContain('fully_free=true')
   })
 
-  it('marks an Album downloaded', async () => {
+  it("plays an Album's songs from the source", async () => {
     const { wrapper } = await setUp()
-    await wrapper.get('[aria-label="Download Low Tide Letters into my Inbox"]').trigger('click')
-    expect(wrapper.find('[aria-label="Low Tide Letters is in my Inbox"]').exists()).toBe(true)
+    const player = usePlayerStore()
+    const playList = vi.spyOn(player, 'playList').mockResolvedValue()
+
+    await wrapper.get('[aria-label="Play Harbour Lights"]').trigger('click')
+
+    const [rows, first, name] = playList.mock.lastCall!
+    expect(rows.map((r) => r.preview?.streamUrl)).toEqual([
+      '/api/discover/jamendo/songs/201/stream',
+      '/api/discover/jamendo/songs/202/stream',
+    ])
+    expect(first).toBe('discover:jamendo:201')
+    expect(name).toBe('Harbour Lights on Jamendo')
+  })
+
+  it('downloads an Album into my Inbox, and says when it is there', async () => {
+    const { wrapper, fetchMock } = await setUp()
+    await wrapper.get('[aria-label="Download Harbour Lights into my Inbox"]').trigger('click')
+    await flushPromises()
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/discover/jamendo/albums/101/download',
+      expect.objectContaining({ method: 'POST' }),
+    )
+    expect(wrapper.find('[aria-label="Downloading Harbour Lights"]').exists()).toBe(true)
+
+    useJobsStore().follow(job('done', 2))
+    await flushPromises()
+    expect(wrapper.find('[aria-label="Harbour Lights is in my Inbox"]').exists()).toBe(true)
+    expect(wrapper.get('[role=status]').text()).toBe('Harbour Lights is in your Inbox: 2 songs.')
+  })
+
+  it("can't download what its artist doesn't allow", async () => {
+    const { wrapper } = await setUp()
+    expect(wrapper.find('[aria-label="Night Shift can\'t be downloaded"]').exists()).toBe(true)
+    expect(wrapper.find('[aria-label="Download Night Shift into my Inbox"]').exists()).toBe(false)
+  })
+
+  it('names the sources it could not reach', async () => {
+    const { wrapper } = await setUp({ unavailable: ['Jamendo'] })
+    expect(wrapper.text()).toContain("Couldn't reach Jamendo just now")
   })
 
   it("says when it couldn't search", async () => {
-    const { wrapper } = await setUp(true)
+    const { wrapper } = await setUp('fail')
     expect(wrapper.get('[role=alert]').text()).toContain("Couldn't search just now")
+  })
+
+  it("says when Discover isn't set up", async () => {
+    const { wrapper } = await setUp()
+    useFeaturesStore().discover = false
+    await flushPromises()
+    expect(wrapper.text()).toContain("Discover isn't set up on this server.")
+    expect(wrapper.find('li').exists()).toBe(false)
   })
 })

@@ -18,7 +18,7 @@ import logging
 import threading
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from pydantic import BaseModel
 from sqlalchemy import Engine, select, update
@@ -27,16 +27,21 @@ from sqlalchemy.orm import Session
 from songelier.storage.files import Storage
 from songelier.storage.models import Job, utcnow
 
+if TYPE_CHECKING:
+    from songelier.music.discover import Discover
+
 log = logging.getLogger(__name__)
 
 
 @dataclass
 class JobContext:
-    """What a handler gets: the job, a database session and the storage."""
+    """What a handler gets: the job, a database session, the storage, and the
+    sources music is downloaded from."""
 
     job: Job
     db: Session
     storage: Storage
+    discover: Discover | None = None
 
     def progress(self, done: int, total: int, result: dict[str, Any]) -> None:
         """Save how far the job has come, with the result so far, in the same
@@ -64,9 +69,17 @@ class Worker:
     """Runs queued jobs one at a time on its own thread, or at once when
     ``inline`` (tests)."""
 
-    def __init__(self, engine: Engine, storage: Storage, *, inline: bool) -> None:
+    def __init__(
+        self,
+        engine: Engine,
+        storage: Storage,
+        *,
+        inline: bool,
+        discover: Discover | None = None,
+    ) -> None:
         self.engine = engine
         self.storage = storage
+        self.discover = discover
         self.inline = inline
         # Tests set this to leave jobs queued, as if the app stopped.
         self.paused = False
@@ -94,10 +107,17 @@ class Worker:
             self._thread.join(timeout=10)
 
     def submit(
-        self, db: Session, kind: str, payload: dict[str, Any], *, member_id: int | None
+        self,
+        db: Session,
+        kind: str,
+        payload: dict[str, Any],
+        *,
+        member_id: int | None,
+        result: dict[str, Any] | None = None,
     ) -> Job:
-        """Queue a job and wake the worker. Commits the session."""
-        job = Job(kind=kind, payload=payload, member_id=member_id)
+        """Queue a job and wake the worker. Commits the session. A result to
+        start with tells what the job is for while it waits."""
+        job = Job(kind=kind, payload=payload, member_id=member_id, result=result)
         db.add(job)
         db.commit()
         if self.inline:
@@ -124,7 +144,7 @@ class Worker:
             job.status = "running"
             db.commit()
             try:
-                HANDLERS[job.kind](JobContext(job=job, db=db, storage=self.storage))
+                HANDLERS[job.kind](JobContext(job, db, self.storage, self.discover))
                 job.status = "done"
             except Exception as error:
                 db.rollback()  # first: until then the job itself can't be read

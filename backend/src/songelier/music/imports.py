@@ -140,12 +140,23 @@ def run_import(context: JobContext) -> None:
     still staged. Cover images found next to songs are embedded into those
     that have no artwork; other files are ignored. A file that can't be
     Imported is reported, and the rest go on."""
+    staged = context.storage.staging(context.job.payload["staging"])
+    import_staged(context, staged, context.job.result or new_result())
+
+
+def new_result() -> dict[str, Any]:
+    """What an Import says when it's done, so far."""
+    return {"added": 0, "skipped": [], "ignored": []}
+
+
+def import_staged(context: JobContext, staged: Path, result: dict[str, Any]) -> None:
+    """The work of an Import, on files staged in `staged / "files"` and zips in
+    `staged / "zips"`. Other jobs that bring songs in, such as a download, use it
+    too. The staged folder is removed when it's done."""
     job, db, storage = context.job, context.db, context.storage
     member_id = job.member_id
     assert member_id is not None
-    staged = storage.staging(job.payload["staging"])
     files = staged / "files"
-    result: dict[str, Any] = job.result or {"added": 0, "skipped": [], "ignored": []}
 
     left = storage.max_import_bytes
     for archive in sorted((staged / "zips").glob("*/*")):

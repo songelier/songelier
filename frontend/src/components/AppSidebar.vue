@@ -11,6 +11,7 @@ import MenuButton, { type MenuItem } from './MenuButton.vue'
 import { added } from '@/additions'
 import { carriesSongs, droppedSongs } from '@/dragSongs'
 import { useScopeLinks } from '@/scopeLinks'
+import { useFeaturesStore } from '@/stores/features'
 
 defineProps<{
   playlists: { id: number; name: string }[]
@@ -45,6 +46,7 @@ function onDrop(event: DragEvent, target: number | 'new') {
 }
 
 const scopes = useScopeLinks()
+const features = useFeaturesStore()
 
 // The same as the Playlist page's "⋯". Renaming happens right here, in
 // place; deleting goes to the Playlist, which asks first.
@@ -118,7 +120,7 @@ function saveName(playlist: { id: number; name: string }) {
             </span>
           </RouterLink>
         </li>
-        <li>
+        <li v-if="features.discover">
           <RouterLink
             :to="{ name: 'discover' }"
             class="flex w-full items-center gap-2.5 rounded-lg px-3.5 py-[7px] text-left hover:bg-mist"

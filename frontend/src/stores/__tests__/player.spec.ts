@@ -149,6 +149,26 @@ describe('player store: playing', () => {
     expect(player.nowPlaying?.artworkUrl).toBe('/api/tracks/1/artwork?size=160')
   })
 
+  it("plays a preview from Discover's source, with its cover, and counts no play", async () => {
+    const fetchMock = stubServer(() => Response.json({ tracks: [] }))
+    const { audio, player } = setUp()
+    const preview = {
+      ...song('discover:jamendo:201', false),
+      preview: {
+        streamUrl: '/api/discover/jamendo/songs/201/stream',
+        coverUrl: '/api/discover/jamendo/albums/101/cover',
+      },
+    }
+
+    player.playList([preview], preview.id, 'Harbour Lights on Jamendo')
+    expect(audio.src).toBe('/api/discover/jamendo/songs/201/stream')
+    expect(player.nowPlaying?.artworkUrl).toBe('/api/discover/jamendo/albums/101/cover')
+
+    audio.finish()
+    await player.refresh()
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
   it('says when a song cannot be played', () => {
     const { audio, player } = setUp()
     player.playList(songs(7), '7', 'My Library')

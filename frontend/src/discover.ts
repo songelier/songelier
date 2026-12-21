@@ -1,50 +1,111 @@
-// Discover, a prototype: finding Creative Commons music to bring into the
-// Inbox. The page asks this server (api/discover.py in the backend), which asks
-// a source; so far its only source is made up.
+// Discover: Creative Commons music to find, hear and download into the Inbox
+// (ADR-0012). The page asks this server (api/discover.py in the backend), which
+// asks its sources, such as Jamendo; the browser never talks to them itself.
 
 import { api } from '@/api'
+import type { SongRow } from '@/music'
+import type { Job } from '@/stores/jobs'
 
-/** The Creative Commons licences music may come under. */
-export type Licence = 'CC0' | 'CC BY' | 'CC BY-SA' | 'CC BY-NC' | 'CC BY-NC-SA' | 'CC BY-ND'
+export interface Licence {
+  /** Such as "CC BY-NC-SA". */
+  name: string
+  url: string
+  /** It allows selling and changing the music, not only listening. */
+  fully_free: boolean
+}
+
+export interface DiscoverSong {
+  id: string
+  title: string
+  number: number
+  seconds: number
+  licence: Licence
+  playable: boolean
+  downloadable: boolean
+}
 
 export interface DiscoverAlbum {
+  /** The source's key, such as "jamendo", and its name, such as "Jamendo". */
+  source: string
+  source_name: string
   id: string
   title: string
   artist: string
-  year: number
+  year: number | null
   genre: string
-  licence: Licence
-  /** Where it comes from, such as "Jamendo". */
-  source: string
-  songs: number
-  seconds: number
+  licences: Licence[]
+  downloadable: boolean
+  /** The Album's page at the source, which it asks to be linked to. */
+  page: string
+  songs: DiscoverSong[]
 }
 
 export interface DiscoverResults {
   genres: string[]
   albums: DiscoverAlbum[]
+  /** Sources that couldn't be reached, by name. */
+  unavailable: string[]
 }
 
-export const LICENCES: Record<Licence, string> = {
+/** What the licences allow, in a few words. */
+export const LICENCES: Record<string, string> = {
   CC0: 'No rights reserved: free for anything.',
   'CC BY': 'Free for anything, naming the artist.',
   'CC BY-SA': 'Free for anything, naming the artist; changes shared alike.',
   'CC BY-NC': 'Free to share and change, naming the artist, but not to sell.',
   'CC BY-NC-SA': 'Not to sell, naming the artist; changes shared alike.',
   'CC BY-ND': 'Free to share, naming the artist, but not to change.',
+  'CC BY-NC-ND': 'Free to share, naming the artist, but not to sell or change.',
+  'Free Art License': 'Free for anything, naming the artist; changes shared alike.',
 }
 
-/** Licences that allow selling and changing the music, not only listening. */
-export function isFullyFree(licence: Licence): boolean {
-  return ['CC0', 'CC BY', 'CC BY-SA'].includes(licence)
-}
-
-export function findAlbums(search: string, genre: string | null, fullyFree: boolean) {
+export function findAlbums(
+  search: string,
+  genre: string | null,
+  fullyFree: boolean,
+): Promise<DiscoverResults> {
   const query = new URLSearchParams({ search, fully_free: String(fullyFree) })
   if (genre) query.set('genre', genre)
   return api<DiscoverResults>(`/discover/albums?${query}`)
 }
 
+function albumPath(album: Pick<DiscoverAlbum, 'source' | 'id'>): string {
+  return `/discover/${encodeURIComponent(album.source)}/albums/${encodeURIComponent(album.id)}`
+}
+
 export function discoverCoverUrl(album: DiscoverAlbum): string {
-  return `/api/discover/albums/${encodeURIComponent(album.id)}/cover`
+  return `/api${albumPath(album)}/cover`
+}
+
+/** Start downloading an Album into my Inbox: the job doing it. */
+export function downloadAlbum(album: DiscoverAlbum): Promise<Job> {
+  return api<Job>(`${albumPath(album)}/download`, { method: 'POST' })
+}
+
+/** Whether a download job is for this Album. */
+export function isDownloadOf(job: Job, album: DiscoverAlbum): boolean {
+  const result = job.result as { source?: string; album?: string } | null
+  return job.kind === 'discover' && result?.source === album.source && result.album === album.id
+}
+
+/** The songs that can be heard first, as the player takes them. */
+export function previewRows(album: DiscoverAlbum): SongRow[] {
+  const source = encodeURIComponent(album.source)
+  return album.songs
+    .filter((song) => song.playable)
+    .map((song) => ({
+      id: `discover:${album.source}:${song.id}`,
+      title: song.title,
+      artist: album.artist,
+      album: album.title,
+      year: album.year,
+      trackNumber: song.number,
+      seconds: song.seconds,
+      rating: 0,
+      plays: 0,
+      preview: {
+        streamUrl: `/api/discover/${source}/songs/${encodeURIComponent(song.id)}/stream`,
+        coverUrl: discoverCoverUrl(album),
+      },
+    }))
 }

@@ -66,6 +66,8 @@ const menu = computed<MenuItem[]>(() => {
   const playing = song.value
   if (!playing) return []
   // Not in the Collection yet: no Album page to show, nor Playlists to add to.
+  if (playing.preview)
+    return [{ label: 'Show Discover', action: () => void router.replace({ name: 'discover' }) }]
   if (playing.inInbox)
     return [{ label: 'Show Inbox', action: () => void router.replace({ name: 'import' }) }]
   const scope = playing.inLibrary ? 'library' : 'collection'

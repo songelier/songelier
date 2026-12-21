@@ -15,6 +15,7 @@ from songelier.errors import (
     TooMany,
 )
 from songelier.mail import MailError
+from songelier.music.discover import SourceUnavailable
 
 STATUS: dict[type[DomainError], int] = {
     Refused: status.HTTP_400_BAD_REQUEST,
@@ -24,6 +25,7 @@ STATUS: dict[type[DomainError], int] = {
     Conflict: status.HTTP_409_CONFLICT,
     TooMany: status.HTTP_429_TOO_MANY_REQUESTS,
     MailError: status.HTTP_502_BAD_GATEWAY,
+    SourceUnavailable: status.HTTP_502_BAD_GATEWAY,
     NoRoom: status.HTTP_507_INSUFFICIENT_STORAGE,
 }
 

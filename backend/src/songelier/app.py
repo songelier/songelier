@@ -15,7 +15,11 @@ from songelier.api.routes import add_routes
 from songelier.jobs import Worker
 from songelier.logs import keep_logins_out
 from songelier.mail import Mailer
-from songelier.music import covers, discover
+from songelier.music import covers
+from songelier.music.discover import Discover, Source
+from songelier.music.discover.jamendo import JamendoSource
+from songelier.music.discover.samples import SampleSource
+from songelier.music.discover.web import web_open
 from songelier.people import api_keys
 from songelier.people.vault import Vault
 from songelier.settings import Settings
@@ -51,7 +55,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         api_keys.encrypt_readable_keys(engine, app.state.vault)
         app.state.storage = Storage(settings)
         app.state.worker = Worker(
-            engine, app.state.storage, inline=settings.run_jobs_inline
+            engine,
+            app.state.storage,
+            inline=settings.run_jobs_inline,
+            discover=app.state.discover,
         )
         app.state.worker.start()
         app.state.mailer = Mailer(settings)
@@ -83,13 +90,25 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if settings.cover_search
         else None
     )
-    # Discover's prototype: made-up Albums, nothing fetched from outside.
-    app.state.discover = discover.SampleSource()
+    app.state.discover = Discover(discover_sources(settings))
     add_routes(app, settings)
     app.include_router(subsonic.router)
     if settings.static_dir is not None:
         _serve_spa(app, settings.static_dir)
     return app
+
+
+def discover_sources(settings: Settings) -> list[Source]:
+    """Where Discover finds music: each source that is set up. In development,
+    where the server has no web app of its own to serve, made-up Albums
+    stand in when there is none."""
+    sources: list[Source] = []
+    if settings.jamendo_client_id:
+        agent = covers.user_agent(settings.lookup_contact)
+        sources.append(JamendoSource(settings.jamendo_client_id, web_open(agent)))
+    if not sources and settings.static_dir is None:
+        sources.append(SampleSource())
+    return sources
 
 
 def _serve_spa(app: FastAPI, static_dir: Path) -> None:
