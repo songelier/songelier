@@ -1,8 +1,8 @@
 <script setup lang="ts">
-// Music (My Library, the Collection, Import and what the build adds), then Playlists, laid out
+// Music (My Library, the Collection, Import, Discover and what the build adds), then Playlists, laid out
 // alike; the Member row sits quietly at the bottom. Songs dragged onto a Playlist are
 // added to it, and onto "New playlist" make a new one of them.
-import { ListMusic, Plus, Upload } from '@lucide/vue'
+import { Compass, ListMusic, Plus, Upload } from '@lucide/vue'
 import { nextTick, ref } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 
@@ -116,6 +116,16 @@ function saveName(playlist: { id: number; name: string }) {
             >
               {{ inboxCount }}<span class="sr-only"> waiting in your Inbox</span>
             </span>
+          </RouterLink>
+        </li>
+        <li>
+          <RouterLink
+            :to="{ name: 'discover' }"
+            class="flex w-full items-center gap-2.5 rounded-lg px-3.5 py-[7px] text-left hover:bg-mist"
+            active-class="current"
+          >
+            <Compass :size="16" aria-hidden="true" class="shrink-0" />
+            Discover
           </RouterLink>
         </li>
         <li v-for="link in added.links" :key="link.label">

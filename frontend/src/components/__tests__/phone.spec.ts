@@ -187,6 +187,7 @@ describe('TabBar', () => {
 
     expect(await labels(true)).toEqual([
       'Import music (3 in your Inbox)',
+      'Discover music',
       'Settings',
       'Members',
       'Migrate music',
@@ -195,13 +196,13 @@ describe('TabBar', () => {
     expect(await labels(false)).not.toContain('Members')
   })
 
-  it('has what the build adds, after Import', async () => {
+  it('has what the build adds, after Import and Discover', async () => {
     const action = vi.fn<() => void>()
     added.links.push({ label: 'Music credits', icon: Music, action })
     try {
       const bar = mount(TabBar, { props: { memberName: 'anna' }, global: { plugins: [router] } })
       await bar.get('button').trigger('click')
-      const item = bar.findAll('dialog li')[1]!
+      const item = bar.findAll('dialog li')[2]!
       expect(item.text()).toBe('Music credits')
 
       await item.get('button').trigger('click')

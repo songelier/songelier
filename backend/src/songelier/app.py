@@ -15,7 +15,7 @@ from songelier.api.routes import add_routes
 from songelier.jobs import Worker
 from songelier.logs import keep_logins_out
 from songelier.mail import Mailer
-from songelier.music import covers
+from songelier.music import covers, discover
 from songelier.people import api_keys
 from songelier.people.vault import Vault
 from songelier.settings import Settings
@@ -83,6 +83,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if settings.cover_search
         else None
     )
+    # Discover's prototype: made-up Albums, nothing fetched from outside.
+    app.state.discover = discover.SampleSource()
     add_routes(app, settings)
     app.include_router(subsonic.router)
     if settings.static_dir is not None:

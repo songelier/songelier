@@ -30,13 +30,14 @@ const memberMenu = useMemberMenu()
 const moreOpen = ref(false)
 const moreButton = ref<HTMLButtonElement>()
 const onMorePage = computed(() =>
-  ['import', 'settings', 'members', 'migrate'].includes(String(route.name)),
+  ['import', 'discover', 'settings', 'members', 'migrate'].includes(String(route.name)),
 )
 const more = computed(() => [
   {
     label: props.inboxCount ? `Import music (${props.inboxCount} in your Inbox)` : 'Import music',
     action: () => router.push({ name: 'import' }),
   },
+  { label: 'Discover music', action: () => router.push({ name: 'discover' }) },
   ...added.links.map(({ label, action }) => ({ label, action })),
   ...memberMenu(props.admin, () => emit('logOut')),
 ])

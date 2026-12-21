@@ -36,6 +36,7 @@ function setUp(playlists: { id: number; name: string }[] = []) {
       },
       { path: '/playlists/:id', name: 'playlist', component: page },
       { path: '/import', name: 'import', component: page },
+      { path: '/discover', name: 'discover', component: page },
     ],
   })
   const wrapper = mount(AppSidebar, {

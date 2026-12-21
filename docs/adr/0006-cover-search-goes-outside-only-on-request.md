@@ -1,6 +1,6 @@
-# Cover search is the only outside service, used only on request
+# Cover search goes outside only on request
 
-_Amended by ADR-0009: the app also sends email, for links into an account._
+_Amended by ADR-0009: the app also sends email, for links into an account. Amended by ADR-0012: Discover is a second outside service, kept to the same rules._
 
 When a Member clicks "Find cover…", the server looks the Album up on MusicBrainz and fetches candidate covers from the Cover Art Archive. This is the only time the app talks to anything outside the tailnet, and it only happens when a Member asks. Nothing is looked up in the background, and no cover is applied without a Member choosing it. A search sends album and artist names to MusicBrainz, and nothing else about the family or its library.
 

@@ -6,6 +6,7 @@ from songelier.api import (
     api_keys,
     collection,
     covers,
+    discover,
     email_addresses,
     inbox,
     instance,
@@ -40,6 +41,7 @@ def add_routes(app: FastAPI, settings: Settings) -> None:
     app.include_router(email_addresses.router)
     app.include_router(logins.router)
     app.include_router(covers.router)
+    app.include_router(discover.router)
     app.include_router(migration.router)
     app.include_router(migration.uploads, max_body_size=migration.MAX_LIBRARY_BYTES)
     app.include_router(migration.song_uploads, max_body_size=settings.max_import_bytes)
