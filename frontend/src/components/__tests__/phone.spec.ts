@@ -7,6 +7,7 @@ import { Music } from '@lucide/vue'
 import ActionSheet from '../ActionSheet.vue'
 import AlbumBlocks from '../AlbumBlocks.vue'
 import MenuButton, { type MenuItem } from '../MenuButton.vue'
+import MiniPlayer from '../MiniPlayer.vue'
 import NowPlaying from '../NowPlaying.vue'
 import SongList from '../SongList.vue'
 import TabBar from '../TabBar.vue'
@@ -236,6 +237,18 @@ describe('NowPlaying', () => {
       expect(stars(wrapper)).toBe(refuse ? '2' : '4')
       expect(wrapper.find('[role="alert"]').exists()).toBe(refuse)
     }
+  })
+
+  it("shows the placeholder, there and in the mini player, when the cover can't be loaded", async () => {
+    const { wrapper, player } = await open(false, { hasArtwork: true })
+    const mini = mount(MiniPlayer)
+    expect(mini.find('img').exists()).toBe(true)
+
+    await wrapper.get('img').trigger('error')
+
+    expect(wrapper.find('img').exists()).toBe(false)
+    expect(mini.find('img').exists()).toBe(false)
+    expect(player.nowPlaying?.artworkUrl).toBeUndefined()
   })
 
   it('has no rating for a song that is not in my Library', async () => {

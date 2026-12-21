@@ -19,7 +19,7 @@ import {
   LICENCES,
   previewRows,
 } from '@/discover'
-import { listLength, songCount } from '@/music'
+import { coverMissing, isCoverMissing, listLength, songCount } from '@/music'
 import { useFeaturesStore } from '@/stores/features'
 import { type DownloadResult, isActive, type Job, useJobsStore } from '@/stores/jobs'
 import { usePlayerStore } from '@/stores/player'
@@ -136,13 +136,6 @@ watch(
 
 // --- Showing it -----------------------------------------------------------------
 
-// Albums whose cover couldn't be shown, such as one without a cover.
-const noCover = ref(new Set<string>())
-
-function hideCover(album: DiscoverAlbum) {
-  noCover.value = new Set(noCover.value).add(key(album))
-}
-
 function seconds(album: DiscoverAlbum): number {
   return album.songs.reduce((sum, song) => sum + song.seconds, 0)
 }
@@ -216,12 +209,12 @@ const outOfReach = computed(() => {
       >
         <li v-for="album in albums" :key="key(album)" class="flex min-w-0 flex-col">
           <img
-            v-if="!noCover.has(key(album))"
+            v-if="!isCoverMissing(discoverCoverUrl(album))"
             :src="discoverCoverUrl(album)"
             :alt="`Cover of ${album.title} by ${album.artist}`"
             loading="lazy"
             class="aspect-square w-full rounded-md bg-mist object-cover"
-            @error="hideCover(album)"
+            @error="coverMissing(discoverCoverUrl(album))"
           />
           <div
             v-else

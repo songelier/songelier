@@ -4,6 +4,7 @@
 import { Pause, Play, SkipForward } from '@lucide/vue'
 import { computed } from 'vue'
 
+import { coverMissing } from '@/music'
 import { usePlayerStore } from '@/stores/player'
 
 defineEmits<{ open: [] }>()
@@ -33,6 +34,7 @@ const part = computed(() =>
         :src="song.artworkUrl"
         alt=""
         class="size-11 shrink-0 rounded object-cover"
+        @error="coverMissing(song.artworkUrl)"
       />
       <span v-else class="size-11 shrink-0 rounded bg-on-member/20" aria-hidden="true"></span>
       <span class="min-w-0 flex-1 leading-snug">

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 
-import type { SongRow } from '@/music'
+import { coverMissing, type SongRow } from '@/music'
 import { usePlayerStore, type AudioLike } from '../player'
 import { useLibraryStore, type TrackRow } from '../trackList'
 import { stubServer } from './fakeServer'
@@ -147,6 +147,22 @@ describe('player store: playing', () => {
     const { player } = setUp()
     player.playList([{ ...song(1), hasArtwork: true }], '1', 'My Library')
     expect(player.nowPlaying?.artworkUrl).toBe('/api/tracks/1/artwork?size=160')
+  })
+
+  it("shows no artwork once its cover couldn't be loaded", () => {
+    const { player } = setUp()
+    const preview = {
+      ...song('discover:jamendo:301', false),
+      preview: {
+        streamUrl: '/api/discover/jamendo/songs/301/stream',
+        coverUrl: '/api/discover/jamendo/albums/103/cover',
+      },
+    }
+    player.playList([preview], preview.id, 'Bare on Jamendo')
+
+    coverMissing('/api/discover/jamendo/albums/103/cover')
+
+    expect(player.nowPlaying?.artworkUrl).toBeUndefined()
   })
 
   it("plays a preview from Discover's source, with its cover, and counts no play", async () => {

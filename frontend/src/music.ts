@@ -119,13 +119,41 @@ export function coverUrl(id: number | string, size: CoverSize): string {
   return `/api/tracks/${id}/artwork?size=${COVER_PIXELS[size]}${version}`
 }
 
-/** The embedded artwork of a song, if it has any. */
+/**
+ * Covers that couldn't be loaded, such as a source's Album without one, so
+ * every place that shows them falls back to its placeholder instead of a
+ * broken picture. A cover that fails at one size fails at all of them.
+ */
+const missingCovers = ref(new Set<string>())
+
+function coverKey(url: string): string {
+  const address = new URL(url, 'http://songelier')
+  address.searchParams.delete('size')
+  return address.pathname + address.search
+}
+
+/** Remembers that the cover at an address couldn't be loaded. */
+export function coverMissing(url: string | undefined): void {
+  if (!url || isCoverMissing(url)) return
+  missingCovers.value = new Set(missingCovers.value).add(coverKey(url))
+}
+
+/** Whether the cover at an address couldn't be loaded. */
+export function isCoverMissing(url: string): boolean {
+  return missingCovers.value.has(coverKey(url))
+}
+
+/** The embedded artwork of a song, if it has any that loads. */
 export function artworkUrl(
   song: Pick<SongRow, 'id' | 'hasArtwork' | 'preview'>,
   size: CoverSize,
 ): string | undefined {
-  if (song.preview) return song.preview.coverUrl
-  return song.hasArtwork ? coverUrl(song.id, size) : undefined
+  const url = song.preview
+    ? song.preview.coverUrl
+    : song.hasArtwork
+      ? coverUrl(song.id, size)
+      : undefined
+  return url && !isCoverMissing(url) ? url : undefined
 }
 
 /** "1 song", "12 songs". */

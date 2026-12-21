@@ -16,7 +16,7 @@ import {
   Volume2,
 } from '@lucide/vue'
 
-import { formatDuration, type NowPlaying } from '@/music'
+import { coverMissing, formatDuration, type NowPlaying } from '@/music'
 import type { RepeatMode } from '@/stores/player'
 
 withDefaults(
@@ -113,6 +113,7 @@ function number(event: Event) {
             :src="nowPlaying.artworkUrl"
             alt=""
             class="h-11 w-11 shrink-0 rounded object-cover"
+            @error="coverMissing(nowPlaying.artworkUrl)"
           />
           <div v-else class="h-11 w-11 shrink-0 rounded bg-member-soft" aria-hidden="true"></div>
           <div class="min-w-0 flex-1 text-center leading-snug">
