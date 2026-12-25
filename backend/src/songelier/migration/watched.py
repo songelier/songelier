@@ -210,7 +210,9 @@ def _start_round(db: Session, storage: Storage, folder: Path) -> Migration | Non
     admin = _admin(db)
     if admin is None:
         db.commit()
-        log.warning("The Watched folder waits for an Admin to bring music in for")
+        log.warning(
+            "The Watched folder waits for an Admin: music comes in once one has joined"
+        )
         return None
     return _bring_in(db, storage, folder, admin, found, changed)
 
@@ -247,7 +249,7 @@ def _bring_in(
     migration = Migration(
         started_by_id=admin.id,
         member_id=None,
-        folder=folder.name or str(folder),
+        folder=str(folder.resolve()),
         watched=True,
         scanned_at=utcnow(),
     )

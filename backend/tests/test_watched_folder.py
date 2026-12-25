@@ -139,7 +139,7 @@ def test_new_music_comes_into_the_collection_and_nobodys_library(
     ]
     assert snapshot(folder) == before  # never changed
     (round_,) = rounds(admin)
-    assert round_["folder"] == "lidarr"
+    assert round_["folder"] == str(folder.resolve())
     assert round_["albums"] == 1
     assert round_["songs"] == 2
     report = last_report(admin)
@@ -147,7 +147,8 @@ def test_new_music_comes_into_the_collection_and_nobodys_library(
     assert report["outcome"]["member"] is None
     text = admin.get(f"/api/migrations/{round_['id']}/report.txt").text
     assert text.lstrip("\ufeff").startswith(
-        "The Watched folder lidarr\nHeld-back Albums go into the Inbox of miles\n"
+        f"The Watched folder {folder.resolve()}\n"
+        "Held-back Albums go into the Inbox of miles\n"
     )
     # Rounds don't keep an Admin from starting a Migration of their own.
     assert current(admin) is None
