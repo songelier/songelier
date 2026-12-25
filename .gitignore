@@ -26,6 +26,9 @@ backend/.data/
 # Settings with secrets in them (docs/hosting.md)
 .env
 
+# What macOS leaves in folders
+.DS_Store
+
 # Python tooling
 .venv/
 __pycache__/
