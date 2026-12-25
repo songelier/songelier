@@ -11,6 +11,7 @@ Songelier: Music without Noise. A self-hosted music app for a family.
 - Playback is streaming in the browser only: no offline downloads, native app or casting.
 - Original audio files are stored as they are (apart from tag rewrites, ADR-0003). Formats browsers play natively are streamed as-is; ALAC is transcoded to FLAC on first play and cached.
 - Migration is a page for Admins, in Chromium browsers only (ADR-0010). The first Admin is created through the CLI (`songelier create-member <name>`), which prints an invite link; there is no signup page. Members choose their own passwords with a link, so nobody else knows them.
+- A Watched folder that another program fills, such as Lidarr, is brought in by the server itself, a round at a time, each a Migration without a Member (ADR-0012, `migration/watched.py`). Songelier only reads that folder.
 - Deferred to later: Smart Playlists, shared family Playlists, lower-bitrate streaming for mobile.
 
 ## Tech stack

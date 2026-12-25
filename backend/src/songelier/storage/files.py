@@ -133,6 +133,8 @@ class Storage:
         self.music_root = settings.music_root
         self.inbox_dir = settings.inbox_dir
         self.max_import_bytes = settings.max_import_bytes
+        # Another program's, which is only read (ADR-0012).
+        self.watched_folder = settings.watched_folder
         self.transcode_cache = TranscodeCache(settings)
 
     def inbox_file(self, relative: str) -> Path:
@@ -206,6 +208,24 @@ class Storage:
         source = self.music_file(relative)
         self._move(source, self.music_file(new_relative))
         self._remove_empty_folders(source.parent)
+
+    def replacement_path(
+        self, relative: str, metadata: TrackMetadata, fallback_title: str, suffix: str
+    ) -> str:
+        """Where a new file for a song in the music folder goes: where the old
+        one is, if that is still its canonical path, otherwise a free name."""
+        wanted = canonical_path(metadata, fallback_title, suffix)
+        if wanted.as_posix() == relative:
+            return relative
+        return self._free_path(wanted, self.music_file(relative))
+
+    def put_in_music_folder(self, source: Path, target: str) -> None:
+        """Move a file into the music folder, in place of any file there. That
+        one is only replaced once the new one is all there."""
+        destination = self.music_file(target)
+        partial = destination.with_name(destination.name + ".new")
+        self._move(source, partial)
+        partial.replace(destination)
 
     def _free_path(self, wanted: Path, moving: Path | None = None) -> str:
         """The wanted path in the music folder, or "name 2.ext" and so on if

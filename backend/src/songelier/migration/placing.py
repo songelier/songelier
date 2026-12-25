@@ -30,8 +30,13 @@ def run_put_in_place(context: JobContext) -> None:
 
     It can run twice, after a restart or when the Admin tries again.
     """
-    db, storage = context.db, context.storage
-    album = db.get(MigrationAlbum, context.job.payload["album_id"])
+    put_in_place(context.db, context.storage, context.job.payload["album_id"])
+
+
+def put_in_place(db: Session, storage: Storage, album_id: int) -> None:
+    """What the job does, also for a round of the Watched folder, which does
+    it itself."""
+    album = db.get(MigrationAlbum, album_id)
     if album is None:  # stopped meanwhile
         return
     migration = db.get_one(Migration, album.migration_id)
@@ -57,7 +62,7 @@ def run_put_in_place(context: JobContext) -> None:
             ) or "Something went wrong on the server."
             db.commit()
             raise
-    _finish_if_done(db, storage, migration)
+    finish_if_done(db, storage, migration)
 
 
 def not_arrived(migration: Migration) -> Select[int]:
@@ -71,7 +76,7 @@ def not_arrived(migration: Migration) -> Select[int]:
     )
 
 
-def _finish_if_done(db: Session, storage: Storage, migration: Migration) -> None:
+def finish_if_done(db: Session, storage: Storage, migration: Migration) -> None:
     if migration.status == "upload" and db.scalar(not_arrived(migration)) is None:
         finish(db, storage, migration)
 
@@ -80,7 +85,7 @@ def _finish_if_done(db: Session, storage: Storage, migration: Migration) -> None
 def run_finish(context: JobContext) -> None:
     """End a Migration that has nothing left to send, or never had."""
     migration = context.db.get_one(Migration, context.job.payload["migration_id"])
-    _finish_if_done(context.db, context.storage, migration)
+    finish_if_done(context.db, context.storage, migration)
 
 
 def _move(
@@ -137,6 +142,7 @@ def _add(
             imported_at=now if album.held else history.added_at or now,
             migration_id=migration.id if album.held else None,
             source_path=song.path,
+            watched=migration.watched,
         )
         db.add(track)
         db.flush()

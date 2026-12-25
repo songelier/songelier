@@ -137,6 +137,26 @@ While mail doesn't work, nobody can log in with a password. An Admin who is logg
 
 The mailbox is the key to an account: reset links and codes both go there. So it needs a good password of its own.
 
+## A Watched folder
+
+When another program fills a folder with music, such as Lidarr, Songelier can bring in what arrives there by itself (ADR-0012). It looks through the folder every 15 minutes, and copies what is new into its own music folder: the music is then stored twice. It never changes anything in that folder, so mount it read-only, in the instance's `compose.override.yaml`:
+
+```yaml
+services:
+  app:
+    volumes:
+      - /srv/lidarr/music:/watched:ro
+```
+
+| Setting | Value |
+|---|---|
+| `SONGELIER_WATCHED_FOLDER` | Where the folder is in the container, `/watched` here |
+| `SONGELIER_WATCH_MINUTES` | How often to look, if not every 15 minutes |
+
+What comes in joins the Collection and nobody's Library, as a Migration without a Member does. Albums whose tags would put songs in the wrong place wait in the Inbox of the first Admin, and every look that brought something in has a report among the Migration reports. A file is brought in once it hasn't changed for two minutes, and again when it changes. When the program replaces a song's file with a better one, the song gets that file, unless someone has edited it into another song in Songelier.
+
+User 10001 needs to be able to read the folder. An empty folder is taken for a share that is away, and nothing happens until it is back.
+
 ## The container
 
 `instances/compose.yaml` locks the container down: a read-only image, no capabilities, no way to gain privileges, and limits on memory, CPU, processes and the log. Keep all of that if you use a setup of your own. `.github/check-image.sh` starts the image that way and checks that the app works; CI runs it on every push.

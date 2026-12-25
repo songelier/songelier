@@ -102,6 +102,8 @@ export interface Plan {
 export interface FinishedMigration {
   id: number
   folder: string
+  /** A round of the Watched folder, which the server brings in itself. */
+  watched: boolean
   status: 'done' | 'stopped'
   finished_at: string
   started_by: string
@@ -115,9 +117,20 @@ export interface ArrivedAlbum {
   songs: number
 }
 
+/** A song whose file a round of the Watched folder replaced, or would have. */
+export interface ReplacedFile {
+  song: string
+  /** The new file, in the folder. */
+  path: string
+  /** Why it didn't replace the song's; null when it did. */
+  reason: string | null
+}
+
 export interface Report {
   id: number
   folder: string
+  /** A round of the Watched folder. */
+  watched: boolean
   status: 'done' | 'stopped'
   started_at: string
   finished_at: string
@@ -139,6 +152,9 @@ export interface Report {
     there: number
     /** Of those, the ones whose file in the folder looks better. */
     better: { song: string; path: string; why: string }[]
+    /** Songs that got the better file the Watched folder's program put in place of theirs. */
+    replaced: ReplacedFile[]
+    not_replaced: ReplacedFile[]
     problems: { song: string; reason: string }[]
     no_cover: string[]
     no_year: string[]

@@ -159,7 +159,12 @@ def join_songs_there(
     rows = db.execute(
         select(MigrationMatch, Track)
         .join(Track, Track.id == MigrationMatch.track_id)
-        .where(MigrationMatch.migration_id == migration.id)
+        .where(
+            MigrationMatch.migration_id == migration.id,
+            # A round of the Watched folder has said what came of those.
+            ~MigrationMatch.replaced,
+            MigrationMatch.not_replaced.is_(None),
+        )
         .order_by(MigrationMatch.id)
     ).all()
     for n, (match, track) in enumerate(rows, start=1):

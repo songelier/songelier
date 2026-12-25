@@ -164,6 +164,8 @@ AnyMigration = Annotated[Migration, Depends(_get)]
 
 
 def _get_mine(migration: AnyMigration, admin: CurrentAdmin) -> Migration:
+    if migration.watched:
+        raise NotAllowed("The Watched folder's music comes in by itself.")
     if migration.started_by_id != admin.id:
         raise NotAllowed("Only the Admin who started this Migration can go on with it.")
     return migration
@@ -206,6 +208,8 @@ def change(
 def forget(migration: AnyMigration, db: Db) -> None:
     """Drop the scan. Any Admin can, so that nobody's keeps the others from
     starting one."""
+    if migration.watched:
+        raise NotAllowed("The Watched folder's music comes in by itself.")
     check_scanning(migration)
     db.delete(migration)
     db.commit()

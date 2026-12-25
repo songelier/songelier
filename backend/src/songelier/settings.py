@@ -138,6 +138,12 @@ class Settings:
     # Sent with cover searches, as MusicBrainz asks (ADR-0006): an email
     # address or URL of whoever runs the app. Kept out of the repo.
     lookup_contact: str | None = None
+    # A folder that another program fills with music, such as Lidarr, mounted
+    # read-only. What is new there comes in by itself (ADR-0012). None: off.
+    watched_folder: Path | None = None
+    # How often the Watched folder is looked through, besides when the other
+    # program asks.
+    watch_every: timedelta = timedelta(minutes=15)
 
     def __post_init__(self) -> None:
         if self.secret_key and len(self.secret_key) < MIN_SECRET_KEY_LENGTH:
@@ -154,6 +160,7 @@ class Settings:
             return Path(os.environ.get(ENV_PREFIX + name, default))
 
         static = os.environ.get(ENV_PREFIX + "STATIC_DIR")
+        watched = os.environ.get(ENV_PREFIX + "WATCHED_FOLDER", "").strip()
         public_address = (
             os.environ.get(ENV_PREFIX + "PUBLIC_ADDRESS", "").strip().rstrip("/")
             or None
@@ -186,6 +193,10 @@ class Settings:
             api_docs=os.environ.get(ENV_PREFIX + "API_DOCS") == "true",
             cover_search=os.environ.get(ENV_PREFIX + "COVER_SEARCH", "true") != "false",
             lookup_contact=os.environ.get(ENV_PREFIX + "LOOKUP_CONTACT") or None,
+            watched_folder=Path(watched) if watched else None,
+            watch_every=timedelta(
+                minutes=max(1, int(os.environ.get(ENV_PREFIX + "WATCH_MINUTES", 15)))
+            ),
         )
 
     def ensure_dirs(self) -> None:

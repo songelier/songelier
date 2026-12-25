@@ -218,6 +218,9 @@ class Track(Base):
     # Where it was in the folder of the Migration it came with. It tells the song
     # when the same folder is moved in again, whatever its tags are by then.
     source_path: Mapped[str | None]
+    # Whether it came from the Watched folder, whose program may replace its
+    # file with a better one (ADR-0012).
+    watched: Mapped[bool] = mapped_column(default=False)
 
     imported_by: Mapped[Member | None] = relationship()
 
@@ -263,6 +266,13 @@ class MigrationMatch(Base):
     codec: Mapped[str] = mapped_column(String(20))
     # What the library file knows, as music.listening_history.SongHistory.
     history: Mapped[dict[str, Any]] = mapped_column(JSON)
+    # For a round of the Watched folder: whether the file replaces the Track's
+    # (ADR-0012), where it goes in the music folder, saved before it moves, and
+    # whether that is done. Or why it doesn't replace it.
+    replace: Mapped[bool] = mapped_column(default=False)
+    target: Mapped[str | None]
+    replaced: Mapped[bool] = mapped_column(default=False)
+    not_replaced: Mapped[str | None]
 
 
 class MigratedPlays(Base):
@@ -404,6 +414,8 @@ class Migration(Base):
         ForeignKey("members.id", ondelete="SET NULL")
     )
     folder: Mapped[str]  # its name, for recognising it
+    # A round of the Watched folder (ADR-0012), which the server runs itself.
+    watched: Mapped[bool] = mapped_column(default=False)
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
     # "scan" until the music is being sent, then "upload", "stopping", and in
     # the end "done" or "stopped".
@@ -448,6 +460,17 @@ class MigrationFile(Base):
     # something to read tags from.
     tags: Mapped[dict[str, Any] | None] = mapped_column(JSON)
     has_video: Mapped[bool] = mapped_column(default=False)
+
+
+class WatchedFile(Base):
+    """A file in the Watched folder that a round has seen (migration/watched.py).
+    One that is new, or has changed since, is brought in by the next round."""
+
+    __tablename__ = "watched_files"
+
+    path: Mapped[str] = mapped_column(primary_key=True)  # in the folder
+    size: Mapped[int] = mapped_column(BigInteger)
+    modified: Mapped[int] = mapped_column(BigInteger)  # nanoseconds since 1970
 
 
 class MigrationAlbum(Base):
