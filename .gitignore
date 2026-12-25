@@ -4,6 +4,9 @@ dev-music/
 # A small copy of a real library (backend/scripts/make_sample_library.py)
 dev-library/
 
+# A Watched folder for the dev loop (backend/watched.env)
+dev-watched/
+
 # Safety net: no audio files in the repo (tests generate their own)
 *.mp3
 *.m4a

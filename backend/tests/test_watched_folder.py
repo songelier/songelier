@@ -49,12 +49,18 @@ def put(make_audio: AudioFactory, folder: Path):
     does: "Artist/Album/01 Title.mp3". It was written an hour ago, unless
     `fresh`."""
 
-    def put(path: str, fmt: str = "mp3", fresh: bool = False, **tags: str) -> Path:
+    def put(
+        path: str,
+        fmt: str = "mp3",
+        fresh: bool = False,
+        seconds: float = 0.1,
+        **tags: str,
+    ) -> Path:
         artist, album, name = path.split("/")
         number, _, title = name.rpartition(".")[0].partition(" ")
         made = make_audio(
             fmt,
-            0.1,
+            seconds,
             **{
                 "title": title,
                 "artist": artist,
@@ -404,3 +410,60 @@ def test_a_round_that_failed_is_finished_by_the_next_look(
     assert sorted(songs(admin)) == ["Moon", "Stars"]
     (round_,) = rounds(admin)
     assert round_["songs"] == 2
+
+
+def stall(path: Path) -> bytes:
+    """Leave only the first half of a file, as a copy that stalled long ago does.
+    Gives the whole file."""
+    whole = path.read_bytes()
+    path.write_bytes(whole[: len(whole) // 2])
+    age(path)
+    return whole
+
+
+def finish_copy(path: Path, whole: bytes) -> None:
+    path.write_bytes(whole)
+    age(path, AN_HOUR / 2)
+
+
+def test_a_song_whose_copy_stalled_gets_the_whole_file_when_it_is_done(
+    admin: TestClient, put, settings: Settings
+) -> None:
+    moon = put("The Owls/Night/01 Moon.mp3", seconds=6)
+    whole = stall(moon)
+
+    look(admin)
+    (half,) = collection(admin)["tracks"]
+    stored = settings.music_root / "The Owls/Night/01 Moon.mp3"
+    assert stored.stat().st_size < len(whole) * 0.6
+
+    finish_copy(moon, whole)
+    look(admin)
+
+    (song,) = collection(admin)["tracks"]
+    assert song["id"] == half["id"]
+    assert files_under(settings.music_root) == ["The Owls/Night/01 Moon.mp3"]
+    assert stored.stat().st_size > len(whole) * 0.9
+    assert [r["path"] for r in last_report(admin)["outcome"]["replaced"]] == [
+        "The Owls/Night/01 Moon.mp3"
+    ]
+
+
+def test_a_song_whose_copy_stalled_unreadably_comes_in_when_it_is_done(
+    admin: TestClient, put
+) -> None:
+    moon = put("The Owls/Night/01 Moon.m4a", "aac", seconds=6)
+    whole = stall(moon)
+
+    look(admin)
+    assert collection(admin)["tracks"] == []
+    left = last_report(admin)["plan"]["left_behind"]
+    assert left == [
+        {"reason": "Files that can't be read", "names": ["The Owls/Night/01 Moon.m4a"]}
+    ]
+
+    finish_copy(moon, whole)
+    look(admin)
+
+    assert sorted(songs(admin)) == ["Moon"]
+    assert last_report(admin)["outcome"]["songs"] == 1
