@@ -10,7 +10,7 @@ players.
 """
 
 import re
-from datetime import datetime
+from datetime import datetime, timedelta
 from enum import StrEnum
 from typing import Annotated, Literal
 
@@ -31,7 +31,7 @@ from sqlalchemy import (
 from sqlalchemy.orm import Session
 
 from songelier.storage.audio_files import COMPILATIONS
-from songelier.storage.models import LibraryEntry, Member, Track
+from songelier.storage.models import LibraryEntry, Member, Track, utcnow
 
 # The most songs one request may name: far more than a person picks by hand, and
 # few enough that the work for them stays small, as each song added to a Playlist
@@ -133,8 +133,9 @@ class TrackPage(BaseModel):
 class Scope(BaseModel):
     """Which Tracks a list shows: the Member's Library or the whole
     Collection, optionally only one Album or one artist (by key), one genre
-    (ignoring case), a range of years or the Member's loved songs, and only
-    those matching a search."""
+    (ignoring case), a range of years, the Member's loved songs, the songs
+    not in their Library or those added to the Collection in the last days,
+    and only those matching a search."""
 
     library_only: bool
     album: str | None = None
@@ -143,6 +144,8 @@ class Scope(BaseModel):
     from_year: int | None = None
     to_year: int | None = None
     loved_only: bool = False
+    not_in_library: bool = False
+    added_days: int | None = None
     search: str | None = None
 
 
@@ -166,6 +169,11 @@ def _scoped(statement: Select, member: Member, scope: Scope) -> Select:
     statement = _with_entry(statement, member).where(Track.in_inbox.is_(False))
     if scope.library_only:
         statement = statement.where(LibraryEntry.track_id.is_not(None))
+    if scope.not_in_library:
+        statement = statement.where(LibraryEntry.track_id.is_(None))
+    if scope.added_days is not None:
+        since = utcnow() - timedelta(days=scope.added_days)
+        statement = statement.where(Track.imported_at >= since)
     if scope.album is not None:
         statement = statement.where(Track.album_key == scope.album)
     if scope.artist is not None:

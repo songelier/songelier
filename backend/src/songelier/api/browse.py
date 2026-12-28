@@ -1,6 +1,7 @@
 """The browsing routes My Library and the Collection share: songs (all of
 them, or one Album or artist), every song id for the player, Albums and
-artists, each narrowed by a search (`q`) if given."""
+artists, each narrowed by a search (`q`) if given, and in the Collection to
+the songs not in my Library or added lately, if asked."""
 
 from typing import Annotated
 
@@ -29,13 +30,35 @@ Search = Annotated[
     str | None,
     Query(max_length=200, description="Words to find in title, artist or album"),
 ]
+NotInLibrary = Annotated[
+    bool, Query(description="Only songs that aren't in my Library")
+]
+AddedDays = Annotated[
+    int | None,
+    Query(
+        ge=1, le=36500, description="Only songs added to the Collection in these days"
+    ),
+]
 
 
 def add_browse_routes(router: APIRouter, *, library_only: bool) -> None:
     """Add the browsing routes to My Library's or the Collection's router."""
 
-    def scope(album: str | None, artist: str | None, q: str | None) -> Scope:
-        return Scope(library_only=library_only, album=album, artist=artist, search=q)
+    def scope(
+        album: str | None,
+        artist: str | None,
+        q: str | None,
+        not_in_library: bool,
+        added_days: int | None,
+    ) -> Scope:
+        return Scope(
+            library_only=library_only,
+            album=album,
+            artist=artist,
+            search=q,
+            not_in_library=not_in_library,
+            added_days=added_days,
+        )
 
     @router.get("")
     def list_songs(
@@ -46,6 +69,8 @@ def add_browse_routes(router: APIRouter, *, library_only: bool) -> None:
         album: AlbumKey = None,
         artist: ArtistKey = None,
         q: Search = None,
+        not_in_library: NotInLibrary = False,
+        added_days: AddedDays = None,
         offset: Offset = 0,
         limit: Limit = 200,
     ) -> TrackPage:
@@ -54,7 +79,7 @@ def add_browse_routes(router: APIRouter, *, library_only: bool) -> None:
         return track_page(
             db,
             member,
-            scope(album, artist, q),
+            scope(album, artist, q, not_in_library, added_days),
             sort=sort,
             descending=descending,
             offset=offset,
@@ -70,12 +95,18 @@ def add_browse_routes(router: APIRouter, *, library_only: bool) -> None:
         album: AlbumKey = None,
         artist: ArtistKey = None,
         q: Search = None,
+        not_in_library: NotInLibrary = False,
+        added_days: AddedDays = None,
     ) -> TrackIds:
         """Every song id in the list's order, so the player can queue all of
         it and whole Albums can be added or removed."""
         return TrackIds(
             ids=track_ids(
-                db, member, scope(album, artist, q), sort=sort, descending=descending
+                db,
+                member,
+                scope(album, artist, q, not_in_library, added_days),
+                sort=sort,
+                descending=descending,
             )
         )
 
@@ -86,12 +117,18 @@ def add_browse_routes(router: APIRouter, *, library_only: bool) -> None:
         album: AlbumKey = None,
         artist: ArtistKey = None,
         q: Search = None,
+        not_in_library: NotInLibrary = False,
+        added_days: AddedDays = None,
         offset: Offset = 0,
         limit: Limit = 200,
     ) -> AlbumPage:
         """A page of Albums, optionally one Album or one artist's."""
         return album_page(
-            db, member, scope(album, artist, q), offset=offset, limit=limit
+            db,
+            member,
+            scope(album, artist, q, not_in_library, added_days),
+            offset=offset,
+            limit=limit,
         )
 
     @router.get("/artists")
@@ -100,10 +137,16 @@ def add_browse_routes(router: APIRouter, *, library_only: bool) -> None:
         db: Db,
         artist: ArtistKey = None,
         q: Search = None,
+        not_in_library: NotInLibrary = False,
+        added_days: AddedDays = None,
         offset: Offset = 0,
         limit: Limit = 200,
     ) -> ArtistPage:
         """A page of album artists, optionally just one."""
         return artist_page(
-            db, member, scope(None, artist, q), offset=offset, limit=limit
+            db,
+            member,
+            scope(None, artist, q, not_in_library, added_days),
+            offset=offset,
+            limit=limit,
         )

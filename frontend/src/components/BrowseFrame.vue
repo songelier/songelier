@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // The frame of every page browsing My Library or the Collection: the heading
 // with the search box in the middle and Songs / Albums / Artists on the right
-// (with a ring beside them while background jobs run),
+// (with a ring beside them while background jobs run), in the Collection its
+// filters below them,
 // a scrolling panel that asks for more as its end comes into view, and the
 // status line below it (or the page's own footer, such as selection actions).
 // A page of its own, such as a Playlist, leaves out the scope and gives its
@@ -13,6 +14,7 @@ import { computed, onBeforeUnmount, onMounted, onUpdated, ref, watch } from 'vue
 import { useRoute, useRouter } from 'vue-router'
 
 import BrowseSearch from './BrowseSearch.vue'
+import CollectionFilters from './CollectionFilters.vue'
 import JobsIndicator from './JobsIndicator.vue'
 import ViewSwitch from './ViewSwitch.vue'
 import { useKeepPlace } from '@/keepPlace'
@@ -100,6 +102,10 @@ function back() {
         <slot name="tools" />
         <ViewSwitch v-if="scope" :scope="scope" class="phone:order-2 phone:w-full" />
       </div>
+      <CollectionFilters
+        v-if="scope === 'collection' && !part"
+        class="col-span-3 -mt-1 phone:order-3 phone:w-full"
+      />
       <div class="col-span-3 empty:hidden phone:order-3 phone:w-full"><slot name="message" /></div>
     </header>
 

@@ -11,7 +11,7 @@ import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import SearchField from './SearchField.vue'
-import { browseRoute, type Scope, searchOf } from '@/stores/browse'
+import { browseRoute, filtersOf, type Scope, searchOf } from '@/stores/browse'
 
 const props = defineProps<{ scope: Scope }>()
 const route = useRoute()
@@ -64,7 +64,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', jumpToSearch))
 
 function search(words: string) {
   if (words === searchOf(route.query)) return
-  const target = browseRoute(props.scope, route.meta.view ?? 'songs', words)
+  const target = browseRoute(props.scope, route.meta.view ?? 'songs', words, filtersOf(route.query))
   // Stay on the list's address while typing; leave a single Album or artist.
   if (route.name === target.name) router.replace(target)
   else router.push(target)

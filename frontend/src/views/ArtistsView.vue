@@ -8,6 +8,9 @@ import BrowseFrame from '@/components/BrowseFrame.vue'
 import { cameBack } from '@/keepPlace'
 import { songCount } from '@/music'
 import {
+  filtersOf,
+  nothingFiltered,
+  sameFilters,
   type Scope,
   searchOf,
   useCollectionArtistsStore,
@@ -19,16 +22,22 @@ const artists =
   props.scope === 'collection' ? useCollectionArtistsStore() : useLibraryArtistsStore()
 const route = useRoute()
 const search = computed(() => searchOf(route.query))
+const filters = computed(() => (props.scope === 'collection' ? filtersOf(route.query) : {}))
 // Going back returns to where the list was left, which takes the artists it had.
-let keep = artists.loaded && cameBack(route.fullPath) && (artists.filter.q ?? '') === search.value
+let keep =
+  artists.loaded &&
+  cameBack(route.fullPath) &&
+  (artists.filter.q ?? '') === search.value &&
+  sameFilters(artists.filter, filters.value)
 watch(
-  search,
-  (q) => {
-    if (!keep) artists.load({ q: q || undefined })
+  () => JSON.stringify([search.value, filters.value]),
+  () => {
+    if (!keep) artists.load({ q: search.value || undefined, ...filters.value })
     keep = false
   },
   { immediate: true },
 )
+const nothing = computed(() => nothingFiltered(filters.value, search.value))
 
 const status = computed(() => {
   if (artists.error) return artists.error
@@ -47,7 +56,13 @@ const status = computed(() => {
     @more="artists.loadMore"
   >
     <template #empty>
-      <p v-if="search" class="font-display text-xl font-[650]">No artists match “{{ search }}”</p>
+      <template v-if="nothing">
+        <p class="font-display text-xl font-[650]">{{ nothing }}</p>
+        <p class="mt-1 text-muted">Turn the filters off to see all of it.</p>
+      </template>
+      <p v-else-if="search" class="font-display text-xl font-[650]">
+        No artists match “{{ search }}”
+      </p>
       <p v-else class="font-display text-xl font-[650]">No artists yet</p>
     </template>
     <ul>

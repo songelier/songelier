@@ -1,5 +1,6 @@
 """The HTTP API seam: browsing by Album and by artist."""
 
+from datetime import timedelta
 from pathlib import Path
 
 from conftest import (
@@ -13,6 +14,10 @@ from conftest import (
     upload,
 )
 from fastapi.testclient import TestClient
+from sqlalchemy import update
+from sqlalchemy.orm import Session
+
+from songelier.storage.models import Track, utcnow
 
 
 def get(client: TestClient, path: str, **params: object) -> dict:
@@ -244,3 +249,54 @@ def test_songs_without_a_disc_number_are_on_the_first_disc(
     assert [t["title"] for t in waiting["tracks"]] == in_order
     add_all(miles)
     assert [t["title"] for t in library(miles)["tracks"]] == in_order
+
+
+def test_the_collection_can_show_only_what_isnt_in_my_library(
+    miles: TestClient, make_audio: AudioFactory
+) -> None:
+    upload(miles, *brothers_in_arms(make_audio, "So Far Away", "Walk of Life"))
+    upload(miles, *now_14(make_audio))
+    add_all(miles)
+    maud = other_device(miles, "maud")
+    songs = get(maud, "/api/collection", sort="title")["tracks"]
+    walk_of_life = next(s["id"] for s in songs if s["title"] == "Walk of Life")
+    maud.post("/api/library/add", json={"track_ids": [walk_of_life]})
+
+    songs = get(maud, "/api/collection", not_in_library=True)
+    albums = get(maud, "/api/collection/albums", not_in_library=True)
+    artists = get(maud, "/api/collection/artists", not_in_library=True)
+
+    assert songs["total"] == 3
+    assert walk_of_life not in [s["id"] for s in songs["tracks"]]
+    assert {(a["title"], a["songs"]) for a in albums["albums"]} == {
+        ("Brothers in Arms", 1),
+        ("Now 14", 2),
+    }
+    assert artists["total"] == 2
+    # Miles brought all of it, so all of it is in Miles's Library.
+    assert get(miles, "/api/collection", not_in_library=True)["total"] == 0
+
+
+def test_the_collection_can_show_only_what_was_added_lately(
+    miles: TestClient, make_audio: AudioFactory
+) -> None:
+    upload(miles, *brothers_in_arms(make_audio, "So Far Away"))
+    upload(miles, *now_14(make_audio))
+    add_all(miles)
+    with Session(miles.app.state.engine) as db:  # type: ignore[attr-defined]
+        db.execute(
+            update(Track)
+            .where(Track.album == "Now 14")
+            .values(imported_at=utcnow() - timedelta(days=40))
+        )
+        db.commit()
+
+    def titles(path: str, field: str, days: int) -> list[str]:
+        rows = get(miles, path, added_days=days)[field]
+        return sorted(row.get("title") or row["name"] for row in rows)
+
+    assert titles("/api/collection", "tracks", 30) == ["So Far Away"]
+    assert titles("/api/collection/albums", "albums", 30) == ["Brothers in Arms"]
+    assert titles("/api/collection/artists", "artists", 30) == ["Dire Straits"]
+    assert len(titles("/api/collection", "tracks", 90)) == 3
+    assert miles.get("/api/collection", params={"added_days": 0}).status_code == 422
