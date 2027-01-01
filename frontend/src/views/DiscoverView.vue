@@ -17,8 +17,8 @@ let left:
 
 <script setup lang="ts">
 // Discover: music from the server's sources, such as Creative Commons music on
-// Jamendo, to hear and download into my Inbox (ADR-0013). An Album opens on a page of
-// its own, with its songs (DiscoverAlbumView.vue).
+// Jamendo, to hear and download into my Inbox (ADR-0013). An Album opens on a
+// page of its own, with its songs (DiscoverAlbumView.vue).
 import { ExternalLink } from '@lucide/vue'
 import { computed, onBeforeUnmount, ref, useTemplateRef, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'

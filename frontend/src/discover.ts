@@ -1,5 +1,6 @@
-// Discover: music to find, hear and download into the Inbox (ADR-0013). The page asks this server (api/discover.py in the backend), which
-// asks its sources, such as Jamendo; the browser never talks to them itself.
+// Discover: music to find, hear and download into the Inbox (ADR-0013). The
+// page asks this server (api/discover.py in the backend), which asks its
+// sources, such as Jamendo; the browser never talks to them itself.
 
 import type { RouteLocationRaw } from 'vue-router'
 

@@ -351,6 +351,9 @@ def test_takes_sources_from_installed_packages(settings: Settings) -> None:
     assert [source.name for source in discover_sources(settings, list)] == [
         "Made-up samples"
     ]
+    # Two by the same name can't both be asked.
+    with pytest.raises(ValueError, match="unlicensed"):
+        discover_sources(settings, lambda: installed + installed)
 
 
 # --- Jamendo --------------------------------------------------------------------

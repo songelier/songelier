@@ -131,6 +131,8 @@ def discover_sources(
         # One that can't start stops the app, rather than going missing.
         make: MakeSource = entry.load()
         if (source := make(open_url)) is not None:
+            if source.key in {known.key for known in sources}:
+                raise ValueError(f"Two Discover sources are called {source.key!r}.")
             log.info("Discover also finds music on %s", source.name)
             sources.append(source)
     if not sources and settings.static_dir is None:
