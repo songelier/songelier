@@ -32,7 +32,9 @@ const features = useFeaturesStore()
 const moreOpen = ref(false)
 const moreButton = ref<HTMLButtonElement>()
 const onMorePage = computed(() =>
-  ['import', 'discover', 'settings', 'members', 'migrate'].includes(String(route.name)),
+  ['import', 'discover', 'discover-album', 'settings', 'members', 'migrate'].includes(
+    String(route.name),
+  ),
 )
 const more = computed(() => [
   {

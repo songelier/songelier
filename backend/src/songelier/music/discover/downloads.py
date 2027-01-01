@@ -1,4 +1,5 @@
-"""Downloading an Album that Discover found into the Member's Inbox, as a job.
+"""Downloading an Album that Discover found, or one of its songs, into the
+Member's Inbox, as a job.
 
 The songs its artist allows downloading are fetched one by one, tagged from
 what the source says about them, and then Imported like uploaded files
@@ -35,22 +36,33 @@ def start_download(
     member: Member,
     source_key: str,
     album_id: str,
+    song_id: str | None = None,
 ) -> Job:
-    """Start downloading an Album into the Member's Inbox."""
+    """Start downloading an Album, or only one of its songs, into the Member's
+    Inbox."""
     source = discover.source(source_key)
     album = source.album(album_id)
     if album is None:
         raise NotFound("That Album is gone.")
-    if not album.downloadable:
-        raise Refused("Its artist doesn't allow downloading this Album.")
     payload = {"source": source.key, "album": album.id, "staging": uuid.uuid4().hex}
-    # Which Album it is, for the page, from the start.
+    # What it is, for the page, from the start.
     result = new_result() | {
         "source": source.key,
         "album": album.id,
         "title": album.title,
         "fetched": False,
     }
+    if song_id is None:
+        if not album.downloadable:
+            raise Refused("Its artist doesn't allow downloading this Album.")
+    else:
+        song = next((song for song in album.songs if song.id == song_id), None)
+        if song is None:
+            raise NotFound("That song is gone.")
+        if not song.downloadable:
+            raise Refused("Its artist doesn't allow downloading this song.")
+        payload["song"] = result["song"] = song.id
+        result["title"] = song.title
     return worker.submit(db, "discover", payload, member_id=member.id, result=result)
 
 
@@ -76,10 +88,17 @@ def _fetch(context: JobContext, staged: Path, result: dict[str, Any]) -> None:
     folder.mkdir(parents=True, exist_ok=True)
     for left_over in folder.iterdir():  # from before a restart
         left_over.unlink()
-    songs = [song for song in album.songs if song.downloadable]
+    wanted = [
+        song
+        for song in album.songs
+        if payload.get("song") in (None, song.id)  # all, or the one asked for
+    ]
+    if not wanted:
+        raise NotFound(f"The song is gone from {source.name}.")
+    songs = [song for song in wanted if song.downloadable]
     result["skipped"] = [
         {"name": song.title, "reason": NOT_ALLOWED}
-        for song in album.songs
+        for song in wanted
         if not song.downloadable
     ]
     for n, song in enumerate(songs, start=1):

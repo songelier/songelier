@@ -26,6 +26,8 @@ const props = defineProps<{
   scope?: Scope
   /** One Album or artist, reached from a list of them. */
   part?: boolean
+  /** The list a `part` without a scope is reached from: its route and name. */
+  list?: { route: string; name: string }
   /** Show the `empty` slot in place of the panel. */
   empty?: boolean
   hasMore: boolean
@@ -69,6 +71,7 @@ const router = useRouter()
 function back() {
   if (window.history.state?.back) router.back()
   else if (props.scope) router.push(browseRoute(props.scope, route.meta.view ?? 'songs'))
+  else if (props.list) router.push({ name: props.list.route })
 }
 
 const VIEW_NAMES = { songs: 'Songs', albums: 'Albums', artists: 'Artists' } as const
@@ -78,8 +81,11 @@ const VIEW_NAMES = { songs: 'Songs', albums: 'Albums', artists: 'Artists' } as c
 const backTo = computed(() => {
   void route.fullPath // the history changes with the route
   const before: unknown = window.history.state?.back
-  if (typeof before !== 'string') return VIEW_NAMES[route.meta.view ?? 'songs']
+  if (typeof before !== 'string') {
+    return props.list?.name ?? VIEW_NAMES[route.meta.view ?? 'songs']
+  }
   const to = router.resolve(before)
+  if (props.list && to.name === props.list.route) return props.list.name
   const { scope, view } = to.meta
   if (!scope || !view || (to.name !== scope && to.name !== `${scope}-${view}`)) return 'Back'
   if (scope !== props.scope) return scope === 'collection' ? 'Collection' : 'My Library'

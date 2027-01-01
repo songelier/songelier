@@ -3,6 +3,7 @@ import { defineStore } from 'pinia'
 import type { RouteLocationRaw } from 'vue-router'
 
 import { api } from '@/api'
+import { discoverAlbumRoute } from '@/discover'
 
 /** A background job on the server, such as an Import. */
 export interface Job<Result = unknown> {
@@ -52,7 +53,7 @@ export function describeJob(job: Job): string {
     const title = result?.title ?? 'an Album'
     if (job.status === 'queued') return `Waiting to download ${title}`
     if (!result?.fetched) {
-      if (!job.total) return `Downloading ${title}`
+      if (!job.total || result?.song) return `Downloading ${title}`
       return `Downloading ${Math.min(job.done + 1, job.total)} of ${songs(job.total)} of ${title}`
     }
     return `Putting ${title} in your Inbox`
@@ -64,6 +65,9 @@ export function describeJob(job: Job): string {
 export interface DownloadResult {
   source: string
   album: string
+  /** The one song downloaded, if not the whole Album. */
+  song?: string
+  /** The Album's, or that song's. */
   title: string
   /** The songs are fetched; then they are Imported. */
   fetched: boolean
@@ -73,7 +77,12 @@ export interface DownloadResult {
 
 /** Where the Member sees a job's work and result. */
 export function jobRoute(job: Job): RouteLocationRaw | null {
-  if (job.kind === 'discover') return { name: 'discover' }
+  if (job.kind === 'discover') {
+    const result = job.result as DownloadResult | null
+    return result
+      ? discoverAlbumRoute({ source: result.source, id: result.album })
+      : { name: 'discover' }
+  }
   return ['import', 'edit_tags', 'add_to_collection'].includes(job.kind) ? { name: 'import' } : null
 }
 

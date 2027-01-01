@@ -4,7 +4,7 @@ import { createPinia, setActivePinia } from 'pinia'
 
 import App from '../App.vue'
 import router from '../router'
-import { stubServer } from '../stores/__tests__/fakeServer'
+import { apiError, stubServer } from '../stores/__tests__/fakeServer'
 
 const ARTIST = {
   key: 'dire straits',
@@ -47,6 +47,7 @@ beforeEach(() => {
     if (url === '/api/playlists') return Response.json({ playlists: [] })
     if (url.startsWith('/api/collection/artists'))
       return Response.json({ total: 1, artists: [ARTIST] })
+    if (url.startsWith('/api/discover/')) return apiError(404, 'That Album is gone.')
     return Response.json({ total: 1, total_albums: 1, total_seconds: 252, tracks: [SONG] })
   })
   vi.stubGlobal(
@@ -77,6 +78,12 @@ it('leads back from an artist to where they were found, by its name', async () =
   await flushPromises()
   // From one artist to one of their Albums: back to the artist.
   expect(back().text()).toBe('Back')
+
+  // An Album that Discover found: back to what was searched for there.
+  await router.push('/discover?search=The+Lamps')
+  await router.push('/discover/jamendo/101')
+  await flushPromises()
+  expect(back().text()).toBe('Discover')
 
   app.unmount()
 })

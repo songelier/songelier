@@ -2,6 +2,8 @@
 // (ADR-0013). The page asks this server (api/discover.py in the backend), which
 // asks its sources, such as Jamendo; the browser never talks to them itself.
 
+import type { RouteLocationRaw } from 'vue-router'
+
 import { api } from '@/api'
 import type { SongRow } from '@/music'
 import type { Job } from '@/stores/jobs'
@@ -73,19 +75,40 @@ function albumPath(album: Pick<DiscoverAlbum, 'source' | 'id'>): string {
   return `/discover/${encodeURIComponent(album.source)}/albums/${encodeURIComponent(album.id)}`
 }
 
+/** One Album with its songs, as its source has it now. */
+export function findAlbum(source: string, id: string): Promise<DiscoverAlbum> {
+  return api<DiscoverAlbum>(albumPath({ source, id }))
+}
+
+/** The page of an Album found, with its songs. */
+export function discoverAlbumRoute(album: Pick<DiscoverAlbum, 'source' | 'id'>): RouteLocationRaw {
+  return { name: 'discover-album', params: { source: album.source, album: album.id } }
+}
+
 export function discoverCoverUrl(album: DiscoverAlbum): string {
   return `/api${albumPath(album)}/cover`
 }
 
-/** Start downloading an Album into my Inbox: the job doing it. */
-export function downloadAlbum(album: DiscoverAlbum): Promise<Job> {
-  return api<Job>(`${albumPath(album)}/download`, { method: 'POST' })
+/** Start downloading an Album, or one of its songs, into my Inbox: the job
+ * doing it. */
+export function download(album: DiscoverAlbum, song?: DiscoverSong): Promise<Job> {
+  const what = song ? `${albumPath(album)}/songs/${encodeURIComponent(song.id)}` : albumPath(album)
+  return api<Job>(`${what}/download`, { method: 'POST' })
 }
 
-/** Whether a download job is for this Album. */
-export function isDownloadOf(job: Job, album: DiscoverAlbum): boolean {
-  const result = job.result as { source?: string; album?: string } | null
-  return job.kind === 'discover' && result?.source === album.source && result.album === album.id
+/** Whether a download job is for this Album, all of it, or brings this song
+ * of it: by itself or with the whole Album. */
+export function isDownloadOf(job: Job, album: DiscoverAlbum, song?: DiscoverSong): boolean {
+  const result = job.result as { source?: string; album?: string; song?: string } | null
+  if (job.kind !== 'discover' || result?.source !== album.source || result.album !== album.id) {
+    return false
+  }
+  return result.song === undefined || result.song === song?.id
+}
+
+/** The id the player knows a song that can be heard first by. */
+export function previewId(album: DiscoverAlbum, song: DiscoverSong): string {
+  return `discover:${album.source}:${song.id}`
 }
 
 /** The songs that can be heard first, as the player takes them. */
@@ -94,7 +117,7 @@ export function previewRows(album: DiscoverAlbum): SongRow[] {
   return album.songs
     .filter((song) => song.playable)
     .map((song) => ({
-      id: `discover:${album.source}:${song.id}`,
+      id: previewId(album, song),
       title: song.title,
       artist: album.artist,
       album: album.title,

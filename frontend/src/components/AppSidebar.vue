@@ -4,7 +4,7 @@
 // added to it, and onto "New playlist" make a new one of them.
 import { Compass, ListMusic, Plus, Upload } from '@lucide/vue'
 import { nextTick, ref } from 'vue'
-import { RouterLink, useRouter } from 'vue-router'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
 
 import MemberRow from './MemberRow.vue'
 import MenuButton, { type MenuItem } from './MenuButton.vue'
@@ -50,6 +50,7 @@ const features = useFeaturesStore()
 
 // The same as the Playlist page's "⋯". Renaming happens right here, in
 // place; deleting goes to the Playlist, which asks first.
+const route = useRoute()
 const router = useRouter()
 const renaming = ref<number | null>(null)
 const draft = ref('')
@@ -124,6 +125,7 @@ function saveName(playlist: { id: number; name: string }) {
           <RouterLink
             :to="{ name: 'discover' }"
             class="flex w-full items-center gap-2.5 rounded-lg px-3.5 py-[7px] text-left hover:bg-mist"
+            :class="{ current: route.name === 'discover-album' }"
             active-class="current"
           >
             <Compass :size="16" aria-hidden="true" class="shrink-0" />

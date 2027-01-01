@@ -7,6 +7,7 @@ import { useSessionStore } from '@/stores/session'
 import AlbumView from '@/views/AlbumView.vue'
 import ArtistsView from '@/views/ArtistsView.vue'
 import ArtistView from '@/views/ArtistView.vue'
+import DiscoverAlbumView from '@/views/DiscoverAlbumView.vue'
 import DiscoverView from '@/views/DiscoverView.vue'
 import ForgotPasswordView from '@/views/ForgotPasswordView.vue'
 import ImportView from '@/views/ImportView.vue'
@@ -90,6 +91,12 @@ const routes: RouteRecordRaw[] = [
   },
   { path: '/import', name: 'import', component: ImportView },
   { path: '/discover', name: 'discover', component: DiscoverView },
+  {
+    path: '/discover/:source/:album',
+    name: 'discover-album',
+    component: DiscoverAlbumView,
+    props: (route) => ({ source: route.params.source, albumId: route.params.album }),
+  },
   { path: '/settings', name: 'settings', component: SettingsView },
   { path: '/members', name: 'members', component: MembersView, meta: { admin: true } },
   { path: '/migrate', name: 'migrate', component: MigrateView, meta: { admin: true } },

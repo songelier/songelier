@@ -72,7 +72,7 @@ function job(status: Job['status'], done = 0): Job {
   }
 }
 
-async function setUp(answer: Partial<DiscoverResults> | 'fail' = {}) {
+async function setUp(answer: Partial<DiscoverResults> | 'fail' = {}, at = '/discover') {
   const fetchMock = stubServer((method, url) => {
     if (answer === 'fail') return apiError(502, 'Not now.')
     if (method === 'POST') return Response.json(job('queued'), { status: 202 })
@@ -89,8 +89,10 @@ async function setUp(answer: Partial<DiscoverResults> | 'fail' = {}) {
     routes: [
       { path: '/import', name: 'import', component: page },
       { path: '/discover', name: 'discover', component: page },
+      { path: '/discover/:source/:album', name: 'discover-album', component: page },
     ],
   })
+  await router.push(at)
   const wrapper = mount(DiscoverView, { global: { plugins: [router] } })
   await flushPromises()
   return { wrapper, fetchMock }
@@ -108,6 +110,9 @@ describe('DiscoverView', () => {
     expect(harbour.get('img').attributes('src')).toBe('/api/discover/jamendo/albums/101/cover')
     expect(harbour.get('a[href="https://www.jamendo.com/album/101"]').text()).toBe('Jamendo')
     expect(harbour.get(`a[href="${BY_SA.url}"]`).text()).toBe('CC BY-SA')
+    // The cover and the title open the Album's own page, with its songs.
+    const links = harbour.findAll('a[href="/discover/jamendo/101"]')
+    expect(links.map((link) => link.text())).toEqual(['', 'Harbour Lights'])
   })
 
   it('asks again for a genre and for licences free for anything', async () => {
@@ -168,6 +173,13 @@ describe('DiscoverView', () => {
   it('names the sources it could not reach', async () => {
     const { wrapper } = await setUp({ unavailable: ['Jamendo'] })
     expect(wrapper.text()).toContain("Couldn't reach Jamendo just now")
+  })
+
+  it('searches for an artist whose name it is given', async () => {
+    const { fetchMock } = await setUp({}, '/discover?search=The+Lamps')
+    expect(fetchMock.mock.calls[0]![0]).toBe(
+      '/api/discover/albums?search=The+Lamps&fully_free=false',
+    )
   })
 
   it("says when it couldn't search", async () => {

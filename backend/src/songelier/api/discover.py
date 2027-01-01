@@ -167,3 +167,22 @@ def download(
     """Start downloading the songs of an Album that may be downloaded into
     the Member's Inbox."""
     return job_out(start_download(db, worker, discover, member, source, album_id))
+
+
+@router.post(
+    "/{source}/albums/{album_id}/songs/{song_id}/download",
+    status_code=status.HTTP_202_ACCEPTED,
+)
+def download_song(
+    source: str,
+    album_id: str,
+    song_id: str,
+    member: CurrentMember,
+    db: Db,
+    worker: WorkerDep,
+    discover: DiscoverDep,
+) -> JobOut:
+    """Start downloading one song of an Album into the Member's Inbox, tagged as
+    part of that Album."""
+    job = start_download(db, worker, discover, member, source, album_id, song_id)
+    return job_out(job)

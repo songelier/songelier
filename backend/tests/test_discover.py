@@ -446,3 +446,39 @@ def test_downloads_only_what_may_be_downloaded(
     assert miles.post("/api/discover/nowhere/albums/101/download").status_code == 404
     assert inbox(miles)["count"] == 0
     assert not list(Path(settings.inbox_dir).glob(".staging/*"))
+
+
+def test_downloads_one_song_of_an_album(
+    miles: TestClient, jamendo: FakeJamendo
+) -> None:
+    response = miles.post("/api/discover/jamendo/albums/101/songs/202/download")
+    assert response.status_code == 202
+    job = miles.get(f"/api/jobs/{response.json()['id']}").json()
+    assert job["status"] == "done", job["error"]
+    result = job["result"]
+    assert (result["album"], result["song"], result["title"]) == (
+        "101",
+        "202",
+        "High Water",
+    )
+    assert (result["added"], result["skipped"]) == (1, [])
+
+    # Only that song, tagged as part of its Album, with the Album's cover.
+    albums = inbox(miles)["albums"]
+    assert [a["album"] for a in albums] == ["Harbour Lights"]
+    [song] = albums[0]["tracks"]
+    assert (song["title"], song["track_number"]) == ("High Water", 2)
+    assert song["has_artwork"] is True
+    downloaded = [query["id"] for path, query, _ in jamendo.asked if "file" in path]
+    assert downloaded == [["202"]]
+
+
+def test_downloads_only_songs_that_may_be_downloaded(miles: TestClient) -> None:
+    # Dawn's artist doesn't allow downloading it.
+    dawn = miles.post("/api/discover/jamendo/albums/102/songs/204/download")
+    assert dawn.status_code == 400
+    assert dawn.json()["detail"] == "Its artist doesn't allow downloading this song."
+    # A song of another Album.
+    other = miles.post("/api/discover/jamendo/albums/102/songs/201/download")
+    assert other.status_code == 404
+    assert inbox(miles)["count"] == 0
