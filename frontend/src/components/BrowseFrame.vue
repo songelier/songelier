@@ -1,18 +1,21 @@
 <script setup lang="ts">
 // The frame of every page browsing My Library or the Collection: the heading
 // with the search box in the middle and Songs / Albums / Artists on the right
-// (with a ring beside them while background jobs run),
+// (with a ring beside them while background jobs run), in the Collection its
+// filters below them,
 // a scrolling panel that asks for more as its end comes into view, and the
 // status line below it (or the page's own footer, such as selection actions).
 // A page of its own, such as a Playlist, leaves out the scope and gives its
 // heading instead; it has no search or view switch.
-// On a phone the page scrolls as a whole, heading included, and one Album's or
-// artist's page (`part`) has only a way back above it.
+// One Album's or artist's page (`part`) has a way back under the heading, named
+// after where it leads, such as "Artists". On a phone the page scrolls as a
+// whole, heading included, and such a page has only the way back above it.
 import { ChevronLeft } from '@lucide/vue'
 import { computed, onBeforeUnmount, onMounted, onUpdated, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import BrowseSearch from './BrowseSearch.vue'
+import CollectionFilters from './CollectionFilters.vue'
 import JobsIndicator from './JobsIndicator.vue'
 import ViewSwitch from './ViewSwitch.vue'
 import { useKeepPlace } from '@/keepPlace'
@@ -67,6 +70,22 @@ function back() {
   if (window.history.state?.back) router.back()
   else if (props.scope) router.push(browseRoute(props.scope, route.meta.view ?? 'songs'))
 }
+
+const VIEW_NAMES = { songs: 'Songs', albums: 'Albums', artists: 'Artists' } as const
+
+// Where Back leads: the page before, if there was one here, else the list of
+// this view. A list is named by its view, or by its scope if it's the other's.
+const backTo = computed(() => {
+  void route.fullPath // the history changes with the route
+  const before: unknown = window.history.state?.back
+  if (typeof before !== 'string') return VIEW_NAMES[route.meta.view ?? 'songs']
+  const to = router.resolve(before)
+  const { scope, view } = to.meta
+  if (!scope || !view || (to.name !== scope && to.name !== `${scope}-${view}`)) return 'Back'
+  if (scope !== props.scope) return scope === 'collection' ? 'Collection' : 'My Library'
+  return VIEW_NAMES[view]
+})
+const backLabel = computed(() => (backTo.value === 'Back' ? 'Back' : `Back to ${backTo.value}`))
 </script>
 
 <template>
@@ -75,8 +94,12 @@ function back() {
     class="grid h-full min-h-0 grid-rows-[auto_1fr_auto] phone:-mx-4 phone:-mt-[18px] phone:h-[calc(100%+18px)] phone:block phone:overflow-auto phone:pt-[18px]"
   >
     <header v-if="part && isPhone" class="-mt-2.5 mb-1 flex items-center gap-2 px-2">
-      <button class="flex min-h-11 items-center gap-1 px-2 font-bold text-member" @click="back">
-        <ChevronLeft :size="20" aria-hidden="true" /> Back
+      <button
+        class="flex min-h-11 items-center gap-1 px-2 font-bold text-member"
+        :aria-label="backLabel"
+        @click="back"
+      >
+        <ChevronLeft :size="20" aria-hidden="true" /> {{ backTo }}
       </button>
       <div class="ml-auto"><JobsIndicator /></div>
       <div class="empty:hidden"><slot name="message" /></div>
@@ -100,6 +123,18 @@ function back() {
         <slot name="tools" />
         <ViewSwitch v-if="scope" :scope="scope" class="phone:order-2 phone:w-full" />
       </div>
+      <button
+        v-if="part"
+        class="col-span-3 -mt-1 -ml-1 flex w-fit items-center gap-0.5 rounded-md py-1 pr-2 text-sm font-bold text-member hover:bg-member-soft"
+        :aria-label="backLabel"
+        @click="back"
+      >
+        <ChevronLeft :size="18" aria-hidden="true" /> {{ backTo }}
+      </button>
+      <CollectionFilters
+        v-else-if="scope === 'collection'"
+        class="col-span-3 -mt-1 phone:order-3 phone:w-full"
+      />
       <div class="col-span-3 empty:hidden phone:order-3 phone:w-full"><slot name="message" /></div>
     </header>
 

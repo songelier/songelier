@@ -1,4 +1,4 @@
-"""Discover: finding Creative Commons music to download into the Inbox (ADR-0012).
+"""Discover: finding Creative Commons music to download into the Inbox (ADR-0013).
 
 The web app asks this server, and the server asks its sources, such as Jamendo
 (`jamendo.py`). Each source sits behind the same small interface, `Source`, so

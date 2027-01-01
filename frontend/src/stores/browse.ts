@@ -17,17 +17,72 @@ export interface ArtistRow {
 export type Scope = 'library' | 'collection'
 export type BrowseView = 'songs' | 'albums' | 'artists'
 
-/** The route of a view of My Library or the Collection, with a search. */
-export function browseRoute(scope: Scope, view: BrowseView, search = '') {
+/** The route of a view of My Library or the Collection, with a search, and
+ * in the Collection its filters. */
+export function browseRoute(
+  scope: Scope,
+  view: BrowseView,
+  search = '',
+  filters: CollectionFilters = {},
+) {
   return {
     name: view === 'songs' ? scope : `${scope}-${view}`,
-    query: search ? { q: search } : {},
+    query: {
+      ...(search ? { q: search } : {}),
+      ...(scope === 'collection' ? filterQuery(filters) : {}),
+    },
   }
 }
 
 /** The search in a route's query, or ''. */
 export function searchOf(query: Record<string, unknown>): string {
   return typeof query.q === 'string' ? query.q : ''
+}
+
+/** What the Collection can leave out, in every view: the songs in my Library,
+ * and those that didn't come in during the last days. */
+export interface CollectionFilters {
+  notInLibrary?: boolean
+  addedDays?: number
+}
+
+/** The spans "Added in the last" offers, in days. */
+export const ADDED_DAYS = [7, 30, 90] as const
+
+/** The Collection's filters in a route's query, where they live so that Back,
+ * reloading and links keep them. */
+export function filtersOf(query: Record<string, unknown>): CollectionFilters {
+  const days = Number(query.added)
+  return {
+    ...(query['not-in-library'] === '1' ? { notInLibrary: true } : {}),
+    ...((ADDED_DAYS as readonly number[]).includes(days) ? { addedDays: days } : {}),
+  }
+}
+
+/** The query that holds these filters. */
+export function filterQuery(filters: CollectionFilters): Record<string, string> {
+  return {
+    ...(filters.notInLibrary ? { 'not-in-library': '1' } : {}),
+    ...(filters.addedDays ? { added: String(filters.addedDays) } : {}),
+  }
+}
+
+/** Whether two lists are filtered the same way. */
+export function sameFilters(a: CollectionFilters, b: CollectionFilters): boolean {
+  return !!a.notInLibrary === !!b.notInLibrary && (a.addedDays ?? 0) === (b.addedDays ?? 0)
+}
+
+/** What a filtered list with nothing in it says, or null if it isn't
+ * filtered. */
+export function nothingFiltered(filters: CollectionFilters, search: string): string | null {
+  const matching = search ? `matching “${search}” ` : ''
+  const added =
+    filters.addedDays && `came into the Collection in the last ${filters.addedDays} days`
+  if (added && filters.notInLibrary) return `Everything ${matching}that ${added} is in your Library`
+  if (added) return `Nothing ${matching}${added}`
+  if (filters.notInLibrary)
+    return `Everything ${matching || 'in the Collection '}is in your Library`
+  return null
 }
 
 /**

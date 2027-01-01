@@ -15,6 +15,7 @@ from songelier.api.routes import add_routes
 from songelier.jobs import Worker
 from songelier.logs import keep_logins_out
 from songelier.mail import Mailer
+from songelier.migration.watched import Watcher
 from songelier.music import covers
 from songelier.music.discover import Discover, Source
 from songelier.music.discover.jamendo import JamendoSource
@@ -69,7 +70,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         )
         if nightly:
             nightly.start()
+        # Tests look when they choose, with jobs that run at once.
+        watcher = (
+            Watcher(engine, app.state.worker, settings.watch_every)
+            if settings.watched_folder and not settings.run_jobs_inline
+            else None
+        )
+        if watcher:
+            watcher.start()
         yield
+        if watcher:
+            watcher.stop()
         if nightly:
             nightly.stop()
         app.state.mailer.stop()

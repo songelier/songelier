@@ -139,8 +139,14 @@ class Settings:
     # address or URL of whoever runs the app. Kept out of the repo.
     lookup_contact: str | None = None
     # Jamendo's client id for this instance: with it, Discover finds music
-    # there (ADR-0012). Jamendo asks every application to register its own.
+    # there (ADR-0013). Jamendo asks every application to register its own.
     jamendo_client_id: str | None = field(default=None, repr=False)
+    # A folder that another program fills with music, such as Lidarr, mounted
+    # read-only. What is new there comes in by itself (ADR-0012). None: off.
+    watched_folder: Path | None = None
+    # How often the Watched folder is looked through, besides when the other
+    # program asks.
+    watch_every: timedelta = timedelta(minutes=15)
 
     def __post_init__(self) -> None:
         if self.secret_key and len(self.secret_key) < MIN_SECRET_KEY_LENGTH:
@@ -157,6 +163,7 @@ class Settings:
             return Path(os.environ.get(ENV_PREFIX + name, default))
 
         static = os.environ.get(ENV_PREFIX + "STATIC_DIR")
+        watched = os.environ.get(ENV_PREFIX + "WATCHED_FOLDER", "").strip()
         public_address = (
             os.environ.get(ENV_PREFIX + "PUBLIC_ADDRESS", "").strip().rstrip("/")
             or None
@@ -193,6 +200,10 @@ class Settings:
                 ENV_PREFIX + "JAMENDO_CLIENT_ID", ""
             ).strip()
             or None,
+            watched_folder=Path(watched) if watched else None,
+            watch_every=timedelta(
+                minutes=max(1, int(os.environ.get(ENV_PREFIX + "WATCH_MINUTES", 15)))
+            ),
         )
 
     def ensure_dirs(self) -> None:

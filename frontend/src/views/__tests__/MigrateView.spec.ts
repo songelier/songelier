@@ -82,6 +82,7 @@ const SENDING: Migration = {
 const REPORT: Report = {
   id: 3,
   folder: 'Music',
+  watched: false,
   status: 'done',
   started_at: '2026-12-13T10:00:00',
   finished_at: '2026-12-14T10:00:00',
@@ -96,6 +97,8 @@ const REPORT: Report = {
     removed: false,
     there: 12,
     better: [{ song: 'ABBA: Gold: Fernando', path: 'Music/2.flac', why: 'FLAC instead of MP3' }],
+    replaced: [],
+    not_replaced: [],
     problems: [{ song: 'Music/1.mp3', reason: 'It is no longer in the folder.' }],
     no_cover: [],
     no_year: ['ABBA: Gold'],
@@ -108,8 +111,40 @@ const REPORT: Report = {
 }
 const { id, folder, finished_at } = REPORT
 const FINISHED: FinishedMigration[] = [
-  { id, folder, finished_at, status: 'done', started_by: 'miles', albums: 1, songs: 2 },
+  {
+    id,
+    folder,
+    finished_at,
+    watched: false,
+    status: 'done',
+    started_by: 'miles',
+    albums: 1,
+    songs: 2,
+  },
 ]
+// A round of the Watched folder.
+const ROUND: Report = {
+  ...REPORT,
+  folder: 'lidarr',
+  watched: true,
+  outcome: {
+    ...REPORT.outcome,
+    member: null,
+    there: 0,
+    better: [],
+    held_back: [],
+    replaced: [{ song: 'ABBA: Gold: Dancing Queen', path: 'ABBA/Gold/01.flac', reason: null }],
+    not_replaced: [
+      {
+        song: 'ABBA: Gold: Waterloo',
+        path: 'ABBA/Gold/02.flac',
+        reason: "Its tags differ from the song's in Songelier.",
+      },
+    ],
+  },
+  waiting: [],
+  playlists: [],
+}
 
 describe('MigrateView', () => {
   let requests: { method: string; url: string; body?: unknown }[]
@@ -123,7 +158,7 @@ describe('MigrateView', () => {
 
   async function open(
     migration: Migration | null,
-    { plan = PLAN, finished = [] as FinishedMigration[] } = {},
+    { plan = PLAN, finished = [] as FinishedMigration[], report = REPORT } = {},
   ) {
     stubServer((method, url, body) => {
       if (method !== 'GET') requests.push({ method, url, ...(body ? { body } : {}) })
@@ -132,7 +167,7 @@ describe('MigrateView', () => {
         return Response.json({ members: [{ id: 2, username: 'maud' }] })
       }
       if (url.endsWith('/plan')) return Response.json(plan)
-      if (url.endsWith('/report')) return Response.json(REPORT)
+      if (url.endsWith('/report')) return Response.json(report)
       if (url === '/api/migrations') return Response.json({ migrations: finished })
       if (method === 'DELETE') {
         migration = null
@@ -410,6 +445,24 @@ describe('MigrateView', () => {
     expect(playlists.text()).toContain('2 songs, and 1 to come from the Inbox')
     expect(playlists.text()).toContain('Left out: Waterloo')
     expect(playlists.text()).toContain('Not made, as none of its songs came along')
+  })
+
+  it('shows what the Watched folder brought in', async () => {
+    const finished = [{ ...FINISHED[0]!, folder: 'lidarr', watched: true }]
+    const page = await open(null, { finished, report: ROUND })
+
+    const earlier = page.get('details')
+    expect(earlier.text()).toContain('The Watched folder')
+    expect(earlier.text()).not.toContain('by miles')
+    ;(earlier.element as HTMLDetailsElement).open = true
+    await earlier.trigger('toggle')
+    await flushPromises()
+
+    expect(earlier.text()).toContain(
+      '2 songs in 1 Album came into the Collection. 1 song got a better file.',
+    )
+    expect(earlier.text()).toContain('Better files')
+    expect(earlier.text()).toContain('New files that were left alone')
   })
 
   it('discards the scan after asking', async () => {

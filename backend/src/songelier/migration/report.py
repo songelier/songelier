@@ -45,6 +45,15 @@ class Problem(BaseModel):
     reason: str
 
 
+class Replaced(BaseModel):
+    """A song of the Watched folder whose file the other program replaced
+    (ADR-0012), or would have: then `reason` says why it wasn't."""
+
+    song: str  # as it is in Songelier
+    path: str  # the new file in the folder
+    reason: str | None = None
+
+
 class Outcome(BaseModel):
     """What came of a Migration. With the names as they were at the end, as
     Members come and go."""
@@ -62,6 +71,8 @@ class Outcome(BaseModel):
     playlists: list[BroughtPlaylist] = []
     there: int = 0  # songs that were there already, and joined the Library
     better: list[BetterFile] = []
+    replaced: list[Replaced] = []  # their files, by the Watched folder's
+    not_replaced: list[Replaced] = []
 
 
 class PlaylistReport(BaseModel):
@@ -77,6 +88,7 @@ class PlaylistReport(BaseModel):
 class ReportOut(BaseModel):
     id: int
     folder: str
+    watched: bool  # a round of the Watched folder
     status: str  # "done" or "stopped"
     started_at: datetime
     finished_at: datetime
@@ -91,6 +103,7 @@ class FinishedMigration(BaseModel):
 
     id: int
     folder: str
+    watched: bool
     status: str
     finished_at: datetime
     started_by: str
@@ -110,6 +123,7 @@ def finish(
     stopped: whether what had arrived was removed again."""
     outcome = _outcome(db, migration, bool(removed))
     if not removed:
+        outcome.replaced, outcome.not_replaced = _replaced(db, migration)
         outcome.better = join_songs_there(db, storage, migration)
         outcome.there = _count_there(db, migration)
         outcome.playlists = bring_playlists(db, migration)
@@ -124,12 +138,43 @@ def finish(
     shutil.rmtree(storage.staging(staging_name(migration.id)), ignore_errors=True)
 
 
+def _replaced(
+    db: Session, migration: Migration
+) -> tuple[list[Replaced], list[Replaced]]:
+    """The songs whose files a round of the Watched folder replaced, and those
+    it didn't, with why."""
+    replaced, not_replaced = [], []
+    rows = db.execute(
+        select(MigrationMatch, Track)
+        .join(Track, Track.id == MigrationMatch.track_id)
+        .where(
+            MigrationMatch.migration_id == migration.id,
+            MigrationMatch.replaced | MigrationMatch.not_replaced.is_not(None),
+        )
+        .order_by(Track.album_key, Track.disc_number, Track.track_number)
+    )
+    for match, track in rows:
+        names = (track.artist, track.album, track.title)
+        song = ": ".join(name for name in names if name)
+        if match.replaced:
+            replaced.append(Replaced(song=song, path=match.path))
+        else:
+            not_replaced.append(
+                Replaced(song=song, path=match.path, reason=match.not_replaced)
+            )
+    return replaced, not_replaced
+
+
 def _count_there(db: Session, migration: Migration) -> int:
     in_collection = (
         select(func.count())
         .select_from(MigrationMatch)
         .join(Track, Track.id == MigrationMatch.track_id)
-        .where(MigrationMatch.migration_id == migration.id, Track.in_inbox.is_(False))
+        .where(
+            MigrationMatch.migration_id == migration.id,
+            ~MigrationMatch.replaced,
+            Track.in_inbox.is_(False),
+        )
     )
     return db.scalar(in_collection) or 0
 
@@ -191,6 +236,7 @@ def finished(db: Session) -> list[FinishedMigration]:
         select(
             Migration.id,
             Migration.folder,
+            Migration.watched,
             Migration.status,
             Migration.finished_at,
             outcome["started_by"].as_string().label("started_by"),
@@ -254,6 +300,7 @@ def report_of(db: Session, migration: Migration) -> ReportOut:
     return ReportOut(
         id=migration.id,
         folder=migration.folder,
+        watched=migration.watched,
         status=migration.status,
         started_at=migration.created_at,
         finished_at=migration.finished_at,
@@ -282,8 +329,12 @@ def _lines(report: ReportOut) -> Iterator[str]:
             for a in some
         ]
 
-    yield f"Migration of the folder {report.folder}"
-    yield f"Started by {outcome.started_by}, {report.started_at:%Y-%m-%d}"
+    if report.watched:
+        yield f"The Watched folder {report.folder}"
+        yield f"Held-back Albums go into the Inbox of {outcome.started_by}"
+    else:
+        yield f"Migration of the folder {report.folder}"
+        yield f"Started by {outcome.started_by}, {report.started_at:%Y-%m-%d}"
     ended = "Done" if report.status == "done" else "Stopped"
     yield f"{ended} {report.finished_at:%Y-%m-%d}"
     if outcome.removed:
@@ -304,7 +355,16 @@ def _lines(report: ReportOut) -> Iterator[str]:
             )
 
     yield from part(
-        "Songs whose file on the computer looks better than the one kept",
+        "Songs whose file was replaced by a better one",
+        [f"{r.song} ({r.path})" for r in outcome.replaced],
+    )
+    yield from part(
+        "New files that did not replace a song's",
+        [f"{r.song}: {r.reason} ({r.path})" for r in outcome.not_replaced],
+    )
+    where = "in the folder" if report.watched else "on the computer"
+    yield from part(
+        f"Songs whose file {where} looks better than the one kept",
         [f"{b.song}: {b.why} ({b.path})" for b in outcome.better],
     )
     yield from part(

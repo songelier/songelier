@@ -19,7 +19,7 @@ class Features(BaseModel):
     phone_apps: bool  # they need the secret key
     max_api_keys: int  # per Member
     cover_search: bool  # finding covers online
-    discover: bool  # finding music to download (ADR-0012)
+    discover: bool  # finding music to download (ADR-0013)
 
 
 @router.get("/features")

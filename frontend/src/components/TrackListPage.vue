@@ -22,7 +22,14 @@ import { artistKeyOf, listLength, songCount, type SortState } from '@/music'
 import { isPhone } from '@/phone'
 import { useSelection } from '@/selection'
 import { songActions, useAddToPlaylist } from '@/songActions'
-import { browseRoute, type Scope, searchOf } from '@/stores/browse'
+import {
+  browseRoute,
+  filtersOf,
+  nothingFiltered,
+  sameFilters,
+  type Scope,
+  searchOf,
+} from '@/stores/browse'
 import { deleteFromCollection, type DeletionPreview, previewDeletion } from '@/stores/deletion'
 import {
   collectionTags,
@@ -115,29 +122,37 @@ const canAdd = computed(() => selectedRows.value.filter((r) => !r.inLibrary))
 const canRemove = computed(() => selectedRows.value.filter((r) => r.inLibrary))
 
 // A search narrows the whole list; one Album's or artist's page isn't searched.
+// Nor filtered, as the whole Collection can be.
 const route = useRoute()
 const search = computed(() => (props.filter ? '' : searchOf(route.query)))
+const filters = computed(() => (collection && !props.filter ? filtersOf(route.query) : {}))
+const nothing = computed(() => nothingFiltered(filters.value, search.value))
 
 // Load the list, or the Album's or artist's songs, again on every visit and
 // for every new search. But going back to a list returns to where it was left,
 // which takes the songs it had.
 let keep =
-  !props.filter && list.loaded && cameBack(route.fullPath) && (list.filter.q ?? '') === search.value
+  !props.filter &&
+  list.loaded &&
+  cameBack(route.fullPath) &&
+  (list.filter.q ?? '') === search.value &&
+  sameFilters(list.filter, filters.value)
 watch(
-  () => JSON.stringify([props.filter ?? null, search.value]),
+  () => JSON.stringify([props.filter ?? null, search.value, filters.value]),
   () => {
     clear()
     if (keep) {
       keep = false
       return
     }
-    if (props.filter || byAlbum) list.show({ ...props.filter, q: search.value || undefined })
+    if (props.filter || byAlbum)
+      list.show({ ...props.filter, q: search.value || undefined, ...filters.value })
     else {
       if (!list.loaded) {
         const saved = preferences.sortOf(props.scope)
         list.sort = saved?.key === 'position' ? undefined : (saved as SortState | undefined)
       }
-      list.find(search.value)
+      list.find(search.value, filters.value)
     }
   },
   { immediate: true },
@@ -422,7 +437,11 @@ defineExpose({ list })
     </template>
 
     <template #empty>
-      <template v-if="search">
+      <template v-if="nothing">
+        <p class="font-display text-xl font-[650]">{{ nothing }}</p>
+        <p class="mt-1 text-muted">Turn the filters off to see all of it.</p>
+      </template>
+      <template v-else-if="search">
         <p class="font-display text-xl font-[650]">
           Nothing {{ collection ? 'in the Collection' : 'in your Library' }} matches “{{ search }}”
         </p>

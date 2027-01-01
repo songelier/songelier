@@ -41,8 +41,13 @@ const summary = computed(() => {
   const arrived = outcome.songs
     ? `${songCount(outcome.songs)} in ${count(outcome.albums.length, 'Album')} came into ${where}.`
     : 'No new songs came in.'
-  return arrived + there + inbox
+  const replaced = outcome.replaced.length
+    ? ` ${count(outcome.replaced.length, 'song')} got a better file.`
+    : ''
+  return arrived + replaced + there + inbox
 })
+// Where the files came from.
+const source = computed(() => (report.value!.watched ? 'in the Watched folder' : 'on the computer'))
 
 const heldBack = computed(() => report.value!.plan.albums.filter((a) => a.reasons.length))
 const albumLists = computed(() => {
@@ -97,14 +102,46 @@ const nameLists = computed(() => {
         </LongList>
       </FoldSection>
       <FoldSection
+        v-if="report.outcome.replaced.length"
+        plain
+        title="Better files"
+        :note="songCount(report.outcome.replaced.length)"
+      >
+        <p class="mb-1 max-w-[70ch] text-sm text-muted">
+          The program that fills the Watched folder put better files in place of these songs' old
+          ones, and the songs now play those. Their ratings, plays and places in playlists stay.
+        </p>
+        <LongList :items="report.outcome.replaced" v-slot="{ item }">
+          <span class="text-[15px] font-bold break-words">{{ item.song }}</span>
+          <span class="block text-sm break-words text-muted">{{ item.path }}</span>
+        </LongList>
+      </FoldSection>
+      <FoldSection
+        v-if="report.outcome.not_replaced.length"
+        plain
+        title="New files that were left alone"
+        :note="songCount(report.outcome.not_replaced.length)"
+      >
+        <p class="mb-1 max-w-[70ch] text-sm text-muted">
+          These files are songs that came from the Watched folder before, and the songs kept the
+          files they have.
+        </p>
+        <LongList :items="report.outcome.not_replaced" v-slot="{ item }">
+          <span class="text-[15px] font-bold break-words">{{ item.song }}</span>
+          <span class="block text-sm text-warning">{{ item.reason }}</span>
+          <span class="block text-sm break-words text-muted">{{ item.path }}</span>
+        </LongList>
+      </FoldSection>
+      <FoldSection
         v-if="report.outcome.better.length"
         plain
-        title="Better files on the computer"
+        :title="`Better files ${source}`"
         :note="songCount(report.outcome.better.length)"
       >
         <p class="mb-1 max-w-[70ch] text-sm text-muted">
-          These songs were in the Collection already, and that file was kept. The one on the
-          computer looks better. To use it, delete the song from the Collection and import the file.
+          These songs were in the Collection already, and that file was kept. The one
+          {{ source }} looks better. To use it, delete the song from the Collection and import the
+          file.
         </p>
         <LongList :items="report.outcome.better" v-slot="{ item }">
           <span class="text-[15px] font-bold break-words">{{ item.song }}</span>

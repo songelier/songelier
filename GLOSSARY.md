@@ -46,6 +46,10 @@ _Avoid_: Dry run, analysis
 Said of an Album in a Migration whose tags would put songs in the wrong place: a missing title, artist, album or track number, one number used for different songs, or an Album split over several album artists. It goes into the Admin's Inbox instead of straight into the Collection, and from there into the Library of the Member the Migration is for.
 _Avoid_: Rejected, quarantined, flagged
 
+**Watched folder**:
+A folder on the server that another program fills with music, such as Lidarr, and that Songelier looks through every few minutes. What is new there comes in as a Migration without a Member, started by an Admin of Songelier's choosing; a song whose file the other program has replaced with a better one gets that file (ADR-0012). Songelier never changes anything in the folder.
+_Avoid_: Hot folder, sync, feed
+
 **Migration report**:
 The account of what a Migration brought in, left behind or overrode, which every Admin can read and download later: the Albums that came in, songs that couldn't be moved, podcasts, videos and songs that can't be played, songs with no file, what came of each playlist, smart playlists, artists' names that were corrected, and matched Tracks where the incoming file looked better than the kept one.
 _Avoid_: Log, summary

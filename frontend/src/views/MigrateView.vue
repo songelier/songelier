@@ -287,8 +287,12 @@ async function discard() {
         <FoldSection
           v-for="earlier in store.finished"
           :key="earlier.id"
-          :title="earlier.folder"
-          :note="`${earlier.status === 'done' ? '' : 'Stopped '}${formatDate(earlier.finished_at)}, by ${earlier.started_by}: ${count(earlier.albums, 'Album')}`"
+          :title="earlier.watched ? `The Watched folder` : earlier.folder"
+          :note="
+            earlier.watched
+              ? `${formatDate(earlier.finished_at)}: ${count(earlier.albums, 'Album')}`
+              : `${earlier.status === 'done' ? '' : 'Stopped '}${formatDate(earlier.finished_at)}, by ${earlier.started_by}: ${count(earlier.albums, 'Album')}`
+          "
           :open="earlier.id === store.justFinished"
         >
           <MigrationReport :id="earlier.id" />

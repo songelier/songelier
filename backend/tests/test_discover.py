@@ -1,4 +1,4 @@
-"""The HTTP API seam: Discover (ADR-0012), with the made-up sample source of
+"""The HTTP API seam: Discover (ADR-0013), with the made-up sample source of
 development, and with Jamendo, whose API is faked here."""
 
 import io

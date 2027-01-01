@@ -4,6 +4,7 @@ import { defineStore } from 'pinia'
 import { api } from '@/api'
 import type { Mark, SongRow, SortKey, SortState } from '@/music'
 import { fetchRows, PAGE_SIZE } from '@/paging'
+import type { CollectionFilters } from './browse'
 
 export interface TrackRow {
   id: number
@@ -66,9 +67,10 @@ export interface OwnData {
   plays: number
 }
 
-/** Only one Album's or one artist's songs, by their keys, and only songs
- * matching a search. */
-export interface SongFilter {
+/** Only one Album's or one artist's songs, by their keys, only songs
+ * matching a search, and in the Collection perhaps only some of them
+ * (CollectionFilters). */
+export interface SongFilter extends CollectionFilters {
   album?: string
   artist?: string
   q?: string
@@ -155,9 +157,10 @@ function defineTrackListStore(name: string, path: string, libraryOnly: boolean) 
       return inFlight
     }
 
-    /** Show only the songs matching a search ('' for all), keeping the order. */
-    function find(search: string): Promise<void> {
-      filter.value = { ...filter.value, q: search || undefined }
+    /** Show only the songs matching a search ('' for all), filtered in the
+     * Collection, keeping the order. */
+    function find(search: string, filters: CollectionFilters = {}): Promise<void> {
+      filter.value = { q: search || undefined, ...filters }
       return load()
     }
 
@@ -286,6 +289,8 @@ export function filterParams(songs: SongFilter): URLSearchParams {
   if (songs.album !== undefined) params.set('album', songs.album)
   if (songs.artist !== undefined) params.set('artist', songs.artist)
   if (songs.q) params.set('q', songs.q)
+  if (songs.notInLibrary) params.set('not_in_library', 'true')
+  if (songs.addedDays) params.set('added_days', String(songs.addedDays))
   return params
 }
 

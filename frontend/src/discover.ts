@@ -1,5 +1,5 @@
 // Discover: Creative Commons music to find, hear and download into the Inbox
-// (ADR-0012). The page asks this server (api/discover.py in the backend), which
+// (ADR-0013). The page asks this server (api/discover.py in the backend), which
 // asks its sources, such as Jamendo; the browser never talks to them itself.
 
 import { api } from '@/api'

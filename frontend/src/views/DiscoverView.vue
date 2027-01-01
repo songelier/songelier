@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // Discover: Creative Commons music from the server's sources, such as Jamendo,
-// to hear and download into my Inbox (ADR-0012). A download is a job on the
+// to hear and download into my Inbox (ADR-0013). A download is a job on the
 // server, followed by the jobs store, so it carries on if I leave the page.
 import { Ban, Check, Download, ExternalLink } from '@lucide/vue'
 import { computed, onMounted, ref, watch } from 'vue'

@@ -1,5 +1,5 @@
 """Discover: Creative Commons music to find, preview and download into the Inbox
-(ADR-0012). The browser sees the sources only through this server."""
+(ADR-0013). The browser sees the sources only through this server."""
 
 from typing import Annotated
 

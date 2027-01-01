@@ -139,12 +139,32 @@ The mailbox is the key to an account: reset links and codes both go there. So it
 
 ## Discover
 
-Discover finds music that its artists share under Creative Commons licences, to hear and download into a Member's Inbox (ADR-0012). It finds it on [Jamendo](https://www.jamendo.com), and is off until you give the instance a Jamendo client id of its own:
+Discover finds music that its artists share under Creative Commons licences, to hear and download into a Member's Inbox (ADR-0013). It finds it on [Jamendo](https://www.jamendo.com), and is off until you give the instance a Jamendo client id of its own:
 
 1. Register an application at [devportal.jamendo.com](https://devportal.jamendo.com). Reading is enough. Jamendo asks for one per application, not to be shared: give each instance its own.
 2. Set `SONGELIER_JAMENDO_CLIENT_ID` to its client id, in `.env` like the secret key, and restart.
 
 Downloads follow what Jamendo allows for each song, and land in the Inbox like an Import. But Jamendo's API terms also ask applications not to offer "an offline access to the content", and downloading into your music is that. Read [the terms](https://devportal.jamendo.com/api_terms_of_use) and decide for your household; without a client id, nothing goes to Jamendo.
+
+## A Watched folder
+
+When another program fills a folder with music, such as Lidarr, Songelier can bring in what arrives there by itself (ADR-0012). It looks through the folder every 15 minutes, and copies what is new into its own music folder: the music is then stored twice. It never changes anything in that folder, so mount it read-only, in the instance's `compose.override.yaml`:
+
+```yaml
+services:
+  app:
+    volumes:
+      - /srv/lidarr/music:/watched:ro
+```
+
+| Setting | Value |
+|---|---|
+| `SONGELIER_WATCHED_FOLDER` | Where the folder is in the container, `/watched` here |
+| `SONGELIER_WATCH_MINUTES` | How often to look, if not every 15 minutes |
+
+What comes in joins the Collection and nobody's Library, as a Migration without a Member does. Albums whose tags would put songs in the wrong place wait in the Inbox of the first Admin, and every look that brought something in has a report among the Migration reports. A file is brought in once it hasn't changed for two minutes, and again when it changes. When the program replaces a song's file with a better one, the song gets that file, unless someone has edited it into another song in Songelier.
+
+User 10001 needs to be able to read the folder. An empty folder is taken for a share that is away, and nothing happens until it is back.
 
 ## The container
 
@@ -154,7 +174,7 @@ Downloads follow what Jamendo allows for each song, and land in the Inbox like a
 - **Storage:** the app writes to `/music`, `/data`, `/inbox`, `/transcode-cache`, `/backups` and `/tmp`, and nothing else. `/data` holds the database and must be a local disk, not a network share (ADR-0004). `/tmp` must be on disk too, not in memory: uploads arrive there first, and an Import may be 10 GB (`SONGELIER_MAX_IMPORT_GB`).
 - **Size:** uploads stop when a disk has less than 1 GB free, but Docker doesn't limit how large a volume grows. When instances share a disk, give each a file system or dataset with a quota, or one can fill it for all.
 - **Network:** the app needs to be reached by the reverse proxy and by nothing else, so publish no port on a server. Give each instance a network of its own with the proxy, so that instances can't reach each other. The script does both.
-- **Outgoing:** the cover search goes to `musicbrainz.org`, `coverartarchive.org` and `archive.org` (ADR-0006), Discover to `api.jamendo.com`, `usercontent.jamendo.com` and `*.storage.jamendo.com` if you set it up (ADR-0012), and mail to your mail server, if you set one. Nothing else goes out. Block the rest if you can, and at least your home network and the server itself: a container can reach those by default. With `SONGELIER_COVER_SEARCH=false` there is no cover search: "Find cover…" isn't offered, a cover can still be chosen from the computer, and nothing goes out apart from mail.
+- **Outgoing:** the cover search goes to `musicbrainz.org`, `coverartarchive.org` and `archive.org` (ADR-0006), Discover to `api.jamendo.com`, `usercontent.jamendo.com` and `*.storage.jamendo.com` if you set it up (ADR-0013), and mail to your mail server, if you set one. Nothing else goes out. Block the rest if you can, and at least your home network and the server itself: a container can reach those by default. With `SONGELIER_COVER_SEARCH=false` there is no cover search: "Find cover…" isn't offered, a cover can still be chosen from the computer, and nothing goes out apart from mail.
 
 ## Backups
 

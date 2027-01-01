@@ -23,8 +23,22 @@ def check_scanning(migration: Migration) -> None:
 
 
 def under_way(db: Session) -> Migration | None:
-    """The Migration that hasn't ended yet. There is one at a time."""
-    return db.scalar(select(Migration).where(Migration.finished_at.is_(None)).limit(1))
+    """The Migration that hasn't ended yet. There is one at a time, besides a
+    round of the Watched folder."""
+    return db.scalar(
+        select(Migration)
+        .where(Migration.finished_at.is_(None), Migration.watched.is_(False))
+        .limit(1)
+    )
+
+
+def round_under_way(db: Session) -> Migration | None:
+    """The round of the Watched folder that hasn't ended yet, if one hasn't."""
+    return db.scalar(
+        select(Migration)
+        .where(Migration.finished_at.is_(None), Migration.watched)
+        .limit(1)
+    )
 
 
 def start(db: Session, admin: Member, member_id: int | None, folder: str) -> Migration:

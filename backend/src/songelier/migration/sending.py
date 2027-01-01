@@ -16,6 +16,7 @@ import logging
 import shutil
 import uuid
 from collections import Counter
+from collections.abc import Callable
 from pathlib import Path, PurePosixPath
 from typing import BinaryIO, Literal
 
@@ -30,7 +31,7 @@ from songelier.migration.placing import not_arrived
 from songelier.migration.plan import Album, ScannedFile, Song
 from songelier.migration.report import staging_name
 from songelier.migration.review import plan_out, work_out
-from songelier.migration.scan import BEGUN
+from songelier.migration.scan import BEGUN, round_under_way
 from songelier.migration.songs_there import SongThere
 from songelier.settings import Settings
 from songelier.storage.audio_files import (
@@ -133,6 +134,10 @@ def begin(
 ) -> None:
     """Start sending the music, or go on with it."""
     if migration.status == "scan":
+        if round_under_way(db) is not None:
+            raise Conflict(
+                "Music from the Watched folder is coming in. Try again in a minute."
+            )
         _start(db, settings, storage, migration)
     elif migration.status == "upload":
         _try_again(db, worker, migration)
@@ -154,7 +159,7 @@ def _start(
         raise Conflict("Finish the scan first.")
     if not albums and not plan.there:
         raise Conflict("There is no music to move in.")
-    _require_room(storage, albums)
+    require_room(storage, albums)
     try:
         take_backup(settings)
     except OSError as error:
@@ -163,7 +168,7 @@ def _start(
             "The database couldn't be backed up first, so nothing was started.",
         ) from error
     migration.plan = plan_out(migration, files, plan).model_dump(mode="json")
-    _remember(db, migration, albums, plan.there, files)
+    remember(db, migration, albums, plan.there, files)
 
 
 def _try_again(db: Session, worker: Worker, migration: Migration) -> None:
@@ -177,7 +182,7 @@ def _try_again(db: Session, worker: Worker, migration: Migration) -> None:
         _put_in_place(db, worker, album_id)
 
 
-def _require_room(storage: Storage, albums: list[Album]) -> None:
+def require_room(storage: Storage, albums: list[Album]) -> None:
     """Room for all the music, which may be on two disks: what goes into the
     Inbox, and an Album waiting to be whole, are on the Inbox folder's."""
     held = sum(a.size for a in albums if a.reasons)
@@ -198,7 +203,7 @@ def _require_room(storage: Storage, albums: list[Album]) -> None:
             )
 
 
-def _remember(
+def remember(
     db: Session,
     migration: Migration,
     albums: list[Album],
@@ -313,18 +318,38 @@ def receive(
         return song.problem
     # The last song ends the Migration, which forgets its songs.
     album_id = song.album_id
+
+    def copy(path: Path) -> None:
+        with path.open("xb") as out:
+            shutil.copyfileobj(sent, out)
+        with path.open("rb") as saved:
+            if hashlib.file_digest(saved, "sha256").hexdigest() != sha256.lower():
+                raise Conflict("The song was damaged on the way.")
+
+    problem = take_in(db, storage, migration, song, copy, picture)
+    _put_in_place_if_whole(db, worker, album_id)
+    return problem
+
+
+def take_in(
+    db: Session,
+    storage: Storage,
+    migration: Migration,
+    song: MigrationSong,
+    copy: Callable[[Path], object],
+    picture: bytes,
+) -> str | None:
+    """Keep a song where it waits for the rest of its Album: `copy` writes its
+    file to the path it is given. Gives why it doesn't come along after all, if
+    it doesn't."""
     path = storage.staging(staging_name(migration.id)) / (
         uuid.uuid4().hex + PurePosixPath(song.path).suffix.lower()
     )
     path.parent.mkdir(parents=True, exist_ok=True)
     kept = False
     try:
-        with path.open("xb") as out:
-            shutil.copyfileobj(sent, out)
-        with path.open("rb") as saved:
-            if hashlib.file_digest(saved, "sha256").hexdigest() != sha256.lower():
-                raise Conflict("The song was damaged on the way.")
-        tags, problem = _make_ready(path, TrackMetadata(**song.tags), picture)
+        copy(path)
+        tags, problem = make_ready(path, TrackMetadata(**song.tags), picture)
         if tags is None:
             _settle(db, song.id, problem=problem)
         else:
@@ -337,11 +362,10 @@ def receive(
     finally:
         if not kept:
             path.unlink(missing_ok=True)
-    _put_in_place_if_whole(db, worker, album_id)
     return problem
 
 
-def _make_ready(
+def make_ready(
     path: Path, wanted: TrackMetadata, picture: bytes
 ) -> tuple[TrackMetadata | None, str | None]:
     """Give the copy the tags of the plan, and a cover if it has none. What it
@@ -392,6 +416,11 @@ def skip(db: Session, worker: Worker, song: MigrationSong, reason: Skipped) -> s
     _settle(db, song.id, problem=problem)
     _put_in_place_if_whole(db, worker, album_id)
     return problem
+
+
+def give_up(db: Session, song: MigrationSong, problem: str) -> None:
+    """Go on without a song, for the reason given."""
+    _settle(db, song.id, problem=problem)
 
 
 # Those of an Album, in a query of Albums.
