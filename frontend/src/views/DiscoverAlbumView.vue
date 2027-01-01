@@ -172,7 +172,7 @@ const playing = (song: DiscoverSong) =>
                   <span class="truncate">{{ song.title }}</span>
                 </span>
                 <span v-if="mixed" class="block truncate text-sm text-muted">{{
-                  song.licence.name
+                  song.licence?.name
                 }}</span>
               </span>
               <span class="shrink-0 text-[13px] text-muted tabular-nums">
@@ -300,6 +300,7 @@ const playing = (song: DiscoverSong) =>
                 </td>
                 <td v-if="mixed" class="muted-cell">
                   <a
+                    v-if="song.licence"
                     :href="song.licence.url"
                     target="_blank"
                     rel="noopener noreferrer"

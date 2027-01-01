@@ -146,6 +146,27 @@ Discover finds music that its artists share under Creative Commons licences, to 
 
 Downloads follow what Jamendo allows for each song, and land in the Inbox like an Import. But Jamendo's API terms also ask applications not to offer "an offline access to the content", and downloading into your music is that. Read [the terms](https://devportal.jamendo.com/api_terms_of_use) and decide for your household; without a client id, nothing goes to Jamendo.
 
+### Other sources
+
+Discover can also find music through a source of your own: a Python package that names it in the entry point group `songelier.discover_sources` (ADR-0014). The published image has none. To add one, build an image on top of it, with a `Dockerfile` in the package's folder:
+
+```dockerfile
+ARG VERSION=latest
+FROM ghcr.io/songelier/songelier:${VERSION} AS songelier
+
+FROM python:3.15-slim AS package
+COPY --from=ghcr.io/astral-sh/uv:0.13.12 /uv /bin/
+COPY . /src
+RUN uv pip install --no-deps --target /package /src
+
+FROM songelier
+COPY --from=package /package /app/.venv/lib/python3.15/site-packages/
+```
+
+Build it for each version of Songelier, with the same tag: `docker build --build-arg VERSION=0.5.0 -t <your repository>:0.5.0 .`. The instances script takes it from there with `SONGELIER_REPOSITORY=<your repository>`. `--no-deps` leaves out the package's dependencies, as Songelier is there already: a package that needs more has to install it as well. The package reads its own settings, from the instance's `.env`, and when it starts, the log says "Discover also finds music on" and the source's name.
+
+What such a source reaches, and what its terms allow, Songelier can't check: that is yours to weigh.
+
 ## A Watched folder
 
 When another program fills a folder with music, such as Lidarr, Songelier can bring in what arrives there by itself (ADR-0012). It looks through the folder every 15 minutes, and copies what is new into its own music folder: the music is then stored twice. It never changes anything in that folder, so mount it read-only, in the instance's `compose.override.yaml`:
@@ -174,7 +195,7 @@ User 10001 needs to be able to read the folder. An empty folder is taken for a s
 - **Storage:** the app writes to `/music`, `/data`, `/inbox`, `/transcode-cache`, `/backups` and `/tmp`, and nothing else. `/data` holds the database and must be a local disk, not a network share (ADR-0004). `/tmp` must be on disk too, not in memory: uploads arrive there first, and an Import may be 10 GB (`SONGELIER_MAX_IMPORT_GB`).
 - **Size:** uploads stop when a disk has less than 1 GB free, but Docker doesn't limit how large a volume grows. When instances share a disk, give each a file system or dataset with a quota, or one can fill it for all.
 - **Network:** the app needs to be reached by the reverse proxy and by nothing else, so publish no port on a server. Give each instance a network of its own with the proxy, so that instances can't reach each other. The script does both.
-- **Outgoing:** the cover search goes to `musicbrainz.org`, `coverartarchive.org` and `archive.org` (ADR-0006), Discover to `api.jamendo.com`, `usercontent.jamendo.com` and `*.storage.jamendo.com` if you set it up (ADR-0013), and mail to your mail server, if you set one. Nothing else goes out. Block the rest if you can, and at least your home network and the server itself: a container can reach those by default. With `SONGELIER_COVER_SEARCH=false` there is no cover search: "Find cover…" isn't offered, a cover can still be chosen from the computer, and nothing goes out apart from mail.
+- **Outgoing:** the cover search goes to `musicbrainz.org`, `coverartarchive.org` and `archive.org` (ADR-0006), Discover to `api.jamendo.com`, `usercontent.jamendo.com` and `*.storage.jamendo.com` if you set it up (ADR-0013), and wherever sources of your own go (ADR-0014), and mail to your mail server, if you set one. Nothing else goes out. Block the rest if you can, and at least your home network and the server itself: a container can reach those by default. With `SONGELIER_COVER_SEARCH=false` there is no cover search: "Find cover…" isn't offered, a cover can still be chosen from the computer, and nothing goes out apart from mail.
 
 ## Backups
 

@@ -1,4 +1,4 @@
-"""Discover: finding Creative Commons music to download into the Inbox (ADR-0013).
+"""Discover: finding music to download into the Inbox (ADR-0013).
 
 The web app asks this server, and the server asks its sources, such as Jamendo
 (`jamendo.py`). Each source sits behind the same small interface, `Source`, so
@@ -7,16 +7,20 @@ one that can't be reached is named while the others' Albums still show.
 
 A source is only ever asked when a Member searches, plays or downloads, and the
 browser sees it only through this server.
+
+Sources can also come from other installed packages (ADR-0014): each names a
+`MakeSource` in the entry point group `SOURCES_GROUP`.
 """
 
 import re
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
 
 from songelier.errors import DomainError, NotFound
+from songelier.music.discover.web import Open
 
 # Licences that allow selling and changing the music, not only listening to it.
 FULLY_FREE = frozenset({"CC0", "CC BY", "CC BY-SA", "Free Art License"})
@@ -61,7 +65,7 @@ class FoundSong:
     title: str
     number: int  # its place on the Album
     seconds: int
-    licence: Licence
+    licence: Licence | None  # None from a source without licences
     playable: bool  # whether the source can play it to preview
     downloadable: bool  # whether its artist allows downloading it
 
@@ -80,7 +84,13 @@ class FoundAlbum:
     @property
     def licences(self) -> list[Licence]:
         """Each licence its songs come under, once."""
-        return list({song.licence.name: song.licence for song in self.songs}.values())
+        licences = [song.licence for song in self.songs if song.licence]
+        return list({licence.name: licence for licence in licences}.values())
+
+    @property
+    def fully_free(self) -> bool:
+        """Whether all its songs come under FULLY_FREE licences."""
+        return all(song.licence and song.licence.fully_free for song in self.songs)
 
     @property
     def seconds(self) -> int:
@@ -121,6 +131,8 @@ class Source(Protocol):
 
     key: str  # in addresses, such as "jamendo"
     name: str  # shown to Members, such as "Jamendo"
+    # Whether its songs come under licences, such as Creative Commons ones.
+    licensed: bool
 
     def genres(self) -> list[str]:
         """The genres a search may ask for."""
@@ -148,6 +160,14 @@ class Source(Protocol):
         ...
 
 
+# Where other packages name their sources (ADR-0014).
+SOURCES_GROUP = "songelier.discover_sources"
+
+# What such a package names: given how to reach the internet, its source, or
+# None when it isn't set up. It reads its own settings, from the environment.
+type MakeSource = Callable[[Open], Source | None]
+
+
 @dataclass(frozen=True)
 class Found:
     albums: list[FoundAlbum]
@@ -168,6 +188,10 @@ class Discover:
         if key not in self._sources:
             raise NotFound("That source isn't used here.")
         return self._sources[key]
+
+    @property
+    def sources(self) -> list[Source]:
+        return list(self._sources.values())
 
     def genres(self) -> list[str]:
         return sorted({g for source in self._sources.values() for g in source.genres()})
@@ -190,4 +214,6 @@ class Discover:
                     albums += answer.result()
                 except SourceUnavailable:
                     unavailable.append(source.name)
+        if search.fully_free:  # also from sources that don't know licences
+            albums = [album for album in albums if album.fully_free]
         return Found(albums, unavailable)

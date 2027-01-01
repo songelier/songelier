@@ -5,6 +5,8 @@ import io
 import json
 import re
 from collections.abc import Callable, Iterator, Mapping
+from dataclasses import replace
+from importlib.metadata import EntryPoint
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
@@ -13,11 +15,17 @@ from conftest import BASE_URL, JPEG, AudioFactory, inbox, log_in
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
-from songelier.app import create_app
-from songelier.music.discover import Discover, Source
+from songelier.app import create_app, discover_sources
+from songelier.music.discover import (
+    SOURCES_GROUP,
+    Discover,
+    FoundAlbum,
+    Search,
+    Source,
+)
 from songelier.music.discover.jamendo import JamendoSource
 from songelier.music.discover.samples import SampleSource
-from songelier.music.discover.web import Answer, Missing, Unreachable
+from songelier.music.discover.web import Answer, Missing, Open, Unreachable
 from songelier.people.members import create_member
 from songelier.settings import Settings
 
@@ -279,6 +287,67 @@ def test_asks_only_sources_that_know_the_genre(
     asked = len(jamendo.asked)
     assert titles(client, genre="Folk") == ["Low Tide Letters"]
     assert len(jamendo.asked) == asked
+
+
+class UnlicensedSource(SampleSource):
+    """The made-up Albums under no licence, as from a source without them."""
+
+    key = "unlicensed"
+    name = "Unlicensed"
+    licensed = False
+
+    def search(self, search: Search) -> list[FoundAlbum]:
+        # It doesn't know which music is free for anything.
+        return [
+            self._bare(a) for a in super().search(replace(search, fully_free=False))
+        ]
+
+    def album(self, album_id: str) -> FoundAlbum | None:
+        album = super().album(album_id)
+        return None if album is None else self._bare(album)
+
+    def _bare(self, album: FoundAlbum) -> FoundAlbum:
+        songs = tuple(replace(song, licence=None) for song in album.songs)
+        return replace(album, source=self.key, songs=songs)
+
+
+def make_unlicensed(open_url: Open) -> Source | None:
+    return UnlicensedSource()
+
+
+def make_nothing(open_url: Open) -> Source | None:
+    return None  # as a source that isn't set up
+
+
+def test_shows_music_from_a_source_without_licences(connect: Connect) -> None:
+    client = connect(SampleSource(), UnlicensedSource())
+    answer = found(client, search="fjell")
+    assert answer["sources"] == [
+        {"name": "Made-up samples", "licensed": True},
+        {"name": "Unlicensed", "licensed": False},
+    ]
+    samples, unlicensed = answer["albums"]
+    assert (unlicensed["source_name"], unlicensed["licences"]) == ("Unlicensed", [])
+    assert unlicensed["songs"][0]["licence"] is None
+    album = client.get("/api/discover/unlicensed/albums/8").json()
+    assert album["songs"][0]["licence"] is None
+
+    # Music under no licence isn't free for anything.
+    free = found(client, search="fjell", fully_free=True)["albums"]
+    assert [album["source"] for album in free] == ["samples"]
+
+
+def test_takes_sources_from_installed_packages(settings: Settings) -> None:
+    installed = [
+        EntryPoint("off", f"{__name__}:make_nothing", SOURCES_GROUP),
+        EntryPoint("unlicensed", f"{__name__}:make_unlicensed", SOURCES_GROUP),
+    ]
+    sources = discover_sources(settings, lambda: installed)
+    # Only the one that is set up; the made-up Albums don't stand in.
+    assert [source.name for source in sources] == ["Unlicensed"]
+    assert [source.name for source in discover_sources(settings, list)] == [
+        "Made-up samples"
+    ]
 
 
 # --- Jamendo --------------------------------------------------------------------

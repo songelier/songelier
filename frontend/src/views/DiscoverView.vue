@@ -1,5 +1,5 @@
 <script lang="ts">
-import type { DiscoverAlbum } from '@/discover'
+import type { DiscoverAlbum, DiscoverSource } from '@/discover'
 
 // The page as it was left, to come back to with Back from an Album.
 let left:
@@ -7,6 +7,7 @@ let left:
       search: string
       genre: string | null
       licences: 'any' | 'free'
+      sources: DiscoverSource[]
       genres: string[]
       albums: DiscoverAlbum[]
       unavailable: string[]
@@ -15,8 +16,8 @@ let left:
 </script>
 
 <script setup lang="ts">
-// Discover: Creative Commons music from the server's sources, such as Jamendo,
-// to hear and download into my Inbox (ADR-0013). An Album opens on a page of
+// Discover: music from the server's sources, such as Creative Commons music on
+// Jamendo, to hear and download into my Inbox (ADR-0013). An Album opens on a page of
 // its own, with its songs (DiscoverAlbumView.vue).
 import { ExternalLink } from '@lucide/vue'
 import { computed, onBeforeUnmount, ref, useTemplateRef, watch } from 'vue'
@@ -47,6 +48,7 @@ const search = ref(back?.search ?? asked)
 const genre = ref<string | null>(back?.genre ?? null)
 const licences = ref<'any' | 'free'>(back?.licences ?? 'any')
 
+const sources = ref<DiscoverSource[]>(back?.sources ?? [])
 const genres = ref<string[]>(back?.genres ?? [])
 const albums = ref<DiscoverAlbum[]>(back?.albums ?? [])
 const unavailable = ref<string[]>(back?.unavailable ?? [])
@@ -60,6 +62,7 @@ onBeforeUnmount(() => {
     search: search.value,
     genre: genre.value,
     licences: licences.value,
+    sources: sources.value,
     genres: genres.value,
     albums: albums.value,
     unavailable: unavailable.value,
@@ -75,6 +78,7 @@ async function find() {
   try {
     const found = await findAlbums(search.value.trim(), genre.value, licences.value === 'free')
     if (mine !== latest) return
+    sources.value = found.sources
     genres.value = found.genres
     albums.value = found.albums
     unavailable.value = found.unavailable
@@ -111,11 +115,27 @@ function seconds(album: DiscoverAlbum): number {
   return album.songs.reduce((sum, song) => sum + song.seconds, 0)
 }
 
+function listed(names: string[], last: string): string {
+  return names.length < 2
+    ? (names[0] ?? '')
+    : `${names.slice(0, -1).join(', ')} ${last} ${names.at(-1)}`
+}
+
+// Sources without licences (ADR-0014) are named, as their music isn't
+// shared under Creative Commons.
+const whence = computed(() =>
+  sources.value.every((source) => source.licensed)
+    ? 'Music its artists share under Creative Commons licences.'
+    : `Music from ${listed(
+        sources.value.map((source) => source.name),
+        'and',
+      )}, with its licence where its artists share it under one.`,
+)
+
 const outOfReach = computed(() => {
   const names = unavailable.value
   if (!names.length) return ''
-  const list = names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} or ${names.at(-1)}`
-  return `Couldn't reach ${list} just now, so there may be more. Try again later.`
+  return `Couldn't reach ${listed(names, 'or')} just now, so there may be more. Try again later.`
 })
 </script>
 
@@ -125,7 +145,7 @@ const outOfReach = computed(() => {
       <div class="flex-1 phone:basis-full">
         <h1 class="font-display text-3xl leading-none font-bold tracking-tight">Discover</h1>
         <p class="mt-2 max-w-[60ch] text-sm text-muted">
-          Music its artists share under Creative Commons licences. What you download goes into your
+          {{ whence }} What you download goes into your
           <RouterLink :to="{ name: 'import' }" class="text-member underline">Inbox</RouterLink>, to
           check before it joins the Collection.
         </p>

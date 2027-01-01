@@ -68,6 +68,7 @@ def _album(n: int) -> FoundAlbum:
 class SampleSource:
     key = "samples"
     name = "Made-up samples"
+    licensed = True
 
     def genres(self) -> list[str]:
         return sorted({album[3] for album in _ALBUMS})
@@ -79,7 +80,7 @@ class SampleSource:
             album
             for album in albums
             if (search.genre is None or album.genre == search.genre)
-            and (not search.fully_free or all(x.fully_free for x in album.licences))
+            and (not search.fully_free or album.fully_free)
             and words in f"{album.title} {album.artist}".casefold()
         ]
 

@@ -119,6 +119,7 @@ def _chunks(body: BinaryIO) -> Iterator[bytes]:
 class JamendoSource:
     key = "jamendo"
     name = "Jamendo"
+    licensed = True
 
     def __init__(self, client_id: str, open_url: Open) -> None:
         self._client_id = client_id
@@ -154,10 +155,9 @@ class JamendoSource:
             if album_id.isdigit() and album_id not in genres:
                 # The genre searched for may not be the song's first.
                 genres[album_id] = search.genre or _genre(track)
-        albums = self._albums(genres)
-        if search.fully_free:  # the filter was on one song of each
-            albums = [a for a in albums if all(x.fully_free for x in a.licences)]
-        return albums
+        # With fully_free, the filter was on one song of each: Discover drops
+        # the Albums whose other songs aren't as free.
+        return self._albums(genres)
 
     def album(self, album_id: str) -> FoundAlbum | None:
         if not album_id.isdigit():

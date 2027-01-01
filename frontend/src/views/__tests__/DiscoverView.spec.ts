@@ -78,6 +78,7 @@ async function setUp(answer: Partial<DiscoverResults> | 'fail' = {}, at = '/disc
     if (method === 'POST') return Response.json(job('queued'), { status: 202 })
     if (url.startsWith('/api/jobs/')) return Response.json(job('running', 1))
     return Response.json({
+      sources: [{ name: 'Jamendo', licensed: true }],
       genres: ['Jazz', 'Rock'],
       albums: [HARBOUR, LOCKED],
       unavailable: [],
@@ -104,6 +105,7 @@ describe('DiscoverView', () => {
 
   it("shows what the sources have, linking to the Album's page there", async () => {
     const { wrapper } = await setUp()
+    expect(wrapper.text()).toContain('Music its artists share under Creative Commons licences.')
     const harbour = wrapper.findAll('li')[0]!
     expect(harbour.text()).toContain('Harbour Lights')
     expect(harbour.text()).toContain('2 songs, 7 minutes · Jamendo')
@@ -113,6 +115,29 @@ describe('DiscoverView', () => {
     // The cover and the title open the Album's own page, with its songs.
     const links = harbour.findAll('a[href="/discover/jamendo/101"]')
     expect(links.map((link) => link.text())).toEqual(['', 'Harbour Lights'])
+  })
+
+  it('names the sources when some of them have no licences', async () => {
+    const elsewhere = {
+      ...HARBOUR,
+      source: 'elsewhere',
+      source_name: 'Elsewhere',
+      licences: [],
+      songs: HARBOUR.songs.map((one) => ({ ...one, licence: null })),
+    }
+    const { wrapper } = await setUp({
+      sources: [
+        { name: 'Jamendo', licensed: true },
+        { name: 'Elsewhere', licensed: false },
+      ],
+      albums: [elsewhere],
+    })
+    expect(wrapper.text()).toContain(
+      'Music from Jamendo and Elsewhere, with its licence where its artists share it under one.',
+    )
+    const album = wrapper.get('li')
+    expect(album.text()).toContain('2 songs, 7 minutes · Elsewhere')
+    expect(album.find('a[title^="Free"]').exists()).toBe(false)
   })
 
   it('asks again for a genre and for licences free for anything', async () => {

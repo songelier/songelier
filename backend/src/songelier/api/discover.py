@@ -1,5 +1,5 @@
-"""Discover: Creative Commons music to find, preview and download into the Inbox
-(ADR-0013). The browser sees the sources only through this server."""
+"""Discover: music to find, preview and download into the Inbox (ADR-0013).
+The browser sees the sources only through this server."""
 
 from typing import Annotated
 
@@ -46,7 +46,7 @@ class SongOut(BaseModel):
     title: str
     number: int
     seconds: int
-    licence: LicenceOut
+    licence: LicenceOut | None
     playable: bool
     downloadable: bool
 
@@ -83,7 +83,7 @@ def album_out(discover: Discover, album: FoundAlbum) -> AlbumOut:
                 title=song.title,
                 number=song.number,
                 seconds=song.seconds,
-                licence=licence_out(song.licence),
+                licence=licence_out(song.licence) if song.licence else None,
                 playable=song.playable,
                 downloadable=song.downloadable,
             )
@@ -92,7 +92,13 @@ def album_out(discover: Discover, album: FoundAlbum) -> AlbumOut:
     )
 
 
+class SourceOut(BaseModel):
+    name: str  # such as "Jamendo"
+    licensed: bool  # its songs come under licences, such as Creative Commons
+
+
 class AlbumsOut(BaseModel):
+    sources: list[SourceOut]
     genres: list[str]
     albums: list[AlbumOut]
     # Sources that couldn't be reached, by name.
@@ -110,6 +116,10 @@ def albums(
     Without a search, what's popular."""
     found = discover.search(Search(search.strip(), genre or None, fully_free))
     return AlbumsOut(
+        sources=[
+            SourceOut(name=source.name, licensed=source.licensed)
+            for source in discover.sources
+        ],
         genres=discover.genres(),
         albums=[album_out(discover, album) for album in found.albums],
         unavailable=found.unavailable,

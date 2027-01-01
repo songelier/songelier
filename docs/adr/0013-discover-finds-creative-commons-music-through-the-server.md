@@ -1,6 +1,6 @@
 # Discover finds Creative Commons music through the server
 
-_Amends ADR-0006: cover search is no longer the only outside service._
+_Amends ADR-0006: cover search is no longer the only outside service. Amended by ADR-0014: sources can also come from other packages, and not all of them share their music under licences._
 
 Discover is a page where any Member can find music that its artists share under Creative Commons licences, hear it, and download it into their Inbox. It is a second outside service besides cover search, and it keeps to the same rules (ADR-0006).
 

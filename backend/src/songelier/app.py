@@ -1,7 +1,9 @@
 """The FastAPI app: the JSON API under /api, plus the built SPA when configured."""
 
-from collections.abc import AsyncIterator
+import logging
+from collections.abc import AsyncIterator, Callable, Iterable
 from contextlib import asynccontextmanager
+from importlib.metadata import EntryPoint, entry_points
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
@@ -17,7 +19,7 @@ from songelier.logs import keep_logins_out
 from songelier.mail import Mailer
 from songelier.migration.watched import Watcher
 from songelier.music import covers
-from songelier.music.discover import Discover, Source
+from songelier.music.discover import SOURCES_GROUP, Discover, MakeSource, Source
 from songelier.music.discover.jamendo import JamendoSource
 from songelier.music.discover.samples import SampleSource
 from songelier.music.discover.web import web_open
@@ -27,6 +29,8 @@ from songelier.settings import Settings
 from songelier.storage import backup
 from songelier.storage.db import create_db_engine, upgrade_schema
 from songelier.storage.files import Storage
+
+log = logging.getLogger(__name__)
 
 # The most a request may send, uploads aside: room for the ids of every song
 # in a large Collection.
@@ -109,14 +113,26 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     return app
 
 
-def discover_sources(settings: Settings) -> list[Source]:
-    """Where Discover finds music: each source that is set up. In development,
-    where the server has no web app of its own to serve, made-up Albums
-    stand in when there is none."""
+def discover_sources(
+    settings: Settings,
+    installed: Callable[[], Iterable[EntryPoint]] = lambda: entry_points(
+        group=SOURCES_GROUP
+    ),
+) -> list[Source]:
+    """Where Discover finds music: each source that is set up, Jamendo's and
+    those of other installed packages (ADR-0014). In development, where the
+    server has no web app of its own to serve, made-up Albums stand in when
+    there is none."""
+    open_url = web_open(covers.user_agent(settings.lookup_contact))
     sources: list[Source] = []
     if settings.jamendo_client_id:
-        agent = covers.user_agent(settings.lookup_contact)
-        sources.append(JamendoSource(settings.jamendo_client_id, web_open(agent)))
+        sources.append(JamendoSource(settings.jamendo_client_id, open_url))
+    for entry in installed():
+        # One that can't start stops the app, rather than going missing.
+        make: MakeSource = entry.load()
+        if (source := make(open_url)) is not None:
+            log.info("Discover also finds music on %s", source.name)
+            sources.append(source)
     if not sources and settings.static_dir is None:
         sources.append(SampleSource())
     return sources

@@ -1,5 +1,4 @@
-// Discover: Creative Commons music to find, hear and download into the Inbox
-// (ADR-0013). The page asks this server (api/discover.py in the backend), which
+// Discover: music to find, hear and download into the Inbox (ADR-0013). The page asks this server (api/discover.py in the backend), which
 // asks its sources, such as Jamendo; the browser never talks to them itself.
 
 import type { RouteLocationRaw } from 'vue-router'
@@ -21,7 +20,8 @@ export interface DiscoverSong {
   title: string
   number: number
   seconds: number
-  licence: Licence
+  /** Null from a source without licences (ADR-0014). */
+  licence: Licence | null
   playable: boolean
   downloadable: boolean
 }
@@ -42,7 +42,15 @@ export interface DiscoverAlbum {
   songs: DiscoverSong[]
 }
 
+export interface DiscoverSource {
+  /** Such as "Jamendo". */
+  name: string
+  /** Its songs come under licences, such as Creative Commons ones. */
+  licensed: boolean
+}
+
 export interface DiscoverResults {
+  sources: DiscoverSource[]
   genres: string[]
   albums: DiscoverAlbum[]
   /** Sources that couldn't be reached, by name. */

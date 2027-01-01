@@ -85,7 +85,7 @@ function job(status: Job['status'], song?: string, title = 'Harbour Lights'): Jo
   }
 }
 
-async function setUp(gone = false) {
+async function setUp(gone = false, album: DiscoverAlbum = HARBOUR) {
   const fetchMock = stubServer((method, url) => {
     if (gone) return apiError(404, 'That Album is gone.')
     if (method === 'POST') {
@@ -93,7 +93,7 @@ async function setUp(gone = false) {
       return Response.json(job('queued', song, song ? 'High Water' : undefined), { status: 202 })
     }
     if (url.startsWith('/api/jobs/')) return Response.json(job('running'))
-    return Response.json(HARBOUR)
+    return Response.json(album)
   })
   const router = createRouter({
     history: createMemoryHistory(),
@@ -131,6 +131,17 @@ describe('DiscoverAlbumView', () => {
     expect(songs[1]!.text()).toContain('3:05')
     // Its songs have different licences, so each shows its own.
     expect(songs[2]!.get(`a[href="${BY_NC_ND.url}"]`).text()).toBe('CC BY-NC-ND')
+  })
+
+  it('shows an Album from a source without licences', async () => {
+    const bare = {
+      ...HARBOUR,
+      licences: [],
+      songs: HARBOUR.songs.map((song) => ({ ...song, licence: null })),
+    }
+    const { wrapper } = await setUp(false, bare)
+    expect(wrapper.findAll('tbody tr')).toHaveLength(3)
+    expect(wrapper.find('a[href*="creativecommons.org"]').exists()).toBe(false)
   })
 
   it('plays the Album from a song', async () => {
