@@ -18,7 +18,9 @@ export interface Licence {
 export interface DiscoverSong {
   id: string
   title: string
+  /** Its place on its disc. */
   number: number
+  disc: number
   seconds: number
   /** Null from a source without licences (ADR-0014). */
   licence: Licence | null
@@ -131,6 +133,7 @@ export function previewRows(album: DiscoverAlbum): SongRow[] {
       album: album.title,
       year: album.year,
       trackNumber: song.number,
+      discNumber: song.disc,
       seconds: song.seconds,
       rating: 0,
       plays: 0,

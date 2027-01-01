@@ -63,11 +63,12 @@ def licence_at(url: str) -> Licence | None:
 class FoundSong:
     id: str  # the source's own
     title: str
-    number: int  # its place on the Album
+    number: int  # its place on its disc
     seconds: int
     licence: Licence | None  # None from a source without licences
     playable: bool  # whether the source can play it to preview
     downloadable: bool  # whether its artist allows downloading it
+    disc: int = 1  # which of the Album's discs it is on
 
 
 @dataclass(frozen=True)
@@ -95,6 +96,10 @@ class FoundAlbum:
     @property
     def seconds(self) -> int:
         return sum(song.seconds for song in self.songs)
+
+    @property
+    def discs(self) -> int:
+        return max((song.disc for song in self.songs), default=1)
 
     @property
     def downloadable(self) -> bool:

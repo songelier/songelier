@@ -44,7 +44,8 @@ def licence_out(licence: Licence) -> LicenceOut:
 class SongOut(BaseModel):
     id: str
     title: str
-    number: int
+    number: int  # on its disc
+    disc: int
     seconds: int
     licence: LicenceOut | None
     playable: bool
@@ -82,6 +83,7 @@ def album_out(discover: Discover, album: FoundAlbum) -> AlbumOut:
                 id=song.id,
                 title=song.title,
                 number=song.number,
+                disc=song.disc,
                 seconds=song.seconds,
                 licence=licence_out(song.licence) if song.licence else None,
                 playable=song.playable,

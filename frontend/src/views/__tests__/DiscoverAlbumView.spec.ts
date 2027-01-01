@@ -38,6 +38,7 @@ const HARBOUR: DiscoverAlbum = {
       id: '201',
       title: 'Low Tide',
       number: 1,
+      disc: 1,
       seconds: 200,
       licence: BY_SA,
       playable: true,
@@ -47,6 +48,7 @@ const HARBOUR: DiscoverAlbum = {
       id: '202',
       title: 'High Water',
       number: 2,
+      disc: 1,
       seconds: 185,
       licence: BY_SA,
       playable: true,
@@ -56,6 +58,7 @@ const HARBOUR: DiscoverAlbum = {
       id: '203',
       title: 'Dawn',
       number: 3,
+      disc: 1,
       seconds: 160,
       licence: BY_NC_ND,
       playable: true,
@@ -142,6 +145,22 @@ describe('DiscoverAlbumView', () => {
     const { wrapper } = await setUp(false, bare)
     expect(wrapper.findAll('tbody tr')).toHaveLength(3)
     expect(wrapper.find('a[href*="creativecommons.org"]').exists()).toBe(false)
+  })
+
+  it('shows the songs by disc when there are several', async () => {
+    const two = {
+      ...HARBOUR,
+      songs: HARBOUR.songs.map((song, n) => ({ ...song, disc: n < 2 ? 1 : 2 })),
+    }
+    const { wrapper } = await setUp(false, two)
+    expect(wrapper.findAll('tr.disc').map((row) => row.text())).toEqual(['Disc 1', 'Disc 2'])
+    const discs = wrapper.findAll('tbody:not(:has(.disc))')
+    expect(discs.map((part) => part.findAll('tr').length)).toEqual([2, 1])
+  })
+
+  it('names no disc when there is one', async () => {
+    const { wrapper } = await setUp()
+    expect(wrapper.find('tr.disc').exists()).toBe(false)
   })
 
   it('plays the Album from a song', async () => {

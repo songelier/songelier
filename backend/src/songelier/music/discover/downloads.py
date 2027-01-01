@@ -104,7 +104,7 @@ def _fetch(context: JobContext, staged: Path, result: dict[str, Any]) -> None:
     for n, song in enumerate(songs, start=1):
         if not has_room(context.storage.inbox_dir):
             raise NoRoom(NO_ROOM)
-        _tag(source.download(song.id, folder), album, song)
+        tag_download(source.download(song.id, folder), album, song)
         context.progress(n, len(songs), result)
     cover = source.cover(album.id)
     if cover is not None and cover.mime in COVER_FILES:
@@ -113,7 +113,7 @@ def _fetch(context: JobContext, staged: Path, result: dict[str, Any]) -> None:
     context.progress(0, 0, result)
 
 
-def _tag(path: Path, album: FoundAlbum, song: FoundSong) -> None:
+def tag_download(path: Path, album: FoundAlbum, song: FoundSong) -> None:
     """Tag a downloaded song as the source describes it, and name it so."""
     metadata = TrackMetadata(
         title=song.title,
@@ -123,9 +123,12 @@ def _tag(path: Path, album: FoundAlbum, song: FoundSong) -> None:
         genre=album.genre,
         year=album.year,
         track_number=song.number or None,
-        track_count=len(album.songs),
+        track_count=sum(1 for other in album.songs if other.disc == song.disc),
+        disc_number=song.disc,
+        disc_count=album.discs,
     )
     fields = {"title", "artist", "album", "album_artist", "track_number", "track_count"}
+    fields |= {"disc_number", "disc_count"}
     # What the source doesn't know is left as the file has it.
     fields |= {name for name in ("genre", "year") if getattr(metadata, name)}
     try:
@@ -133,6 +136,7 @@ def _tag(path: Path, album: FoundAlbum, song: FoundSong) -> None:
     except Exception:
         # The Import says what is wrong with a file it can't read.
         log.exception("Tagging a downloaded song failed")
-    name = safe_file_name(f"{song.number:02d} {song.title}{path.suffix}")
+    disc = f"{song.disc}-" if album.discs > 1 else ""
+    name = safe_file_name(f"{disc}{song.number:02d} {song.title}{path.suffix}")
     if not (path.parent / name).exists():
         path.rename(path.parent / name)

@@ -20,14 +20,17 @@ from songelier.music.discover import (
     SOURCES_GROUP,
     Discover,
     FoundAlbum,
+    FoundSong,
     Search,
     Source,
 )
+from songelier.music.discover.downloads import tag_download
 from songelier.music.discover.jamendo import JamendoSource
 from songelier.music.discover.samples import SampleSource
 from songelier.music.discover.web import Answer, Missing, Open, Unreachable
 from songelier.people.members import create_member
 from songelier.settings import Settings
+from songelier.storage.audio_files import read_metadata
 
 CLIENT_ID = "our-client-id"
 BY_SA = "http://creativecommons.org/licenses/by-sa/3.0/"
@@ -500,11 +503,26 @@ def test_downloads_an_album_into_the_inbox(
     song = albums[0]["tracks"][0]
     assert song["title"] == "Neon"
     assert song["album_artist"] == "Mira & the Owls"
-    assert song["track_number"] == 1
+    assert (song["track_number"], song["track_count"]) == (1, 2)
+    assert (song["disc_number"], song["disc_count"]) == (1, 1)
     assert song["year"] == 2024
     assert song["genre"] == "Jazz"
     assert song["has_artwork"] is True  # the Album's cover
     assert song["source_name"] == "01 Neon.mp3"
+
+
+def test_tags_songs_with_their_discs(make_audio: AudioFactory) -> None:
+    songs = tuple(
+        FoundSong(str(n), f"Part {n}", number, 60, None, True, True, disc)
+        for n, (disc, number) in enumerate([(1, 1), (1, 2), (2, 1)], start=1)
+    )
+    album = FoundAlbum("tidy", "1", "Both Sides", "Kite", 2020, "", songs, "")
+    path = make_audio("mp3", discnumber="1")
+    tag_download(path, album, songs[2])
+    tags = read_metadata(path.parent / "2-01 Part 3.mp3")
+    assert tags is not None
+    assert (tags.disc_number, tags.disc_count) == (2, 2)
+    assert (tags.track_number, tags.track_count) == (1, 1)
 
 
 def test_downloads_only_what_may_be_downloaded(

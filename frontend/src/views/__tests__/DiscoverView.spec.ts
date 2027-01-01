@@ -23,6 +23,7 @@ function song(id: string, title: string, downloadable = true) {
     id,
     title,
     number: Number(id) % 100,
+    disc: 1,
     seconds: 200,
     licence: BY_SA,
     playable: true,

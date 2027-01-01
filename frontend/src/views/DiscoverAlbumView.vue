@@ -55,6 +55,17 @@ const length = computed(() => {
 })
 const year = computed(() => [album.value?.genre, album.value?.year].filter(Boolean).join(', '))
 
+// Its songs by disc; only an Album with several says which.
+const discs = computed(() => {
+  const songs = album.value?.songs ?? []
+  const numbers = [...new Set(songs.map((song) => song.disc))]
+  return numbers.map((disc) => ({
+    disc,
+    label: numbers.length > 1 ? `Disc ${disc}` : '',
+    songs: songs.filter((song) => song.disc === disc),
+  }))
+})
+
 // Several licences are shown on each song; one only once, for the Album.
 const mixed = computed(() => (album.value?.licences.length ?? 0) > 1)
 const playable = computed(() => !!album.value?.songs.some((song) => song.playable))
@@ -149,44 +160,52 @@ const playing = (song: DiscoverSong) =>
           </span>
         </div>
         <ul :aria-label="`Songs of ${album.title}`">
-          <li
-            v-for="song in album.songs"
-            :key="song.id"
-            class="flex items-center border-b border-line pr-1 last:border-b-0"
-          >
-            <button
-              class="flex min-h-14 min-w-0 flex-1 items-center gap-3 py-2 pl-4 text-left active:bg-mist disabled:text-muted"
-              :disabled="!song.playable"
-              :aria-label="song.playable ? `Play ${song.title}` : `${song.title} can't be heard`"
-              @click="play(song)"
+          <template v-for="part in discs" :key="part.disc">
+            <li
+              v-if="part.label"
+              class="border-b border-line px-4 pt-4 pb-1.5 text-sm font-bold text-muted"
             >
-              <span class="w-6 shrink-0 text-center text-sm text-muted tabular-nums">{{
-                song.number || ''
-              }}</span>
-              <span class="min-w-0 flex-1 leading-snug">
-                <span
-                  class="flex items-center gap-1.5"
-                  :class="{ 'font-bold text-member': playing(song) }"
-                >
-                  <Volume2 v-if="playing(song)" :size="15" aria-hidden="true" class="shrink-0" />
-                  <span class="truncate">{{ song.title }}</span>
-                </span>
-                <span v-if="mixed" class="block truncate text-sm text-muted">{{
-                  song.licence?.name
+              {{ part.label }}
+            </li>
+            <li
+              v-for="song in part.songs"
+              :key="song.id"
+              class="flex items-center border-b border-line pr-1 last:border-b-0"
+            >
+              <button
+                class="flex min-h-14 min-w-0 flex-1 items-center gap-3 py-2 pl-4 text-left active:bg-mist disabled:text-muted"
+                :disabled="!song.playable"
+                :aria-label="song.playable ? `Play ${song.title}` : `${song.title} can't be heard`"
+                @click="play(song)"
+              >
+                <span class="w-6 shrink-0 text-center text-sm text-muted tabular-nums">{{
+                  song.number || ''
                 }}</span>
-              </span>
-              <span class="shrink-0 text-[13px] text-muted tabular-nums">
-                {{ formatDuration(song.seconds) }}
-              </span>
-            </button>
-            <DownloadButton
-              small
-              :state="downloads.stateOf(album, song)"
-              :name="song.title"
-              :job="downloads.jobOf(album, song)"
-              @download="downloads.start(album, song)"
-            />
-          </li>
+                <span class="min-w-0 flex-1 leading-snug">
+                  <span
+                    class="flex items-center gap-1.5"
+                    :class="{ 'font-bold text-member': playing(song) }"
+                  >
+                    <Volume2 v-if="playing(song)" :size="15" aria-hidden="true" class="shrink-0" />
+                    <span class="truncate">{{ song.title }}</span>
+                  </span>
+                  <span v-if="mixed" class="block truncate text-sm text-muted">{{
+                    song.licence?.name
+                  }}</span>
+                </span>
+                <span class="shrink-0 text-[13px] text-muted tabular-nums">
+                  {{ formatDuration(song.seconds) }}
+                </span>
+              </button>
+              <DownloadButton
+                small
+                :state="downloads.stateOf(album, song)"
+                :name="song.title"
+                :job="downloads.jobOf(album, song)"
+                @download="downloads.start(album, song)"
+              />
+            </li>
+          </template>
         </ul>
       </article>
 
@@ -279,51 +298,70 @@ const playing = (song: DiscoverSong) =>
               <col class="w-16" />
               <col class="w-10" />
             </colgroup>
-            <tbody>
-              <tr v-for="song in album.songs" :key="song.id" :class="{ playing: playing(song) }">
-                <td class="status">
-                  <Volume2 v-if="playing(song)" :size="14" aria-label="Playing" />
-                </td>
-                <td class="numeric muted-cell">{{ song.number || '' }}</td>
-                <td class="title">
-                  <button
-                    class="block w-full truncate text-left disabled:text-muted"
-                    :disabled="!song.playable"
-                    :aria-label="
-                      song.playable ? `Play ${song.title}` : `${song.title} can't be heard`
-                    "
-                    :title="song.title"
-                    @click="play(song)"
-                  >
-                    {{ song.title }}
-                  </button>
-                </td>
-                <td v-if="mixed" class="muted-cell">
-                  <a
-                    v-if="song.licence"
-                    :href="song.licence.url"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    class="hover:text-member hover:underline"
-                    :title="LICENCES[song.licence.name] ?? song.licence.name"
-                    >{{ song.licence.name }}</a
-                  >
-                </td>
-                <td class="numeric muted-cell">{{ formatDuration(song.seconds) }}</td>
-                <td>
-                  <DownloadButton
-                    small
-                    :state="downloads.stateOf(album, song)"
-                    :name="song.title"
-                    :job="downloads.jobOf(album, song)"
-                    @download="downloads.start(album, song)"
-                  />
-                </td>
-              </tr>
-            </tbody>
+            <template v-for="part in discs" :key="part.disc">
+              <tbody v-if="part.label">
+                <tr class="disc">
+                  <th :colspan="mixed ? 6 : 5">{{ part.label }}</th>
+                </tr>
+              </tbody>
+              <tbody>
+                <tr v-for="song in part.songs" :key="song.id" :class="{ playing: playing(song) }">
+                  <td class="status">
+                    <Volume2 v-if="playing(song)" :size="14" aria-label="Playing" />
+                  </td>
+                  <td class="numeric muted-cell">{{ song.number || '' }}</td>
+                  <td class="title">
+                    <button
+                      class="block w-full truncate text-left disabled:text-muted"
+                      :disabled="!song.playable"
+                      :aria-label="
+                        song.playable ? `Play ${song.title}` : `${song.title} can't be heard`
+                      "
+                      :title="song.title"
+                      @click="play(song)"
+                    >
+                      {{ song.title }}
+                    </button>
+                  </td>
+                  <td v-if="mixed" class="muted-cell">
+                    <a
+                      v-if="song.licence"
+                      :href="song.licence.url"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      class="hover:text-member hover:underline"
+                      :title="LICENCES[song.licence.name] ?? song.licence.name"
+                      >{{ song.licence.name }}</a
+                    >
+                  </td>
+                  <td class="numeric muted-cell">{{ formatDuration(song.seconds) }}</td>
+                  <td>
+                    <DownloadButton
+                      small
+                      :state="downloads.stateOf(album, song)"
+                      :name="song.title"
+                      :job="downloads.jobOf(album, song)"
+                      @download="downloads.start(album, song)"
+                    />
+                  </td>
+                </tr>
+              </tbody>
+            </template>
           </table>
         </div>
       </article>
     </template>
   </BrowseFrame>
 </template>
+
+<style scoped>
+/* As AlbumBlocks shows a disc. */
+.disc th {
+  height: 34px;
+  padding: 8px 10px 0;
+  text-align: left;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--muted);
+}
+</style>
