@@ -163,7 +163,7 @@ FROM songelier
 COPY --from=package /package /app/.venv/lib/python3.15/site-packages/
 ```
 
-Build it for each version of Songelier, with the same tag: `docker build --build-arg VERSION=0.5.0 -t <your repository>:0.5.0 .`. The instances script takes it from there with `SONGELIER_REPOSITORY=<your repository>`. `--no-deps` leaves out the package's dependencies, as Songelier is there already: a package that needs more has to install it as well. The package reads its own settings, from the instance's `.env`, and when it starts, the log says "Discover also finds music on" and the source's name.
+Build it for each version of Songelier, with the same tag: `docker build --build-arg VERSION=0.5.0 -t <your repository>:0.5.0 .`. The instances script takes it from there with `SONGELIER_REPOSITORY=<your repository>`. `--no-deps` leaves out the package's dependencies, as Songelier is there already: a package that needs more has to install it as well. The package reads its own settings, from the instance's `.env`. When it is set up, the Discover page names it.
 
 What such a source reaches, and what its terms allow, Songelier can't check: that is yours to weigh.
 
